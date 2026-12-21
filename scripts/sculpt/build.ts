@@ -3,7 +3,10 @@ import { fork } from 'node:child_process';
 import { availableParallelism } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { mesh, write, type Chunk } from './mesh.ts';
-const ALL = ['ccs-m'], args = process.argv.slice(2), model = async (n: string) => (await import(`./${n}.ts`)).default;
+const ALL = [
+  'ccs-m', 'coe-m', 'csm-m', 'ceba-m', 'ced-m', 'cass-m', 'chs-m',
+  'ccs-f', 'coe-f', 'csm-f', 'ceba-f', 'ced-f', 'cass-f', 'chs-f',
+], args = process.argv.slice(2), model = async (n: string) => (await import(`./${n}.ts`)).default;
 
 if (process.send) { // worker: take the next free part until none are left
   const [name] = args, m = await model(name);

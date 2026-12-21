@@ -47,7 +47,7 @@ function sculptBones(look: Look, s: Sculpted) {
     n.z = t.z; // the walk cycle swings legs from straight down
     put(`thigh${k}`, 'hips', t, toward(t, n)); put(`shin${k}`, `thigh${k}`, n);
   }
-  put('gunR', 'chest', new THREE.Vector3()); put('gunL', 'chest', new THREE.Vector3()); put('back', 'chest', at(s.chest));
+  put('gunR', 'chest', new THREE.Vector3()); put('gunL', 'chest', new THREE.Vector3()); put('back', 'chest', at(s.back ?? s.chest));
   bones.gunR.position.set(...look.hold); bones.gunL.position.set(-look.hold[0], look.hold[1], look.hold[2]);
   bones.hips.updateMatrixWorld(true);
   return bones;
@@ -189,7 +189,7 @@ export class Hero {
   /** `seeThrough` shows a flat silhouette wherever scenery hides the fighter. */
   constructor(readonly i: number, female = false, private baseScale = 1.22, seeThrough = false, closeUp = false) {
     const key = sculpted.all ? 'ccs-m' : `${COLLEGES[i].id.toLowerCase()}-${female ? 'f' : 'm'}`, model = sculpted.on ? SCULPTS[key] : undefined;
-    this.look = model ? { ...LOOKS[i], hold: model.hold } : LOOKS[i];
+    this.look = model ? { ...LOOKS[i], hold: model.hold, ...(model.gripL ? { gripL: model.gripL } : {}) } : LOOKS[i];
     this.b = model ? sculptBones(this.look, model) : makeBones(this.look);
     this.skeleton = new THREE.Skeleton(NAMES.map((n) => this.b[n]));
     if (model) {

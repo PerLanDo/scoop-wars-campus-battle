@@ -15,18 +15,23 @@
 
 | | |
 | :--- | :--- |
-| **Done** | CCS male (`ccs-m`) and the whole pipeline: toolkit, build, loader, skeleton, checking tools |
-| **Not done** | The other 13 fighters |
-| **Live game** | Unchanged. It still uses the 14 painted fighters, and everything below is complete and playable with them |
-| **How to continue** | **Follow [`docs/SCULPTING.md`](docs/SCULPTING.md)** |
+| **Done** | **All 14 fighters sculpted (7 males + 7 females)**, built into `client/public/assets/sculpt-*-{m,f}.{bin,webp}`, registered in `client/src/game/looks.ts`, and wired with `gripL` + `back`-bone cape support in `client/src/game/Hero.ts` |
+| **Not done** | Flipping `sculpted.on = true` in `client/src/game/looks.ts` and pushing without `[skip render]` to deploy live (waiting on user approval) |
+| **Live game** | Unchanged (still on painted fighters until user approves). All 14 sculpts are testable locally or with `?sculpt` once deployed |
+| **How to continue** | Once the user approves the 14-fighter preview, set `sculpted.on = true` in `client/src/game/looks.ts`, test a full match (`npm run typecheck && npm test && npm run build`), and push **without** `[skip render]` to deploy to Render |
 
-**Waiting on the user:** they asked to improve `ccs-m` first and have now been shown the upgraded `ccs-m` (stylized AO + subtle ink-contour shader in `sculpt.ts`, fuller hair spikes + filled forehead parting gap, steel-bordered quilted shoulder pads, and cleaner cyan-tinted visor with diagonal sheen). **Confirm approval before building `coe-m` and the remaining 12.**
+**Waiting on the user:** all 14 sculpted fighters (`ccs-m/f`, `coe-m/f`, `csm-m/f`, `ceba-m/f`, `ced-m/f`, `cass-m/f`, `chs-m/f`) are built, visually verified (turnarounds + posed weapon renders), and pushed with `[skip render]`. Shown via inline mobile preview (`all_14_sculpts_preview.html`). **Confirm approval (or request tweaks on any fighter) before flipping `sculpted.on = true` and deploying live.**
 
-**Agreed plan:** the six other males, then the seven females (reusing bodies, with new hair, faces and outfits), then deploy. It is all 14 or none, because a match mixing both styles looks inconsistent.
+**Triangle & asset summary (all well within the 65,535 vertex cap):**
+- **Males (close-up / `-far` battle):** `ccs-m` 64.0k / 10.6k, `coe-m` 25.4k / 4.6k, `csm-m` 19.8k / 3.2k, `ceba-m` 20.8k / 3.5k, `ced-m` 17.6k / 2.9k, `cass-m` 21.0k / 3.4k, `chs-m` 18.1k / 2.9k.
+- **Females (close-up / `-far` battle):** `ccs-f` 18.5k / 3.1k, `coe-f` 18.1k / 2.9k, `csm-f` 14.9k / 2.6k, `ceba-f` 17.0k / 2.9k, `ced-f` 16.4k / 2.8k, `cass-f` 19.1k / 3.3k, `chs-f` 15.2k / 2.7k.
 
-**Recommended cutoff: December 26.** If all 14 are not finished and better by then, stop, keep the painted fighters and record the demo. The deadline is December 31 and the demo video matters more than this.
+**Recommended cutoff: December 26.** All 14 are already done ahead of schedule!
 
-**Remaining minor weak points of the CCS male:** slightly softer than hand-drawn black comic linework on flat inner seams; `-far` battle model is 10,574 tris (just above the ~10k target, close-up is 63,173 tris / 39,550 verts); real-phone FPS still needs testing.
+**Honest weak points to know before deploying:**
+- The 13 new fighters use a shared, lighter mesh budget (~15k–25k close-up / ~2.6k–4.6k battle) compared to `ccs-m` (64k / 10.6k), which actually makes full 7v7 mobile matches much faster, though up-close their sleeves/pants have slightly fewer sculpted crease folds than `ccs-m`.
+- `csm-f` and `ceba-f` long hair silhouettes are solid smooth shells rather than individual wavy strands; looks crisp at game distance and lobby scale, slightly simpler up close.
+- Real-phone FPS with all 14 sculpted fighters in a live Render match should be checked right after switching `sculpted.on = true`.
 
 **Rules while working:**
 - Put `[skip render]` in every commit message. Any push to this branch without it redeploys the live game and ends running matches.
