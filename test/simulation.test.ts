@@ -1,0 +1,97 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { COLLEGES } from '../shared/colleges.ts';
+import { ARENA_R, BASES, MAX_HP, MOVE_SPEED, SOLIDS, SPAWNS, domeRadius, isBlocked, type Command } from '../shared/world.ts';
+import { GameSimulation } from '../server/GameSimulation.ts';
+
+const idle: Command = { seq: 0, mx: 0, mz: 0, ax: 1, az: 0, fire: false, dash: false, ult: false, auto: false };
+const seeded = (s = 1) => () => ((s = (s * 16807) % 2147483647) / 2147483647);
+
+function match(...colleges: number[]) {
+  const sim = new GameSimulation(colleges.map((college) => ({ college, name: 'P', bot: false })), seeded());
+  while (sim.phase === 'countdown') sim.tick();
+  sim.snapshot();
+  return sim;
+}
+/** Sends one command per tick, like a real client. */
+function run(sim: GameSimulation, college: number, ticks: number, c: Partial<Command>, from = 1) {
+  for (let k = 0; k < ticks; k++) { sim.pushCommand(college, { ...idle, ...c, seq: from + k }); sim.tick(); }
+}
+
+test('spawns are inside the home dome and clear of scenery', () => {
+  SPAWNS.forEach((s, i) => {
+    assert.ok(Math.hypot(s.x - BASES[i].x, s.z - BASES[i].z) < domeRadius(0));
+    for (const o of SOLIDS) assert.ok(Math.hypot(s.x - o.x, s.z - o.z) >= o.r + 0.9);
+  });
+});
+
+test('carrying a Scoop into the home dome publishes it and grows the dome', () => {
+  const sim = match(0, 1), f = sim.fighter(0)!;
+  f.carry = true;
+  sim.tick();
+  assert.equal(f.carry, false);
+  assert.equal(f.score, 100);
+  assert.ok(domeRadius(f.pubs) > domeRadius(0));
+  assert.ok(sim.snapshot().ev.some((e) => e.e === 'pub'));
+});
+
+for (const [i, c] of COLLEGES.entries()) {
+  test(`${c.id} can eliminate a rival, who drops their Scoop and respawns`, () => {
+    const other = (i + 1) % 7, sim = match(i, other), a = sim.fighter(i)!, v = sim.fighter(other)!;
+    Object.assign(a, { x: 8, z: 0 }); Object.assign(v, { x: 14, z: 0, carry: true });
+    assert.equal(isBlocked(a, v), false);
+    let ticks = 0;
+    while (v.respawnT <= 0 && ticks < 300) run(sim, i, 1, { fire: true, auto: true }, ++ticks);
+    assert.ok(ticks > 45 && ticks < 210, `time to eliminate was ${ticks} ticks`);
+    assert.equal(a.kos, 1);
+    const ko = sim.snapshot().ev.find((e) => e.e === 'ko');
+    assert.ok(ko && ko.e === 'ko' && ko.drop);
+    for (let k = 0; k < 95; k++) sim.tick();
+    assert.equal(v.hp, MAX_HP);
+  });
+}
+
+test('scenery blocks shots', () => {
+  const sim = match(4, 1), a = sim.fighter(4)!, v = sim.fighter(1)!;
+  Object.assign(a, { x: -6, z: 0 }); Object.assign(v, { x: 6, z: 0 });
+  run(sim, 4, 60, { fire: true });
+  assert.equal(v.hp, MAX_HP);
+});
+
+test('flooding commands does not make a player faster', () => {
+  const sim = match(0, 1), f = sim.fighter(0)!;
+  Object.assign(f, { x: 0, z: 8 });
+  let seq = 0;
+  const start = f.x;
+  for (let t = 0; t < 30; t++) {
+    for (let k = 0; k < 6; k++) sim.pushCommand(0, { ...idle, mx: 1, seq: ++seq });
+    sim.tick();
+  }
+  assert.ok(f.x - start < MOVE_SPEED * 1.45, `moved ${f.x - start} in one second`);
+});
+
+test('fighters never leave the arena or end up inside scenery', () => {
+  const sim = match(0, 1), f = sim.fighter(0)!, rand = seeded(7);
+  let seq = 0;
+  for (let k = 0; k < 2000; k++) {
+    const a = Math.floor(k / 40) * 2.4 + rand();
+    run(sim, 0, 1, { mx: Math.cos(a), mz: Math.sin(a), dash: true }, ++seq);
+    if (sim.phase !== 'playing') break;
+    assert.ok(Math.hypot(f.x, f.z) <= ARENA_R);
+    for (const o of SOLIDS) assert.ok(Math.hypot(f.x - o.x, f.z - o.z) >= o.r + 0.6);
+  }
+});
+
+test('a full bot match ends on the podium with Scoops published and kills made', () => {
+  const totals = COLLEGES.map(() => 0);
+  for (let g = 0; g < 12; g++) {
+    const sim = new GameSimulation(COLLEGES.map((c, college) => ({ college, name: c.id, bot: true })), seeded(100 + g));
+    for (let k = 0; k < 30 * 124; k++) { sim.tick(); sim.snapshot(); }
+    assert.equal(sim.phase, 'podium');
+    assert.ok(sim.fighters.reduce((n, f) => n + f.pubs, 0) >= 7);
+    assert.ok(sim.fighters.reduce((n, f) => n + f.kos, 0) >= 3);
+    assert.ok(sim.scoops.length + sim.fighters.filter((f) => f.carry).length === 4);
+    sim.fighters.forEach((f) => { totals[f.i] += f.score / 12; });
+  }
+  console.log('average bot score:', COLLEGES.map((c, i) => `${c.id} ${Math.round(totals[i])}`).join('  '));
+});

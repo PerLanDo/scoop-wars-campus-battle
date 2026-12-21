@@ -1,0 +1,13 @@
+# Render blueprint: New > Blueprint > pick this repo. Keep ONE instance: rooms live in memory.
+services:
+  - type: web
+    name: scoop-wars
+    runtime: node
+    plan: free
+    region: singapore
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /healthz
+    envVars:
+      - key: NODE_VERSION
+        value: 22.23.0

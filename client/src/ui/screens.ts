@@ -1,0 +1,266 @@
+import { COLLEGES, type College } from '../../../shared/colleges';
+import type { FighterSnap, RoomInfo } from '../../../shared/protocol';
+import { isMuted, setMuted, sfx, unlockAudio } from '../audio';
+import { createRoom, joinRoom, leaveRoom, me, net, socket } from '../net';
+import { goFullscreen } from '../stage';
+import { $, asset, esc, isTouch, toast } from '../util';
+
+const ui = $('#ui');
+const crest = (c: College) => asset(`crest-${c.id.toLowerCase()}`);
+const hero = (c: College) => asset(`hero-${c.id.toLowerCase()}`);
+const vars = (c: College) => `--c:${c.color};--trim:${c.trim};--glow:${c.glow}`;
+
+export function onTap(sel: string, fn: () => void) {
+  const el = $(sel);
+  if (el) el.onclick = () => { sfx.tap(); fn(); };
+}
+
+// ---------------------------------------------------------------- splash
+export function showSplash(next: () => void) {
+  ui.innerHTML = `
+    <section class="splash" style="background-image:url(${asset('splash')})">
+      <img class="logo" src="${asset('logo')}" alt="Scoop Wars: Campus Battle" />
+      <button id="enter" class="btn gold big">Tap to enter campus</button>
+      <p class="tagline">Own the turf. Break the story.</p>
+    </section>`;
+  $('#enter').onclick = () => {
+    unlockAudio();
+    sfx.chime();
+    if (isTouch) goFullscreen();
+    next();
+  };
+}
+
+// ---------------------------------------------------------------- menu
+export function showMenu(prefill = '') {
+  ui.innerHTML = `
+    <section class="splash menu" style="background-image:url(${asset('splash')})">
+      <img class="logo small" src="${asset('logo')}" alt="Scoop Wars: Campus Battle" />
+      <form class="panel" id="menuForm" autocomplete="off">
+        <label>Your name<input id="name" maxlength="14" value="${esc(net.name)}" placeholder="Student" /></label>
+        <button type="button" id="create" class="btn gold">Create a room</button>
+        <div class="or">or join your group</div>
+        <div class="row">
+          <input id="code" aria-label="Room code" maxlength="10" value="${esc(prefill)}" placeholder="Room code" autocapitalize="characters" />
+          <button type="submit" id="join" class="btn">Join</button>
+        </div>
+      </form>
+    </section>`;
+  const go = async (fn: () => ReturnType<typeof createRoom>) => {
+    sfx.tap();
+    net.name = $<HTMLInputElement>('#name').value.trim() || 'Student';
+    try { localStorage.setItem('name', net.name); } catch { /* storage blocked */ }
+    const buttons = ui.querySelectorAll('button');
+    buttons.forEach((b) => { b.disabled = true; });
+    const r = await fn();
+    buttons.forEach((b) => { b.disabled = false; });
+    if (!r.ok) toast(r.error);
+  };
+  $('#create').onclick = () => void go(createRoom);
+  $('#menuForm').onsubmit = (e) => {
+    e.preventDefault();
+    const code = $<HTMLInputElement>('#code').value.trim();
+    if (!code) { toast('Type the 4-letter room code first.'); return; }
+    void go(() => joinRoom(code));
+  };
+}
+
+// ---------------------------------------------------------------- lobby
+const dps = (c: College) => (c.dmg * c.volley.length) / c.fireCd;
+const best = (f: (c: College) => number) => Math.max(...COLLEGES.map(f));
+const STATS: [string, (c: College) => number, (c: College) => string][] = [
+  ['Damage', (c) => c.dmg * c.volley.length, (c) => String(c.dmg * c.volley.length)],
+  ['Fire rate', (c) => 1 / c.fireCd, (c) => `${(1 / c.fireCd).toFixed(1)}/s`],
+  ['Range', (c) => c.range, (c) => `${c.range} m`],
+  ['Damage / sec', dps, (c) => String(Math.round(dps(c)))],
+];
+
+export const chatLog: { name: string; college: number; text: string }[] = [];
+
+export function showLobby(room: RoomInfo) {
+  const you = me()!, c = COLLEGES[you.college];
+  const others = room.players.filter((p) => p !== you && p.connected);
+  const readyCount = others.filter((p) => p.ready).length;
+  const canStart = readyCount === others.length && (room.bots || others.length > 0);
+  const drawerOpen = !!$('#drawer') && $('#drawer').dataset.kind;
+
+  ui.innerHTML = `
+    <section class="lobby" style="${vars(c)}">
+      <header>
+        <button id="leave" class="btn ghost">Leave</button>
+        <button id="copy" class="roomcode" title="Copy the invite link">Room <b>${esc(room.code)}</b><small>Tap to copy invite</small></button>
+        <div class="party">
+          ${COLLEGES.map((col, i) => {
+            const p = room.players.find((q) => q.college === i);
+            return `<div class="seat ${p ? '' : room.bots ? 'bot' : 'empty'} ${p === you ? 'you' : ''} ${p && !p.connected ? 'off' : ''}">
+              <img src="${crest(col)}" alt="${col.id}" />
+              <span>${p ? esc(p.name) : room.bots ? 'Bot' : 'Open'}</span>
+              <em class="${p?.ready ? 'ok' : ''}">${p ? (!p.connected ? 'Offline' : p.host ? 'Host' : p.ready ? 'Ready' : 'Not ready') : '&nbsp;'}</em>
+            </div>`;
+          }).join('')}
+        </div>
+        <button id="chat" class="btn ghost">Chat</button>
+        <button id="help" class="btn ghost">How to play</button>
+      </header>
+
+      <div class="cols">
+        <div class="panel info">
+          <h2>${c.role}</h2>
+          <p class="full">${esc(c.name)}</p>
+          <dl>
+            <dt>Publication</dt><dd>${esc(c.pub)}</dd>
+            <dt>Dash</dt><dd>${c.dashName}</dd>
+            <dt>Special issue</dt><dd><b>${c.ultName}</b>${c.ultDesc}</dd>
+          </dl>
+        </div>
+        <div class="hero"><i></i><img src="${hero(c)}" alt="${c.id} ${c.role}" /></div>
+        <div class="panel weapon">
+          <h2>${c.weapon}</h2>
+          <p class="full">${WEAPON_NOTE[c.shot]}</p>
+          ${STATS.map(([n, f, show]) => `<div class="stat"><span>${n}</span><b>${show(c)}</b><i style="--v:${f(c) / best(f)}"></i></div>`).join('')}
+        </div>
+      </div>
+
+      <nav class="cards">
+        ${COLLEGES.map((col, i) => {
+          const taken = room.players.find((q) => q.college === i && q !== you);
+          return `<button data-i="${i}" style="${vars(col)}" class="${i === you.college ? 'on' : ''}" ${taken || you.ready ? 'disabled' : ''}>
+            <img src="${crest(col)}" alt="" /><b>${col.id}</b><span>${taken ? esc(taken.name) : esc(col.pub)}</span></button>`;
+        }).join('')}
+      </nav>
+
+      <footer>
+        ${you.host
+          ? `<label class="switch"><input type="checkbox" id="bots" ${room.bots ? 'checked' : ''} /><i></i>Fill empty slots with AI bots</label>
+             <button id="start" class="btn gold big" ${canStart ? '' : 'aria-disabled="true"'}>Join battle</button>
+             <p>${others.length ? `${readyCount} of ${others.length} ready` : 'Share the room code to invite your group'}</p>`
+          : `<p>${room.bots ? 'Bots will fill empty slots' : 'No bots this match'}</p>
+             <button id="ready" class="btn big ${you.ready ? '' : 'gold'}">${you.ready ? 'Cancel ready' : 'Ready up'}</button>
+             <p>${you.ready ? 'Waiting for the host to start' : 'Pick a college, then ready up'}</p>`}
+      </footer>
+    </section>`;
+
+  onTap('#leave', () => { leaveRoom(); chatLog.length = 0; showMenu(); });
+  onTap('#copy', () => {
+    const link = `${location.origin}/?room=${room.code}`;
+    if (!navigator.clipboard) { toast(`Room code: ${room.code}`); return; }
+    navigator.clipboard.writeText(link).then(() => toast('Invite link copied.'), () => toast(`Room code: ${room.code}`));
+  });
+  onTap('#chat', openChat);
+  onTap('#help', openHelp);
+  onTap('#start', () => socket.emit('start'));
+  onTap('#ready', () => socket.emit('ready', !you.ready));
+  const bots = $<HTMLInputElement>('#bots');
+  if (bots) bots.onchange = () => socket.emit('bots', bots.checked);
+  ui.querySelectorAll<HTMLButtonElement>('.cards button').forEach((b) => {
+    b.onclick = () => { sfx.tap(); socket.emit('college', Number(b.dataset.i)); };
+  });
+  // The lobby re-renders whenever anyone changes something; keep an open drawer open.
+  if (drawerOpen === 'chat') openChat();
+  if (drawerOpen === 'help') openHelp();
+}
+const WEAPON_NOTE: Record<College['shot'], string> = {
+  rapid: 'Two quick bolts per shot',
+  rocket: 'Explodes and hurts everyone close by',
+  slow: 'Orbs that slow whoever they hit',
+  spread: 'Three-way fan, deadly up close',
+  sniper: 'Slow, heavy, very long range',
+  pierce: 'Waves that pass through every rival',
+  leech: 'Darts that heal you on every hit',
+};
+
+// ---------------------------------------------------------------- drawers
+function drawer(kind: string, title: string, body: string) {
+  // Outside #ui on purpose, so lobby re-renders do not wipe half-typed chat.
+  $('#drawer')?.remove();
+  const el = document.createElement('div');
+  el.id = 'drawer';
+  el.dataset.kind = kind;
+  el.innerHTML = `<div class="panel" role="dialog" aria-label="${title}"><header><h2>${title}</h2><button class="btn ghost" id="closeDrawer">Close</button></header>${body}</div>`;
+  $('#stage').append(el);
+  el.onclick = (e) => { if (e.target === el) closeDrawer(); };
+  onTap('#closeDrawer', closeDrawer);
+}
+export const closeDrawer = () => $('#drawer')?.remove();
+
+const chatLines = () => chatLog.map((m) => `<p><b style="color:${COLLEGES[m.college].trim}">${esc(m.name)}</b> ${esc(m.text)}</p>`).join('') || '<p class="dim">No messages yet.</p>';
+export function openChat() {
+  if ($('#drawer')?.dataset.kind === 'chat') return;
+  drawer('chat', 'Room chat', `
+    <div class="log">${chatLines()}</div>
+    <div class="quick">${['Rush the tower!', 'Guard my dome!', 'Ready up!', 'GG!'].map((t) => `<button class="btn ghost">${t}</button>`).join('')}</div>
+    <form class="row"><input maxlength="120" placeholder="Message" aria-label="Message" /><button class="btn">Send</button></form>`);
+  const el = $('#drawer'), input = $<HTMLInputElement>('form input', el);
+  $('form', el).onsubmit = (e) => {
+    e.preventDefault();
+    if (input.value.trim()) socket.emit('chat', input.value);
+    input.value = '';
+  };
+  el.querySelectorAll<HTMLButtonElement>('.quick button').forEach((b) => { b.onclick = () => socket.emit('chat', b.textContent!); });
+  scrollLog();
+}
+const scrollLog = () => { const l = $('#drawer .log'); if (l) l.scrollTop = l.scrollHeight; };
+socket.on('chat', (m) => {
+  chatLog.push(m);
+  if (chatLog.length > 50) chatLog.shift();
+  const log = $('#drawer .log');
+  if (log) { log.innerHTML = chatLines(); scrollLog(); } else toast(`${m.name}: ${m.text}`);
+});
+
+export function openHelp() {
+  if ($('#drawer')?.dataset.kind === 'help') return;
+  drawer('help', 'How to play', `
+    <ol class="help">
+      <li>Grab a <b>Golden Scoop</b> near the Silahis Tower.</li>
+      <li>Carry it into your own dome to <b>publish</b> it: +100 points, and your dome grows.</li>
+      <li>Knock out rivals for +25. If they were carrying a Scoop, they drop it.</li>
+      <li>Your dome heals you. The highest score after 2 minutes wins.</li>
+    </ol>
+    <table class="keys">
+      <tr><th></th><th>Phone</th><th>Laptop</th></tr>
+      <tr><td>Move</td><td>Left thumb</td><td>W A S D or arrows</td></tr>
+      <tr><td>Fire</td><td>Hold Fire (aims for you)</td><td>Mouse, or Space to auto-aim</td></tr>
+      <tr><td>Dash</td><td>Dash button</td><td>Shift</td></tr>
+      <tr><td>Special issue</td><td>Special button at 100%</td><td>E</td></tr>
+    </table>`);
+}
+
+// ---------------------------------------------------------------- podium
+export function showPodium(standings: FighterSnap[], room: RoomInfo) {
+  const you = me();
+  const [first] = standings, w = COLLEGES[first.i];
+  const mostKos = [...standings].sort((a, b) => b.kos - a.kos)[0];
+  const el = document.createElement('section');
+  el.className = 'podium';
+  el.setAttribute('style', vars(w));
+  el.innerHTML = `
+    <div class="paper">
+      <p class="mast">Silahis</p>
+      <p class="dateline"><span>Extra edition</span><span>Room ${esc(room.code)}</span><span>Final score</span></p>
+      <h1>${esc(w.pub)} wins campus!</h1>
+      <p class="deck">${esc(first.n)} (${w.id}) published ${first.pubs} ${first.pubs === 1 ? 'Scoop' : 'Scoops'} for ${first.score} points.
+        ${mostKos.kos ? `${esc(mostKos.n)} (${COLLEGES[mostKos.i].id}) led with ${mostKos.kos} ${mostKos.kos === 1 ? 'knockout' : 'knockouts'}.` : ''}</p>
+      <table><tr><th></th><th>College</th><th>Player</th><th>Scoops</th><th>KOs</th><th>Points</th></tr>
+        ${standings.map((f, k) => `<tr class="${f.i === you?.college ? 'you' : ''}"><td>${k + 1}</td>
+          <td><img src="${crest(COLLEGES[f.i])}" alt="" />${COLLEGES[f.i].id}</td><td>${esc(f.n)}</td><td>${f.pubs}</td><td>${f.kos}</td><td><b>${f.score}</b></td></tr>`).join('')}
+      </table>
+    </div>
+    <div class="winners">
+      <div class="stand">
+        ${[1, 0, 2].map((k) => (standings[k] ? `<figure class="p${k + 1}" style="${vars(COLLEGES[standings[k].i])}"><img src="${hero(COLLEGES[standings[k].i])}" alt="" /><figcaption>${k + 1}<small>${COLLEGES[standings[k].i].id}</small></figcaption></figure>` : '')).join('')}
+      </div>
+      <div class="row">
+        <button id="quit" class="btn ghost">Leave room</button>
+        ${you?.host ? '<button id="again" class="btn gold">Back to lobby</button>' : '<p>Waiting for the host to return to the lobby</p>'}
+      </div>
+    </div>`;
+  ui.append(el);
+  onTap('#again', () => socket.emit('toLobby'));
+  onTap('#quit', () => { leaveRoom(); chatLog.length = 0; document.dispatchEvent(new Event('left-room')); });
+}
+
+export function muteButton(el: HTMLElement) {
+  const draw = () => { el.textContent = isMuted() ? 'Sound off' : 'Sound on'; };
+  el.onclick = () => { setMuted(!isMuted()); draw(); };
+  draw();
+}

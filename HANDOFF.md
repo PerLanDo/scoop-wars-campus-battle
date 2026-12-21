@@ -46,11 +46,26 @@ This project is the final requirement for **ITE 183 — Web Systems and Technolo
   - `assets/environment/` — `8.1_Campus_Environment_Props_Sheet.png`, `8.2_Collectibles_and_Pickups_Sheet.png`, `8.3_Combat_VFX_Sheet_7_Colleges.png`
   - `assets/map/` — `9.1_Full_Campus_Map_Isometric_16x9.jpg`, `9.2_TopDown_Tactical_Minimap_16x9.jpg`
 
-### Not Started Yet (Where You Continue!)
-- [ ] **Real WebGL2 Engine (Three.js + Vite):** Current `index.html` is a 2D `<canvas>` UI prototype. It MUST be upgraded to a real **WebGL2 (`THREE.WebGLRenderer`)** 3D game to satisfy ITE 183 Lab 4.
-- [ ] **Real-Time Multiplayer Backend (Node.js + Socket.IO):** Currently simulated with AI bots. Needs live WebSocket rooms, player sync, server-side combat/Scoop/territory state, and optional AI bot fill when fewer than 7 humans join.
-- [ ] **Asset Integration & Optimization:** Wire all 31 finalized assets into the Splash, Lobby, HUD, and Three.js 3D scene (and compress/resize web copies so mobile loads quickly—raw `assets/` is ~53.3 MB of high-res transparent PNGs/JPGs).
-- [ ] **Public Deployment & Playtest:** Deploy the Node + Vite build (e.g., Render, Railway, or Fly.io) so all teammates can join one HTTPS link for the group demo video.
+### Built on branch `claude/nifty-lamport-s8a36b`
+- [x] **WebGL2 engine (Three.js + Vite)** in `client/`.
+- [x] **Authoritative multiplayer server (Express + Socket.IO)** in `server/`: room codes, invite links, ready/host flow, chat, bots, reconnecting.
+- [x] **Asset optimization:** `npm run assets` turns the 53 MB masters into 1.6 MB of WebP in `client/public/assets/` (committed).
+- [x] **Splash, menu, lobby, HUD, touch + desktop controls, podium, procedural sound.**
+- [x] **Automated checks:** `npm test`, plus a two-browser match (laptop + emulated phone) covering refresh/rejoin and return to lobby.
+
+### Still To Do
+- [ ] **Merge to `main`, then deploy** with `render.yaml` (needs the owner's Render account). Add the live URL here and in `README.md`.
+- [ ] **Playtest on real phones over mobile data.** Only emulated phones have been tested; frame rate and latency on real hardware are unknown.
+- [ ] **Balance with real players.** Bots favor CHS and CSM; tune numbers in `shared/colleges.ts`.
+- [ ] **Record the group demo video** and submit on MOLE.
+
+### Decisions Worth Knowing
+- One root `package.json` instead of workspaces; `shared/` is imported by both client and server.
+- One fighter per college, so 7 players per room. Late joiners take over a bot.
+- Rooms live in server memory: run a single instance, and restarting the server ends all matches.
+- The prototype's Shop was a mock-up with no function, so it was left out. Lobby stats come from the real weapon numbers.
+- Heroes and buildings are the painted art on camera-facing planes in the 3D scene; domes, scenery, shots and effects are real geometry.
+- `glow` colors in `shared/colleges.ts` are brightened from the brand primaries so all 7 stay distinct in battle.
 
 ---
 
@@ -71,68 +86,23 @@ This project is the final requirement for **ITE 183 — Web Systems and Technolo
 
 ---
 
-## 5. Recommended Target Architecture
+## 5. Architecture
 
 ```text
-scoop-wars-campus-battle/
-├── client/                      # Vite + Three.js (WebGL2) + Tailwind frontend
-│   ├── public/assets/           # Optimized WebP/PNG copies of assets/ for fast mobile load
-│   ├── src/
-│   │   ├── config/colleges.ts   # Single source of truth for all 7 colleges & stats
-│   │   ├── net/socket.ts        # Socket.IO client (rooms, input send, state interpolation)
-│   │   ├── ui/                  # SplashScreen, LobbyUI, BattleHUD, PodiumModal, MobileControls
-│   │   └── game/
-│   │       ├── Engine.ts        # Three.js WebGL2Renderer, isometric camera, lighting, resize
-│   │       ├── CampusScene.ts   # Sunlit ground, radial walkways, Silahis Tower, 7 glowing domes
-│   │       ├── Entities.ts      # Player 3D avatars/billboards, projectiles, Golden Scoops
-│   │       └── Effects.ts       # Flying newspaper particles, shockwaves, floating dmg numbers
-├── server/                      # Node.js + Express + Socket.IO authoritative game server
-│   ├── index.ts                 # Serves built client/dist + Socket.IO endpoints
-│   ├── RoomManager.ts           # Create/join room codes (#SCOOP-XXXX), ready states, host start
-│   └── GameSimulation.ts        # 20–30 Hz tick loop: movement, shooting, HP, Scoops, bots, timer
-├── prototype/index.html         # Preserved original 16:9 UI prototype
-├── assets/                      # Full-res master generated assets (31 files)
-├── docs/BRAND_BOOK.md           # Official Brand Book v2.0
-└── HANDOFF.md                   # This file
+shared/colleges.ts          All college data and weapon stats
+shared/world.ts             Map layout, movement, collision (used by server AND client prediction)
+shared/protocol.ts          Socket message types
+server/index.ts             Express + Socket.IO; serves dist/client
+server/RoomManager.ts       Rooms, seats, host, reconnecting, input validation
+server/GameSimulation.ts    30 Hz match rules
+server/bot.ts               Bot behavior
+client/src/main.ts          Screen routing and render loop
+client/src/stage.ts         16:9 stage scaling
+client/src/ui/              Menus, lobby, podium (screens.ts), battle overlay (hud.ts)
+client/src/game/            Engine, CampusScene, Entities, Effects, Input, Battle (prediction + events)
+test/simulation.test.ts     Rule tests
+scripts/optimize-assets.mjs Master art to WebP
 ```
-
----
-
-## 6. Step-by-Step Next Tasks (Continue From Here)
-
-### Phase 1 — Project Scaffold & Asset Optimization (Priority 1)
-1. Initialize `package.json` with a clean workspace or single-repo setup:
-   - Client: `vite`, `three`, `socket.io-client`
-   - Server: `express`, `socket.io`, `cors` (serve `client/dist` from Express in production so frontend + WebSockets share one URL/port).
-2. Create an asset optimization script (e.g., using `sharp` or Python `Pillow`) to generate lightweight web-ready copies in `client/public/assets/` (e.g., max 512px for crests/characters/territories, 1280px WebP/JPG for splash & map) while keeping originals untouched in `assets/`.
-
-### Phase 2 — Splash Screen & Multiplayer Lobby UI (Priority 2)
-3. Build the **16:9 Splash / Title Screen** using `4.3_Splash_Key_Art_16x9.jpg` and `4.1_Official_Game_Logo.png` with a **"TAP TO ENTER CAMPUS"** button (which also unlocks Web Audio + offers Fullscreen Landscape on mobile).
-4. Upgrade the **16:9 Sci-Fi Lobby** from `prototype/index.html` to use:
-   - Real `5.1`–`5.8` crests in the 7-college carousel and party strip.
-   - Real `6.1`–`6.7` transparent hero PNGs floating over an animated Three.js/CSS holographic pedestal.
-   - Authentic Brand Book v2.0 colors & taglines.
-   - Real Socket.IO room creation (`CREATE ROOM`), room code join (`JOIN ROOM #XXXX`), college selection, Ready toggle, and Host **`JOIN BATTLE`** start trigger (with an **"Fill empty slots with AI Bots"** toggle so 2–4 teammates can still play a lively 7-college match!).
-
-### Phase 3 — Real WebGL2 3D Campus Arena (Priority 3)
-5. Build `Engine.ts` with `THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' })` — verify **WebGL2** context (`renderer.capabilities.isWebGL2 === true`).
-6. Build `CampusScene.ts` matching `9.1_Full_Campus_Map_Isometric_16x9.jpg`:
-   - Sunlit grass plane + radial sandstone walkways + outer ring road + low-poly trees/hedges/cover walls.
-   - Central **Silahis Broadcast Tower** (`7.8_Landmark_Silahis_Broadcast_Tower.png` textured 3D landmark / procedural 3D tower with glowing rotating beacon).
-   - **7 College Territories** placed around the ring, each with its textured 3D stronghold (`7.1`–`7.7`), college flag crest (`5.2`–`5.8`), and a **translucent glowing 3D `SphereGeometry` energy dome** whose radius physically scales up as that college publishes Scoops!
-7. Render **Fighters** (3D base ring + camera-facing sprite/3D rig using `6.1`–`6.7` + floating HP bar + nameplate + golden Scoop overhead indicator), **glowing 3D projectiles**, **flying newspaper page particles**, and **shockwave rings**.
-
-### Phase 4 — Authoritative Multiplayer Loop (Priority 4)
-8. Implement `server/GameSimulation.ts` at **20–30 ticks/sec**:
-   - Process client inputs (`moveX`, `moveY`, `aimX`, `aimY`, `firing`, `dash`, `ultimate`).
-   - Run server-side collision detection, HP damage, home-dome healing, eliminations (`OUT OF PRINT!`), Scoop drops/pickups/publishes, and 2-minute match timer (`LOBBY → COUNTDOWN → PLAYING → PODIUM`).
-   - Broadcast state snapshots + `silahis:news` events for the live bottom ticker.
-   - Add client-side linear interpolation (`lerp`) so remote players move smoothly at 60 FPS even on mobile data.
-
-### Phase 5 — Controls, Polish & Deployment (Priority 5)
-9. Keep **dual-thumb multi-touch controls** (left joystick + right `FIRE` / `DASH` / `SPECIAL ISSUE`) AND add **desktop `WASD` + Mouse aim/click**.
-10. Add lightweight procedural Web Audio SFX (laser pew, rocket boom, newspaper rustle on publish, Silahis chime) with a mute button.
-11. Deploy to a public Node host (Render / Railway / Fly.io), test with multiple devices simultaneously, update `README.md` with local run instructions & architecture diagram, and prepare for the **Dec 31** MOLE submission!
 
 ---
 
@@ -141,6 +111,7 @@ scoop-wars-campus-battle/
 * **Mobile WebView / Iframe Height Collapse:** Never wrap the top-level stage in `position: fixed; height: 100dvh` without a normal-flow fallback—mobile preview frames can report `0px` viewport height. Use the normal-flow `stageWrap` + `scale()` pattern proven in `prototype/index.html`.
 * **Older Mobile WebViews:** Keep the `CanvasRenderingContext2D.prototype.roundRect` polyfill if drawing 2D HUD overlays.
 * **Three.js Texture Memory on Mobile:** Always resize/compress the 31 assets before loading them as WebGL2 textures so phones don't stutter or run out of GPU memory.
+* **Change movement only in `shared/world.ts`.** If client and server movement differ, players will see their fighter snap back.
 * **GitHub Pages Entry:** Remember that root `index.html` currently serves the static prototype on GitHub Pages (`https://perlando.github.io/scoop-wars-campus-battle/`). Keep `prototype/index.html` intact as a fallback reference when moving to the Vite + Express production structure.
 
 ---

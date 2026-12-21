@@ -1,0 +1,69 @@
+import type { Command, MoveState } from './world.ts';
+import type { ShotType } from './colleges.ts';
+
+export type Phase = 'lobby' | 'countdown' | 'playing' | 'podium';
+
+export interface PlayerInfo {
+  slot: number; name: string; college: number;
+  ready: boolean; host: boolean; connected: boolean;
+}
+export interface RoomInfo {
+  code: string; phase: Phase; bots: boolean; players: PlayerInfo[]; you: number;
+}
+
+export interface FighterSnap {
+  i: number; // college index
+  n: string; bot: boolean;
+  x: number; z: number; ax: number; az: number;
+  hp: number; ult: number;
+  carry: boolean; slow: boolean; stun: boolean; shield: boolean; boost: boolean;
+  dead: number; // seconds until respawn, 0 when alive
+  score: number; pubs: number; kos: number; deaths: number;
+}
+
+export type GameEvent =
+  | { e: 'shot'; id: number; i: number; x: number; z: number; vx: number; vz: number; life: number; type: ShotType }
+  | { e: 'end'; id: number; x: number; z: number }
+  | { e: 'dmg'; i: number; by: number; n: number }
+  | { e: 'heal'; i: number; n: number }
+  | { e: 'ko'; i: number; by: number; drop: boolean; x: number; z: number }
+  | { e: 'pub'; i: number }
+  | { e: 'pick'; i: number }
+  | { e: 'dash'; i: number }
+  | { e: 'ult'; i: number; x: number; z: number }
+  | { e: 'spawn'; i: number }
+  | { e: 'lead'; i: number };
+
+export interface Snapshot {
+  t: number; // simulation time, ms
+  phase: Phase;
+  left: number; // seconds left in the countdown or match
+  f: FighterSnap[];
+  s: [id: number, x: number, z: number][]; // loose Scoops
+  ev: GameEvent[];
+  /** Own-fighter state for prediction, only sent to that player. */
+  me?: { ack: number; move: MoveState; speed: number };
+}
+
+export type Reply = { ok: true; code: string } | { ok: false; error: string };
+export interface Hello { name: string; token: string; code?: string }
+
+export interface ClientToServer {
+  create: (h: Hello, cb: (r: Reply) => void) => void;
+  join: (h: Hello, cb: (r: Reply) => void) => void;
+  leave: () => void;
+  college: (i: number) => void;
+  ready: (v: boolean) => void;
+  bots: (v: boolean) => void;
+  start: () => void;
+  toLobby: () => void;
+  chat: (text: string) => void;
+  input: (c: Command) => void;
+  rtt: (cb: () => void) => void;
+}
+export interface ServerToClient {
+  room: (r: RoomInfo) => void;
+  snap: (s: Snapshot) => void;
+  chat: (m: { name: string; college: number; text: string }) => void;
+  toast: (text: string) => void;
+}
