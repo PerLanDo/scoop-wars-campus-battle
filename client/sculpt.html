@@ -1,0 +1,26 @@
+<!doctype html><title>Sculpt viewer (development only)</title>
+<style>body{margin:0;background:#e6edf2;position:relative}img{position:absolute;left:0;top:0}canvas{position:absolute;left:0;top:0}</style><canvas id="c"></canvas>
+<script type="module">
+// Resting pose next to the design sheet: /sculpt.html?m=ccs-m  (&far battle model, &yaw=0.6&zoom=3&y=250 single close-up, &wire)
+import * as THREE from 'three';
+import { loadSculpt, sculptMaterials } from './src/game/sculpt.ts';
+const q = new URLSearchParams(location.search), art = await loadSculpt(q.get('m') ?? 'ccs-m', !q.has('far')), K = 0.00525;
+const W = 1400, H = Number(q.get('h') ?? 620), r = new THREE.WebGLRenderer({ canvas: document.querySelector('#c'), antialias: true, preserveDrawingBuffer: true });
+r.setSize(W, H); r.autoClear = false; r.setClearColor('#e6edf2'); r.clear();
+const mats = sculptMaterials(art.map, { value: new THREE.Color(0, 0, 0) });
+if (q.has('wire')) mats.forEach((m) => { m.wireframe = true; });
+const scene = new THREE.Scene(), mesh = new THREE.Mesh(art.geo, mats);
+const sun = new THREE.DirectionalLight('#fff3d6', 2.5); sun.position.set(-3, 6, 7);
+scene.add(sun, new THREE.HemisphereLight('#eef6ff', '#9fb0bd', 2.1), mesh);
+mesh.geometry.setDrawRange(0, Infinity);
+if (!q.has('guns')) { // the weapons sit at the origin in the file
+  const si = art.geo.attributes.skinIndex, ix = art.geo.index; for (let t = 0; t < ix.count; t += 3) if ([12, 13].includes(si.getX(ix.getX(t)))) { ix.setX(t + 1, ix.getX(t)); ix.setX(t + 2, ix.getX(t)); }
+}
+const yaws = q.has('yaw') ? q.get('yaw').split(',').map(Number) : [0, 0.6, Math.PI / 2, Math.PI], w = W / yaws.length, zoom = Number(q.get('zoom') ?? 1), y = (682 - Number(q.get('y') ?? 410)) * K;
+yaws.forEach((a, i) => {
+  const ph = (H / zoom) * K, cam = new THREE.OrthographicCamera(-ph / H * w / 2, ph / H * w / 2, ph / 2, -ph / 2, 0.1, 50);
+  mesh.rotation.y = a; cam.position.set(0, y, 10); cam.lookAt(0, y, 0);
+  r.setViewport(i * w, 0, w, H); r.setScissor(i * w, 0, w, H); r.setScissorTest(true); r.render(scene, cam);
+});
+document.title = 'ready ' + mesh.geometry.index.count / 3;
+</script>

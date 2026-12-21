@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { ball, cyl, Kit } from './build';
-import { LOOKS, type Look } from './looks';
+import { LOOKS, SCULPTS, sculpted, type Look, type Sculpted } from './looks';
+import { loadSculpt, sculptMaterials, type SculptArt } from './sculpt';
 import { COLLEGES } from '../../../shared/colleges';
 
 /** Skeleton: parent and bind position. The model faces +z, so its right hand is on -x. */
@@ -13,6 +14,7 @@ const SKELETON = {
 export type BoneName = keyof typeof SKELETON;
 const NAMES = Object.keys(SKELETON) as BoneName[];
 const ARM = 0.42;
+const DOWN = new THREE.Vector3(0, -1, 0);
 
 function makeBones(look: Look) {
   const bones = {} as Record<BoneName, THREE.Bone>;
@@ -26,6 +28,37 @@ function makeBones(look: Look) {
   bones.hips.updateMatrixWorld(true);
   return bones;
 }
+
+/** Skeleton for a sculpted fighter. Its limbs rest at the angles drawn on the sheet. */
+function sculptBones(look: Look, s: Sculpted) {
+  const bones = {} as Record<BoneName, THREE.Bone>, at = ([x, y, z]: readonly number[], side = 1) => new THREE.Vector3((x - s.center) * side, s.sole - y, z - s.axis).multiplyScalar(s.scale);
+  const put = (n: BoneName, parent: BoneName | null, p: THREE.Vector3, rest = new THREE.Quaternion()) => {
+    const b = (bones[n] = new THREE.Bone());
+    if (parent) bones[parent].add(b);
+    b.parent?.updateWorldMatrix(true, false);
+    b.position.copy(parent ? bones[parent].worldToLocal(p.clone()) : p);
+    b.quaternion.copy(parent ? bones[parent].getWorldQuaternion(new THREE.Quaternion()).invert() : new THREE.Quaternion()).multiply(rest);
+  };
+  const toward = (a: THREE.Vector3, b: THREE.Vector3) => new THREE.Quaternion().setFromUnitVectors(DOWN, b.clone().sub(a).normalize());
+  put('hips', null, at(s.hips)); put('chest', 'hips', at(s.chest)); put('head', 'chest', at(s.head)); put('eyes', 'head', at(s.head));
+  for (const [k, side] of [['R', -1], ['L', 1]] as const) {
+    const a = at(s.shoulder, side), e = at(s.elbow, side), h = at(s.hand, side), t = at(s.thigh, side), n = at(s.knee, side);
+    put(`arm${k}`, 'chest', a, toward(a, e)); put(`fore${k}`, `arm${k}`, e, toward(e, h));
+    n.z = t.z; // the walk cycle swings legs from straight down
+    put(`thigh${k}`, 'hips', t, toward(t, n)); put(`shin${k}`, `thigh${k}`, n);
+  }
+  put('gunR', 'chest', new THREE.Vector3()); put('gunL', 'chest', new THREE.Vector3()); put('back', 'chest', at(s.chest));
+  bones.gunR.position.set(...look.hold); bones.gunL.position.set(-look.hold[0], look.hold[1], look.hold[2]);
+  bones.hips.updateMatrixWorld(true);
+  return bones;
+}
+const sculpts = new Map<string, Promise<SculptArt>>();
+const sculpt = (key: string, closeUp: boolean) => {
+  const id = key + closeUp;
+  let r = sculpts.get(id);
+  if (!r) { r = loadSculpt(key, closeUp); r.catch(() => sculpts.delete(id)); sculpts.set(id, r); }
+  return r;
+};
 
 interface Rig { geo: THREE.BufferGeometry; map: THREE.Texture }
 const cache = new Map<string, Promise<Rig>>();
@@ -117,7 +150,6 @@ export interface Motion {
   carry?: boolean; stun?: boolean; slow?: boolean; boost?: boolean; dash?: boolean; win?: boolean;
 }
 
-const DOWN = new THREE.Vector3(0, -1, 0);
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 const damp = (from: number, to: number, rate: number, dt: number) => from + (to - from) * (1 - Math.exp(-rate * dt));
 const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), v3 = new THREE.Vector3(), q1 = new THREE.Quaternion();
@@ -132,6 +164,11 @@ export class Hero {
   private look: Look;
   private skeleton: THREE.Skeleton;
   private yaw = 0;
+  private hipY = 0.98;
+  private upper = ARM;
+  private lower = ARM;
+  private tiltUp = 0.27;
+  private wide = 0.62; // how far out a celebrating hand goes
   private hipYaw = 0;
   private phase = 0;
   private run = 0; // 0 standing .. 1 full stride
@@ -150,23 +187,29 @@ export class Hero {
   private handL = new THREE.Vector3();
 
   /** `seeThrough` shows a flat silhouette wherever scenery hides the fighter. */
-  constructor(readonly i: number, female = false, private baseScale = 1.22, seeThrough = false) {
-    this.look = LOOKS[i];
-    this.b = makeBones(this.look);
+  constructor(readonly i: number, female = false, private baseScale = 1.22, seeThrough = false, closeUp = false) {
+    const key = sculpted.all ? 'ccs-m' : `${COLLEGES[i].id.toLowerCase()}-${female ? 'f' : 'm'}`, model = sculpted.on ? SCULPTS[key] : undefined;
+    this.look = model ? { ...LOOKS[i], hold: model.hold } : LOOKS[i];
+    this.b = model ? sculptBones(this.look, model) : makeBones(this.look);
     this.skeleton = new THREE.Skeleton(NAMES.map((n) => this.b[n]));
+    if (model) {
+      for (const n of ['gunR', 'gunL'] as const) this.skeleton.boneInverses[NAMES.indexOf(n)].identity(); // weapons are modelled around their grip
+      this.hipY = this.b.hips.position.y; this.upper = this.b.foreL.position.length(); this.lower = (Math.hypot(...[0, 1, 2].map((k) => model.hand[k] - model.elbow[k]))) * model.scale;
+      this.tiltUp = 0.16; this.wide = 0.86;
+    }
     this.group.add(this.b.hips);
     this.group.scale.setScalar(baseScale);
-    this.ready = rig(i, female).then(({ geo, map }) => {
+    this.ready = (model ? sculpt(key, closeUp) : rig(i, female)).then(({ geo, map }) => {
       if (this.disposed) return;
-      const skin = (mat: THREE.Material, order: number) => {
+      const skin = (mat: THREE.Material | THREE.Material[], order: number) => {
         const s = new THREE.SkinnedMesh(geo, mat);
         s.frustumCulled = false;
         s.renderOrder = order;
         s.bind(this.skeleton, new THREE.Matrix4());
-        this.mats.push(mat);
+        this.mats.push(...[mat].flat());
         this.group.add(s);
       };
-      skin(paint(map, this.tint), 2);
+      skin(model ? sculptMaterials(map, this.tint) : paint(map, this.tint), 2);
       // after scenery, before any fighter
       if (seeThrough) skin(new THREE.MeshBasicMaterial({ color: '#ffffff', depthFunc: THREE.GreaterDepth, depthWrite: false }), 1);
     }).catch((e) => console.warn('Fighter art did not load', e));
@@ -213,14 +256,14 @@ export class Hero {
     const raise = sp < 1 ? Math.sin(Math.min(1, Math.max(0, (sp - 0.15) / 0.85)) * Math.PI) : 0;
     const cheer = this.win * (0.5 + 0.5 * Math.sin(t * 7));
 
-    b.hips.position.y = 0.98 + Math.abs(c) * 0.13 * run + breath * 0.012 * idle - crouch * 0.28 + raise * 0.45 - this.dash * 0.2 + cheer * 0.22 - run * 0.05;
+    b.hips.position.y = this.hipY + Math.abs(c) * 0.13 * run + breath * 0.012 * idle - crouch * 0.28 + raise * 0.45 - this.dash * 0.2 + cheer * 0.22 - run * 0.05;
     b.hips.rotation.set(this.dash * 0.55 * this.back + run * 0.12 * this.back, this.hipYaw + Math.sin(this.stun * t * 9) * 0.25 * this.stun, Math.sin(t * 8) * 0.12 * this.stun);
     b.chest.rotation.set(
       0.05 + run * 0.06 + crouch * 0.3 - raise * 0.25 - this.hurt * 0.45 - this.recoil * look.kick * 0.18 + this.stun * 0.25,
       -this.hipYaw + s * 0.07 * run + raise * Math.sin(sp * Math.PI * 2) * 0.3,
       breath * 0.012 * idle - this.hipYaw * 0.08,
     );
-    b.head.rotation.set(-0.27 - b.chest.rotation.x * 0.6 + breath * 0.02 + this.stun * 0.35, Math.sin(t * 0.9) * 0.12 * idle * (1 - this.recoil), Math.sin(t * 6) * 0.22 * this.stun);
+    b.head.rotation.set(-this.tiltUp - b.chest.rotation.x * 0.6 + breath * 0.02 + this.stun * 0.35, Math.sin(t * 0.9) * 0.12 * idle * (1 - this.recoil), Math.sin(t * 6) * 0.22 * this.stun);
 
     // Legs
     const stride = 0.95 * run;
@@ -236,7 +279,7 @@ export class Hero {
     const [hx, hy, hz] = look.hold, sway = s * 0.05 * run, up = raise * 0.5 + this.win * 0.55;
     const pull = this.recoil * this.recoil * look.kick;
     const place = (g: THREE.Bone, side: number, kick: number) => {
-      g.position.set(hx * side + sway * 0.4 - side * this.win * Math.max(0, 0.62 + hx), hy + Math.abs(c) * 0.04 * run + up + breath * 0.012, hz - kick * 0.28 - up * 0.25);
+      g.position.set(hx * side + sway * 0.4 - side * this.win * Math.max(0, this.wide + hx), hy + Math.abs(c) * 0.04 * run + up + breath * 0.012, hz - kick * 0.28 - up * 0.25);
       g.rotation.set(-kick * 0.35 - raise * 0.9 - this.win * 1.1 + this.stun * 0.5 + this.dash * 0.2, 0, side * raise * 0.2);
     };
     place(b.gunR, 1, pull);
@@ -276,9 +319,9 @@ export class Hero {
 
   /** Two-bone arm solver in chest space: puts the hand on `target` with the elbow low and outward. */
   private reach(upper: THREE.Bone, fore: THREE.Bone, target: THREE.Vector3, side: number) {
-    const dir = v1.copy(target).sub(upper.position), d = THREE.MathUtils.clamp(dir.length(), 0.12, ARM * 1.99);
+    const dir = v1.copy(target).sub(upper.position), d = THREE.MathUtils.clamp(dir.length(), 0.12, (this.upper + this.lower) * 0.995);
     dir.normalize();
-    const along = d / 2, out = Math.sqrt(Math.max(0, ARM * ARM - along * along));
+    const along = (d * d + this.upper ** 2 - this.lower ** 2) / (2 * d), out = Math.sqrt(Math.max(0, this.upper ** 2 - along * along));
     const pole = v2.set(side * 0.8, -1, -0.45);
     pole.addScaledVector(dir, -pole.dot(dir)).normalize();
     const elbow = v3.copy(dir).multiplyScalar(along).addScaledVector(pole, out);

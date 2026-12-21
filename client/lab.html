@@ -4,7 +4,8 @@
 // Poses every fighter side by side: /lab.html?view=game shows them at the battle camera angle, ?back from behind, ?i=2&f one fighter's female version.
 import * as THREE from 'three';
 import { Hero } from './src/game/Hero.ts';
-import { LOOKS } from './src/game/looks.ts';
+import { LOOKS, sculpted } from './src/game/looks.ts';
+sculpted.on = !new URLSearchParams(location.search).has('flat');
 const q = new URLSearchParams(location.search), game = q.get('view') === 'game';
 const r = new THREE.WebGLRenderer({ canvas: document.querySelector('#c'), antialias: true, preserveDrawingBuffer: true });
 r.setSize(1400, 700);
@@ -22,7 +23,7 @@ const list = ids.length === 1 ? poses.map((p) => [ids[0], p]) : ids.flatMap((i) 
 const cols = ids.length === 1 ? 6 : 7, zoom = Number(q.get('zoom') ?? 1);
 const heroes = [];
 list.forEach(([i, p], n) => {
-  const h = new Hero(i, ids.length === 1 ? q.has('f') : n % 2 === 1 !== q.has('f')), order = ids.length === 1 ? n : (n % 2) * 7 + (n >> 1);
+  const h = new Hero(i, ids.length === 1 ? q.has('f') : n % 2 === 1 !== q.has('f'), 1.22, false, !q.has('far')), order = ids.length === 1 ? n : (n % 2) * 7 + (n >> 1);
   const m = { heading: 0, speed: 0, aim: 0, ...p };
   h.group.position.x = ((order % cols) - (cols - 1) / 2) * 2.9;
   const row = Math.floor(order / cols), g = new THREE.Group(); g.position.set(0, game ? 0 : -row * 4.3, game ? row * 5 : 0);
