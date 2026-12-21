@@ -1,0 +1,6 @@
+// One emulated phone plays a full match: node scripts/sculpt/tools/phone.cjs <url> <output prefix>. Start the server with MATCH_SECONDS=20.
+const {chromium,devices}=require('playwright');const [,,U,O]=process.argv;setTimeout(()=>{console.log('TIMEOUT');process.exit(1)},55000);
+(async()=>{const b=await chromium.launch({args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+const x=await b.newContext({...devices['Pixel 7 landscape'],deviceScaleFactor:1});const p=await x.newPage();p.setDefaultTimeout(20000);p.on('pageerror',e=>console.log('ERR',e.message));p.on('response',r=>r.status()>=400&&console.log(r.status(),r.url()));
+await p.goto(U+'/#debug');await p.tap('#enter',{force:true});await p.waitForTimeout(500);await p.screenshot({path:O+'menu.png'});await p.tap('#create');await p.waitForSelector('.lobby');await p.tap('.cards [data-i="5"]');await p.waitForTimeout(300);await p.tap('.who [data-f="1"]');await p.waitForTimeout(1500);await p.screenshot({path:O+'lobby.png'});
+await p.tap('#start');await p.waitForSelector('.hud');await p.waitForTimeout(6000);await p.screenshot({path:O+'bat.png'});await p.waitForSelector('.podium',{timeout:30000});await p.waitForTimeout(1500);await p.screenshot({path:O+'pod.png'});process.exit(0)})().catch(e=>{console.log('FAIL',e.message.slice(0,300));process.exit(1)})

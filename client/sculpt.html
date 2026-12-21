@@ -4,7 +4,8 @@
 // Resting pose next to the design sheet: /sculpt.html?m=ccs-m  (&far battle model, &yaw=0.6&zoom=3&y=250 single close-up, &wire)
 import * as THREE from 'three';
 import { loadSculpt, sculptMaterials } from './src/game/sculpt.ts';
-const q = new URLSearchParams(location.search), art = await loadSculpt(q.get('m') ?? 'ccs-m', !q.has('far')), K = 0.00525;
+import { SCULPTS } from './src/game/looks.ts';
+const q = new URLSearchParams(location.search), id = q.get('m') ?? 'ccs-m', art = await loadSculpt(id, !q.has('far')), { scale: K, sole } = SCULPTS[id];
 const W = 1400, H = Number(q.get('h') ?? 620), r = new THREE.WebGLRenderer({ canvas: document.querySelector('#c'), antialias: true, preserveDrawingBuffer: true });
 r.setSize(W, H); r.autoClear = false; r.setClearColor('#e6edf2'); r.clear();
 const mats = sculptMaterials(art.map, { value: new THREE.Color(0, 0, 0) });
@@ -16,7 +17,7 @@ mesh.geometry.setDrawRange(0, Infinity);
 if (!q.has('guns')) { // the weapons sit at the origin in the file
   const si = art.geo.attributes.skinIndex, ix = art.geo.index; for (let t = 0; t < ix.count; t += 3) if ([12, 13].includes(si.getX(ix.getX(t)))) { ix.setX(t + 1, ix.getX(t)); ix.setX(t + 2, ix.getX(t)); }
 }
-const yaws = q.has('yaw') ? q.get('yaw').split(',').map(Number) : [0, 0.6, Math.PI / 2, Math.PI], w = W / yaws.length, zoom = Number(q.get('zoom') ?? 1), y = (682 - Number(q.get('y') ?? 410)) * K;
+const yaws = q.has('yaw') ? q.get('yaw').split(',').map(Number) : [0, 0.6, Math.PI / 2, Math.PI], w = W / yaws.length, zoom = Number(q.get('zoom') ?? 1), y = (sole - Number(q.get('y') ?? 410)) * K;
 yaws.forEach((a, i) => {
   const ph = (H / zoom) * K, cam = new THREE.OrthographicCamera(-ph / H * w / 2, ph / H * w / 2, ph / 2, -ph / 2, 0.1, 50);
   mesh.rotation.y = a; cam.position.set(0, y, 10); cam.lookAt(0, y, 0);

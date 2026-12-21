@@ -44,6 +44,7 @@ Phones on the same Wi-Fi can join at `http://<your-laptop-ip>:3000`. For develop
 | `npm run typecheck` | Checks types across client, server and shared code |
 | `npm run assets` | Rebuilds the small WebP art from the masters in `assets/` |
 | `python3 scripts/cut-heroes.py` | Rebuilds the 14 animated fighters from `assets/sheets/` (needs `numpy scipy opencv-python-headless`) |
+| `npm run sculpt` | Rebuilds the sculpted fighters (trial, see `docs/SCULPTING.md`) |
 | `MATCH_SECONDS=30 npm start` | Runs short matches for testing |
 
 ## How it works

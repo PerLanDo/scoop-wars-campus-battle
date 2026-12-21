@@ -1,9 +1,39 @@
 # Agent Handoff — SCOOP WARS: Campus Battle
 
 > **Last Updated:** December 22, 2026 (PHT)  
-> **Repository:** `PerLanDo/scoop-wars-campus-battle` (`main` branch)  
+> **Repository:** `PerLanDo/scoop-wars-campus-battle`  
+> **Working branch:** `claude/nifty-lamport-s8a36b` (not merged; `main` does not have the game yet)  
+> **Live game:** https://scoop-wars.onrender.com, running commit `9f2d50e`  
 > **Live Prototype Preview (GitHub Pages):** https://perlando.github.io/scoop-wars-campus-battle/  
 > **Official Final Assets (Google Drive):** https://drive.google.com/drive/folders/1aJ8xyExAKhk53S8CKyOqRX6jRXua14WU *(all 31 finalized PNG/JPG assets synced to `assets/`)*
+
+---
+
+## 0. Start Here: Work in Progress
+
+**Task:** the user asked for truly sculpted 3D fighters in Three.js that match the design sheets as closely as possible, replacing the current painted ones.
+
+| | |
+| :--- | :--- |
+| **Done** | CCS male (`ccs-m`) and the whole pipeline: toolkit, build, loader, skeleton, checking tools |
+| **Not done** | The other 13 fighters |
+| **Live game** | Unchanged. It still uses the 14 painted fighters, and everything below is complete and playable with them |
+| **How to continue** | **Follow [`docs/SCULPTING.md`](docs/SCULPTING.md)** |
+
+**Waiting on the user:** they have been shown the CCS male with its corrected face and hair, and asked whether they approve it and whether to do COE male next. **They have not answered yet, so confirm this before building the rest.**
+
+**Agreed plan:** the six other males, then the seven females (reusing bodies, with new hair, faces and outfits), then deploy. It is all 14 or none, because a match mixing both styles looks inconsistent.
+
+**Recommended cutoff: December 26.** If all 14 are not finished and better by then, stop, keep the painted fighters and record the demo. The deadline is December 31 and the demo video matters more than this.
+
+**Known weak points of the CCS male:** clean plastic finish without the painted shading or dark outlines; top hair spikes slightly thin; shoulder pads plainer than the sheet; some skin tone shows through the visor.
+
+**Rules while working:**
+- Put `[skip render]` in every commit message. Any push to this branch without it redeploys the live game and ends running matches.
+- Leave `shared/` and `server/` alone. This task is visual only.
+- Do not use paid image-to-3D services without the user's clear approval.
+- Never commit API keys. The Render key is not in this repo; ask the user if you need one.
+- The user wants short, direct, honest answers: say what is weak and suggest something better.
 
 ---
 
@@ -57,6 +87,7 @@ This project is the final requirement for **ITE 183 — Web Systems and Technolo
 
 ### Still To Do
 - [x] **Deployed:** https://scoop-wars.onrender.com (Render service `scoop-wars`, free plan, Singapore). It auto-deploys on every push to `claude/nifty-lamport-s8a36b`, which ends running matches; put `[skip render]` in a commit message to avoid that.
+- [ ] **Sculpted fighters:** 1 of 14 done, see section 0.
 - [ ] **Merge to `main`**, then switch the Render service's branch to `main`.
 - [ ] **Playtest on real phones over mobile data.** Only emulated phones have been tested; frame rate and latency on real hardware are unknown.
 - [ ] **Balance with real players.** Bots favor CHS and CSM; tune numbers in `shared/colleges.ts`.
@@ -67,9 +98,9 @@ This project is the final requirement for **ITE 183 — Web Systems and Technolo
 - One fighter per college, so 7 players per room. Late joiners take over a bot.
 - Rooms live in server memory: run a single instance, and restarting the server ends all matches.
 - The prototype's Shop was a mock-up with no function, so it was left out. Lobby stats come from the real weapon numbers.
-- Each fighter is one skinned mesh (about 5,900 triangles, one 512 px texture). `cut-heroes.py` cuts the sheet's front and back views into body parts and inflates them; body landmarks per character are in its `L` table. `Hero.ts` computes all movement in code, so there are no animation files.
+- Painted fighters (the live ones): each is one skinned mesh (about 5,900 triangles, one 512 px texture). `cut-heroes.py` cuts the sheet's front and back views into body parts and inflates them; body landmarks per character are in its `L` table. `Hero.ts` computes all movement in code, so there are no animation files.
 - `BONES` in `cut-heroes.py` must stay in the same order as `SKELETON` in `Hero.ts`.
-- Tune fighters with `npx vite client` and `/lab.html` (`?i=0..6`, `&f` for female, `&back`, `view=game`, `zoom=`).
+- Tune fighters with `npx vite client` and `/lab.html` (`?i=0..6`, `&f` for female, `&back`, `view=game`, `zoom=`). It shows the sculpted version where one exists; add `&flat` for the painted one.
 - CSM's arms and legs come from the first painting because the cannon hides them on the sheet. The cloth behind the CHS rifle is painted in.
 - Buildings, domes, scenery, shots and effects are real geometry.
 - `glow` colors in `shared/colleges.ts` are brightened from the brand primaries so all 7 stay distinct in battle.
@@ -108,25 +139,30 @@ client/src/stage.ts         16:9 stage scaling
 client/src/ui/              Menus, lobby, podium (screens.ts), battle overlay (hud.ts)
 client/src/game/            Engine, CampusScene, Buildings, Hero (fighter + animation), looks (weapon holds),
                             Showcase (lobby and podium stage), Entities, Effects, Input, Battle (prediction + events)
+client/src/game/sculpt.ts   Loader and material for sculpted fighters (off unless the address has ?sculpt)
 client/lab.html             Fighter pose viewer, development only
+client/sculpt.html          Sculpt viewer in the sheet's resting pose, development only
 test/simulation.test.ts     Rule tests
 scripts/optimize-assets.mjs Master art to WebP
-scripts/cut-heroes.py       Design sheets to animated 3D fighters
+scripts/cut-heroes.py       Design sheets to painted 3D fighters
+scripts/sculpt/             Sculpted fighters as code, their build and checking tools
+docs/SCULPTING.md           How to sculpt a fighter
 ```
 
 ---
 
-## 7. Known Gotchas & Lessons Learned
+## 6. Known Gotchas & Lessons Learned
 
 * **Mobile WebView / Iframe Height Collapse:** Never wrap the top-level stage in `position: fixed; height: 100dvh` without a normal-flow fallback—mobile preview frames can report `0px` viewport height. Use the normal-flow `stageWrap` + `scale()` pattern proven in `prototype/index.html`.
 * **Older Mobile WebViews:** Keep the `CanvasRenderingContext2D.prototype.roundRect` polyfill if drawing 2D HUD overlays.
 * **Three.js Texture Memory on Mobile:** Always resize/compress the 31 assets before loading them as WebGL2 textures so phones don't stutter or run out of GPU memory.
+* **Testing a build:** run `node dist/server.js` after `npm run build`. `tsx server/index.ts` alone does not serve the client.
 * **Change movement only in `shared/world.ts`.** If client and server movement differ, players will see their fighter snap back.
 * **GitHub Pages Entry:** Remember that root `index.html` currently serves the static prototype on GitHub Pages (`https://perlando.github.io/scoop-wars-campus-battle/`). Keep `prototype/index.html` intact as a fallback reference when moving to the Vite + Express production structure.
 
 ---
 
-## 8. Handoff Maintenance Rule (For All Agents)
+## 7. Handoff Maintenance Rule (For All Agents)
 
 * **Keep `HANDOFF.md` current:** Whenever you complete a milestone, add/change architecture, update assets, or discover a new gotcha, update `HANDOFF.md` (timestamp, latest commit hash, checked-off tasks, and updated next steps) before finishing your turn and push it to GitHub alongside your changes.
 
