@@ -20,13 +20,13 @@
 | **Live game** | Unchanged. It still uses the 14 painted fighters, and everything below is complete and playable with them |
 | **How to continue** | **Follow [`docs/SCULPTING.md`](docs/SCULPTING.md)** |
 
-**Waiting on the user:** they have been shown the CCS male with its corrected face and hair, and asked whether they approve it and whether to do COE male next. **They have not answered yet, so confirm this before building the rest.**
+**Waiting on the user:** they asked to improve `ccs-m` first and have now been shown the upgraded `ccs-m` (stylized AO + subtle ink-contour shader in `sculpt.ts`, fuller hair spikes + filled forehead parting gap, steel-bordered quilted shoulder pads, and cleaner cyan-tinted visor with diagonal sheen). **Confirm approval before building `coe-m` and the remaining 12.**
 
 **Agreed plan:** the six other males, then the seven females (reusing bodies, with new hair, faces and outfits), then deploy. It is all 14 or none, because a match mixing both styles looks inconsistent.
 
 **Recommended cutoff: December 26.** If all 14 are not finished and better by then, stop, keep the painted fighters and record the demo. The deadline is December 31 and the demo video matters more than this.
 
-**Known weak points of the CCS male:** clean plastic finish without the painted shading or dark outlines; top hair spikes slightly thin; shoulder pads plainer than the sheet; some skin tone shows through the visor.
+**Remaining minor weak points of the CCS male:** slightly softer than hand-drawn black comic linework on flat inner seams; `-far` battle model is 10,574 tris (just above the ~10k target, close-up is 63,173 tris / 39,550 verts); real-phone FPS still needs testing.
 
 **Rules while working:**
 - Put `[skip render]` in every commit message. Any push to this branch without it redeploys the live game and ends running matches.

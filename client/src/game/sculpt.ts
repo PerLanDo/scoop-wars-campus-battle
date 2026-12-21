@@ -31,22 +31,31 @@ export async function loadSculpt(key: string, closeUp: boolean): Promise<SculptA
   return { geo, map };
 }
 
-/** Lit material: painted color with baked shade, drawn-on artwork, gloss, glow and a soft rim light. */
+/** Lit material: painted color with stylized AO shading, drawn-on artwork, gloss, glow, subtle ink contour and rim light. */
 export function sculptMaterials(map: THREE.Texture, tint: { value: THREE.Color }) {
   const make = (glass: boolean) => {
-    const m = new THREE.MeshStandardMaterial({ map, transparent: glass, depthWrite: !glass, opacity: glass ? 0.38 : 1 });
+    const m = new THREE.MeshStandardMaterial({ map, transparent: glass, depthWrite: !glass, opacity: glass ? 0.42 : 1 });
     m.onBeforeCompile = (s) => {
       s.uniforms.tint = tint;
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 paint;\nattribute vec4 surf;\nvarying vec4 vPaint;\nvarying vec4 vSurf;')
         .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPaint = vec4(pow(paint.rgb, vec3(2.2)), paint.a); vSurf = surf;');
       s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vPaint;\nvarying vec4 vSurf;\nuniform vec3 tint;')
-        .replace('#include <map_fragment>', 'vec4 art = texture2D(map, vMapUv);\nvec3 base = mix(vPaint.rgb, art.rgb, art.a);\nfloat shade = vPaint.a;\ndiffuseColor.rgb = base * mix(vec3(shade * shade, shade * shade, shade), vec3(1.0), shade);')
-        .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(vSurf.x, 0.5, art.a);')
+        .replace('#include <map_fragment>', 'vec4 art = texture2D(map, vMapUv);\nvec3 base = mix(vPaint.rgb, art.rgb, art.a);\nfloat shade = pow(vPaint.a, 1.32);\nvec3 shadowTint = vec3(shade * shade * 0.88, shade * shade * 0.90, shade * 0.98);\ndiffuseColor.rgb = base * mix(shadowTint, vec3(1.04), shade);')
+        .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(vSurf.x, 0.52, art.a);')
         .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vSurf.y;')
-        .replace('#include <opaque_fragment>', `float rim = pow(1.0 - saturate(dot(normal, normalize(vViewPosition))), 3.0);
-outgoingLight += base * rim * vec3(0.55, 0.75, 1.0) * 0.55 * shade;
-outgoingLight = mix(outgoingLight, base * 1.12, max(vSurf.z, vSurf.w * art.a * 0.85));
-outgoingLight += tint;${glass ? '\ndiffuseColor.a = min(0.85, diffuseColor.a + rim * 1.2);' : ''}
+        .replace('#include <opaque_fragment>', `float ndv = saturate(dot(normal, normalize(vViewPosition)));
+float rim = pow(1.0 - ndv, 2.8);
+float glowAmt = max(vSurf.z, vSurf.w * art.a * 0.88);
+${glass
+  ? `outgoingLight = mix(outgoingLight, base * vec3(0.75, 1.15, 1.32), 0.72);
+outgoingLight += vec3(0.32, 0.85, 1.0) * rim * 0.75;
+diffuseColor.a = min(0.88, diffuseColor.a + rim * 1.15);`
+  : `float upRim = smoothstep(-0.1, 0.55, normal.y);
+outgoingLight += base * rim * vec3(0.58, 0.80, 1.0) * (0.48 * upRim + 0.14) * shade;
+float ink = smoothstep(0.28, 0.08, ndv) * (1.0 - glowAmt) * (1.0 - upRim * 0.45);
+outgoingLight = mix(outgoingLight, base * vec3(0.16, 0.17, 0.24), ink * 0.62);
+outgoingLight = mix(outgoingLight, base * 1.18, glowAmt);`}
+outgoingLight += tint;
 #include <opaque_fragment>`);
     };
     return m;
