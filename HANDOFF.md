@@ -1,9 +1,9 @@
 # Agent Handoff — SCOOP WARS: Campus Battle
 
 > **Last Updated:** December 22, 2026 (PHT)  
-> **Repository:** `PerLanDo/scoop-wars-campus-battle` (`main` branch, latest asset commit `adc6cdd`)  
+> **Repository:** `PerLanDo/scoop-wars-campus-battle` (`main` branch)  
 > **Live Prototype Preview (GitHub Pages):** https://perlando.github.io/scoop-wars-campus-battle/  
-> **Reference Google Drive Assets Folder:** https://drive.google.com/drive/folders/1BidUuoGrpWU_IRYSeG3dtWuRoyV3EfE5
+> **Official Final Assets (Google Drive):** https://drive.google.com/drive/folders/1aJ8xyExAKhk53S8CKyOqRX6jRXua14WU *(all 31 finalized PNG/JPG assets synced to `assets/`)*
 
 ---
 
@@ -49,7 +49,7 @@ This project is the final requirement for **ITE 183 — Web Systems and Technolo
 ### Not Started Yet (Where You Continue!)
 - [ ] **Real WebGL2 Engine (Three.js + Vite):** Current `index.html` is a 2D `<canvas>` UI prototype. It MUST be upgraded to a real **WebGL2 (`THREE.WebGLRenderer`)** 3D game to satisfy ITE 183 Lab 4.
 - [ ] **Real-Time Multiplayer Backend (Node.js + Socket.IO):** Currently simulated with AI bots. Needs live WebSocket rooms, player sync, server-side combat/Scoop/territory state, and optional AI bot fill when fewer than 7 humans join.
-- [ ] **Asset Integration & Optimization:** Wire all 31 generated assets into the Splash, Lobby, HUD, and Three.js 3D scene (and compress/resize web copies so mobile loads quickly—raw `assets/` is ~26 MB).
+- [ ] **Asset Integration & Optimization:** Wire all 31 finalized assets into the Splash, Lobby, HUD, and Three.js 3D scene (and compress/resize web copies so mobile loads quickly—raw `assets/` is ~53.3 MB of high-res transparent PNGs/JPGs).
 - [ ] **Public Deployment & Playtest:** Deploy the Node + Vite build (e.g., Render, Railway, or Fly.io) so all teammates can join one HTTPS link for the group demo video.
 
 ---

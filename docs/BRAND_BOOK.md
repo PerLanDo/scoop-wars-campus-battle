@@ -1,8 +1,10 @@
-# SCOOP WARS: Campus Battle — Official Brand Book v2.0 (Authentic MSU-IIT Edition)
+# SCOOP WARS: Campus Battle — Official Brand Book v2.1 (Authentic MSU-IIT Edition)
 
 > **Course:** ITE 183 · Web Systems and Technologies (Lab 4)  
 > **Format:** 16:9 Widescreen Landscape · WebGL2 Multiplayer Campus Territory Shooter  
-> **Authentic Lore:** Grounded in the **real logos, official brand colors, motifs, and taglines** of MSU-IIT's **7 College Student Publications** and **Silahis**.
+> **Authentic Lore:** Grounded in the **real logos, official brand colors, motifs, and taglines** of MSU-IIT's **7 College Student Publications** and **Silahis**.  
+> **Official Final Assets (Google Drive):** https://drive.google.com/drive/folders/1aJ8xyExAKhk53S8CKyOqRX6jRXua14WU  
+> **GitHub Repository:** https://github.com/PerLanDo/scoop-wars-campus-battle
 
 ---
 
@@ -225,9 +227,17 @@ Clean top-down 90-degree flat-angled 2.5D tactical game minimap blueprint in 16:
 
 ---
 
-## 10. Recommended Generation Order
+## 10. Finalized Asset Inventory (All 31 Assets Complete)
 
-1. **Batch 1 — Brand & Whole Map (4 images):** Logo (`4.1`), 16:9 Key Art (`4.3`), Whole 3D Campus Map (`9.1`), Silahis Tower (`7.8`).
-2. **Batch 2 — The 8 Authentic Crests (`5.1`–`5.8`):** Plug straight into the Lobby Carousel, Top Territory Bar, and 3D Base Flags.
-3. **Batch 3 — The 7 Playable Characters (`6.1`–`6.7`):** Plug straight into the Lobby Hero Stage & Battle HUD Avatars.
-4. **Batch 4 — The 7 Territory Buildings & VFX (`7.1`–`7.7` + `8.1`–`8.3`):** Reference for our Three.js (WebGL2) 3D meshes & sprites.
+* **Official Google Drive Folder (`SCOOP WARS - Campus Battle (Final Assets)`):** https://drive.google.com/drive/folders/1aJ8xyExAKhk53S8CKyOqRX6jRXua14WU
+* **GitHub Sync Location:** `assets/` on `main` (~53.3 MB master transparent PNGs & full-bleed 16:9 JPGs)
+
+| Category | Drive Folder | Repo Path | Files Included |
+| :--- | :--- | :--- | :--- |
+| **Brand & Key Art** | `01_Brand_Logo_and_Key_Art/` | `assets/brand/` | `4.1_Official_Game_Logo.png` (clean alpha), `4.2_App_Icon_1x1.jpg`, `4.3_Splash_Key_Art_16x9.jpg` |
+| **Faction Crests** | `02_Faction_Crests/` | `assets/emblems/` | `5.1_Crest_Silahis.png` – `5.8_Crest_CHS_The_Caduceus.png` (8 clean transparent PNGs) |
+| **Playable Heroes** | `03_Playable_Characters/` | `assets/characters/` | `6.1_Character_CCS_Tech_Striker.png` – `6.7_Character_CHS_Combat_Medic.png` (7 clean transparent PNGs) |
+| **Territories & Tower** | `04_Territories_and_Silahis_Tower/` | `assets/territories/` | `7.1_Territory_CCS...png` – `7.8_Landmark_Silahis_Broadcast_Tower.png` (8 clean transparent PNGs) |
+| **Props, Pickups & VFX** | `05_Props_Collectibles_and_VFX/` | `assets/environment/` | `8.1_Campus_Environment_Props_Sheet.png`, `8.2_Collectibles_and_Pickups_Sheet.png`, `8.3_Combat_VFX_Sheet_7_Colleges.png` |
+| **Campus Maps** | `06_Campus_Maps/` | `assets/map/` | `9.1_Full_Campus_Map_Isometric_16x9.jpg`, `9.2_TopDown_Tactical_Minimap_16x9.jpg` |
+
