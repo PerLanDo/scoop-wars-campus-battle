@@ -142,3 +142,10 @@ scoop-wars-campus-battle/
 * **Older Mobile WebViews:** Keep the `CanvasRenderingContext2D.prototype.roundRect` polyfill if drawing 2D HUD overlays.
 * **Three.js Texture Memory on Mobile:** Always resize/compress the 31 assets before loading them as WebGL2 textures so phones don't stutter or run out of GPU memory.
 * **GitHub Pages Entry:** Remember that root `index.html` currently serves the static prototype on GitHub Pages (`https://perlando.github.io/scoop-wars-campus-battle/`). Keep `prototype/index.html` intact as a fallback reference when moving to the Vite + Express production structure.
+
+---
+
+## 8. Handoff Maintenance Rule (For All Agents)
+
+* **Keep `HANDOFF.md` current:** Whenever you complete a milestone, add/change architecture, update assets, or discover a new gotcha, update `HANDOFF.md` (timestamp, latest commit hash, checked-off tasks, and updated next steps) before finishing your turn and push it to GitHub alongside your changes.
+
