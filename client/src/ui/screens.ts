@@ -7,7 +7,6 @@ import { $, asset, esc, isTouch, toast } from '../util';
 
 const ui = $('#ui');
 const crest = (c: College) => asset(`crest-${c.id.toLowerCase()}`);
-const hero = (c: College) => asset(`hero-${c.id.toLowerCase()}`);
 const vars = (c: College) => `--c:${c.color};--trim:${c.trim};--glow:${c.glow}`;
 
 export function onTap(sel: string, fn: () => void) {
@@ -113,7 +112,7 @@ export function showLobby(room: RoomInfo) {
             <dt>Special issue</dt><dd><b>${c.ultName}</b>${c.ultDesc}</dd>
           </dl>
         </div>
-        <div class="hero"><i></i><img src="${hero(c)}" alt="${c.id} ${c.role}" /></div>
+        <div class="hero" role="img" aria-label="${c.id} ${c.role}"><i></i></div>
         <div class="panel weapon">
           <h2>${c.weapon}</h2>
           <p class="full">${WEAPON_NOTE[c.shot]}</p>
@@ -247,7 +246,7 @@ export function showPodium(standings: FighterSnap[], room: RoomInfo) {
     </div>
     <div class="winners">
       <div class="stand">
-        ${[1, 0, 2].map((k) => (standings[k] ? `<figure class="p${k + 1}" style="${vars(COLLEGES[standings[k].i])}"><img src="${hero(COLLEGES[standings[k].i])}" alt="" /><figcaption>${k + 1}<small>${COLLEGES[standings[k].i].id}</small></figcaption></figure>` : '')).join('')}
+        ${[1, 0, 2].map((k) => (standings[k] ? `<figure class="p${k + 1}" style="${vars(COLLEGES[standings[k].i])}"><figcaption>${k + 1}<small>${COLLEGES[standings[k].i].id}</small></figcaption></figure>` : '')).join('')}
       </div>
       <div class="row">
         <button id="quit" class="btn ghost">Leave room</button>

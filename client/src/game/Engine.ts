@@ -2,10 +2,9 @@ import * as THREE from 'three';
 import { onResize, stage } from '../stage';
 import { $ } from '../util';
 import { CampusScene } from './CampusScene';
+import { Showcase } from './Showcase';
 
 const CAM_OFFSET = new THREE.Vector3(0, 24.5, 19);
-/** Angle of the camera above the horizon; it never changes, so flat art can be pre-tilted. */
-export const PITCH = Math.atan2(CAM_OFFSET.y, CAM_OFFSET.z);
 
 /** Owns the WebGL2 renderer, camera and static world. */
 export class Engine {
@@ -14,6 +13,9 @@ export class Engine {
   readonly renderer: THREE.WebGLRenderer;
   readonly campus: CampusScene;
   readonly webgl2: boolean;
+  readonly showcase = new Showcase();
+  /** 1 is the battle view; larger pulls back for the match intro. */
+  zoom = 1;
   fps = 60;
   private quality = 1;
   private shake = 0;
@@ -54,6 +56,7 @@ export class Engine {
     this.renderer.setSize(stage.w, stage.h);
     this.camera.aspect = stage.w / stage.h;
     this.camera.updateProjectionMatrix();
+    this.showcase.resize();
   }
 
   addShake(n: number) { this.shake = Math.min(1, this.shake + n); }
@@ -80,13 +83,19 @@ export class Engine {
   render(t: number, dt: number) {
     this.shake = Math.max(0, this.shake - dt * 2.4);
     const s = this.shake * this.shake * 0.9;
-    this.camera.position.copy(this.target).add(CAM_OFFSET);
+    this.camera.position.copy(this.target).addScaledVector(CAM_OFFSET, this.zoom);
     this.camera.position.x += Math.sin(t * 61) * s;
     this.camera.position.z += Math.cos(t * 53) * s;
     this.camera.updateMatrixWorld();
     this.campus.update(t, dt);
     this.renderer.render(this.scene, this.camera);
     this.adapt(dt);
+  }
+
+  /** Lobby and results: 3D fighters behind the HTML. */
+  renderShowcase(t: number, dt: number) {
+    this.showcase.update(t, dt);
+    this.renderer.render(this.showcase.scene, this.showcase.camera);
   }
 
   /** Lowers the resolution one step at a time on phones that cannot hold a smooth frame rate. */

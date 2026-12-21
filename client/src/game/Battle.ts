@@ -1,12 +1,12 @@
 import { COLLEGES } from '../../../shared/colleges';
 import type { FighterSnap, GameEvent, Phase, Snapshot } from '../../../shared/protocol';
-import { DT, ULT_RADIUS, domeRadius, stepMove, type Command, type MoveState } from '../../../shared/world';
+import { BASES, DT, domeRadius, stepMove, type Command, type MoveState } from '../../../shared/world';
 import { sfx } from '../audio';
 import { me, socket } from '../net';
 import { HUD } from '../ui/hud';
 import { lerp } from '../util';
 import { Effects } from './Effects';
-import { PITCH, type Engine } from './Engine';
+import type { Engine } from './Engine';
 import { FighterView, ScoopView, ShotView } from './Entities';
 import { Input } from './Input';
 
@@ -120,7 +120,7 @@ export class Battle {
       this.countdown(last);
     }
     for (const [id, s] of this.shots) {
-      if (!s.update(dt)) { this.engine.scene.remove(s.mesh); this.shots.delete(id); }
+      if (!s.update(dt, this.fx)) { this.engine.scene.remove(s.mesh); this.shots.delete(id); }
     }
     this.fx.update(dt);
     this.hud.frame(this.engine, dt);
@@ -146,6 +146,9 @@ export class Battle {
     while (k > 0 && this.snaps[k - 1].t > now) k--;
     const b = this.snaps[k], a = this.snaps[Math.max(0, k - 1)];
     const u = b.t > a.t ? Math.max(0, Math.min(1, (now - a.t) / (b.t - a.t))) : 1;
+    // The intro swoops down from a wide view of the campus.
+    const wide = this.phase === 'countdown' ? 1 + Math.min(1, Math.max(0, this.snaps.at(-1)!.left - 0.6) / 2.4) ** 2 * 0.75 : 1;
+    this.engine.zoom += (wide - this.engine.zoom) * (1 - Math.exp(-6 * dt));
     const e = Math.exp(-12 * dt);
     this.err.x *= e; this.err.z *= e;
 
@@ -156,7 +159,7 @@ export class Battle {
       const fa = a.f.find((q) => q.i === f.i) ?? fb;
       let v = this.views.get(f.i);
       if (!v) {
-        v = new FighterView(f.i, own, PITCH);
+        v = new FighterView(f.i, own);
         this.views.set(f.i, v);
         this.engine.scene.add(v.group);
         if (own) this.engine.follow(f.x, f.z, 0, true);
@@ -174,7 +177,12 @@ export class Battle {
         z = jump ? fb.z : lerp(fa.z, fb.z, u);
       }
       v.update(f, x, z, ax, az, t, dt);
-      if (own) this.engine.follow(x, z, dt);
+      if (own) {
+        this.engine.follow(x, z, dt);
+        // Show the way home with a Scoop, otherwise the way to the closest one.
+        const loose = latest.s.map(([, sx, sz]) => ({ x: sx, z: sz })).sort((p, q) => Math.hypot(p.x - x, p.z - z) - Math.hypot(q.x - x, q.z - z))[0];
+        v.pointTo(f.dead > 0 || this.phase !== 'playing' ? null : f.carry ? BASES[f.i] : loose ?? null, f.carry, t);
+      }
     }
   }
 
@@ -202,6 +210,7 @@ export class Battle {
       case 'shot': {
         const s = new ShotView(ev.i, ev.type, ev.x, ev.z, ev.vx, ev.vz, ev.life);
         this.shots.set(ev.id, s);
+        v?.hero.fire();
         this.engine.scene.add(s.mesh);
         this.fx.burst(ev.x, ev.z, glow, 2, 3);
         sfx.shot(ev.type, this.near(ev.x, ev.z) * (ev.i === own ? 1 : 0.6));
@@ -219,7 +228,7 @@ export class Battle {
         break;
       }
       case 'dmg':
-        v?.hit();
+        v?.hero.hit();
         if (ev.i === own) { sfx.hurt(); this.engine.addShake(0.22); this.hud.hurt(); }
         else if (ev.by === own) sfx.hit(1);
         if (ev.i === own || ev.by === own) this.hud.float(x, z, `-${ev.n}`, ev.i === own ? 'bad' : 'good');
@@ -233,7 +242,7 @@ export class Battle {
         this.fx.ring(ev.x, ev.z, '#ffffff', 4);
         sfx.boom(this.near(ev.x, ev.z));
         if (ev.i === own) this.engine.addShake(0.8);
-        if (ev.by === own) this.hud.float(ev.x, ev.z, 'Out of print! +25', 'gold');
+        if (ev.by === own) { this.hud.float(ev.x, ev.z, '+25', 'gold'); this.hud.stamp(`${COLLEGES[ev.i].id} out of print!`); }
         this.hud.ko(ev.by, ev.i);
         this.hud.news(ev.by, `eliminates ${COLLEGES[ev.i].id}${ev.drop ? ', and the Scoop is loose' : ''}`);
         break;
@@ -254,17 +263,16 @@ export class Battle {
         this.fx.news(x, z, 3); this.fx.ring(x, z, glow, 2.6, 0.3); sfx.dash(this.near(x, z));
         break;
       case 'ult':
-        this.fx.ring(ev.x, ev.z, glow, ULT_RADIUS, 0.7);
-        this.fx.ring(ev.x, ev.z, '#ffffff', ULT_RADIUS * 0.7, 0.5);
-        this.fx.burst(ev.x, ev.z, glow, 36, 13);
-        this.fx.news(ev.x, ev.z, 12);
+        v?.hero.ult();
+        this.fx.special(ev.i, ev.x, ev.z);
+        this.fx.news(ev.x, ev.z, 8);
         sfx.boom(this.near(ev.x, ev.z));
         this.engine.addShake(0.5 * this.near(ev.x, ev.z));
         this.hud.news(ev.i, `runs a special issue: ${COLLEGES[ev.i].ultName}`);
         break;
       case 'spawn':
-        v?.spawned();
         this.fx.ring(x, z, glow, 3.4);
+        this.fx.beam(x, z, glow, 1.6, 7);
         break;
       case 'lead':
         this.hud.news(ev.i, 'takes the lead', true);
@@ -281,6 +289,7 @@ export class Battle {
 
   dispose() {
     socket.off('snap', this.onSnap);
+    this.engine.zoom = 1;
     this.input.dispose();
     this.hud.root.remove();
     const { scene } = this.engine;

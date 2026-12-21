@@ -1,8 +1,10 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { COLLEGES } from '../../../shared/colleges';
-import { ARENA_R, BASES, BASE_RING_R, BUILDING_R, DOME_MIN, TOWER_R, TREES, WALLS, baseAngle } from '../../../shared/world';
+import { ARENA_R, BASES, BASE_RING_R, DOME_MIN, TREES, WALLS, baseAngle } from '../../../shared/world';
 import { asset } from '../util';
+import * as Buildings from './Buildings';
+import { Kit, ball, box as cube, cyl } from './build';
 
 export const loader = new THREE.TextureLoader();
 export function sprite(name: string) {
@@ -49,7 +51,7 @@ function domeMaterial(color: string) {
 export class CampusScene {
   readonly group = new THREE.Group();
   private domes: { mesh: THREE.Mesh; mat: THREE.ShaderMaterial; r: number; goal: number }[] = [];
-  private beacon!: THREE.Group;
+  private buildings: Buildings.Building[] = [];
   private signal: THREE.Mesh[] = [];
   /** Static geometry grouped by color, merged into one mesh each to keep draw calls low on phones. */
   private batches = new Map<string, THREE.BufferGeometry[]>();
@@ -57,6 +59,8 @@ export class CampusScene {
   constructor(private view: THREE.Quaternion) {
     this.ground();
     this.scenery();
+    this.surroundings();
+    this.meadow();
     this.tower();
     COLLEGES.forEach((_, i) => this.territory(i));
     this.bake();
@@ -85,7 +89,21 @@ export class CampusScene {
   }
 
   private ground() {
-    this.flat(new THREE.CircleGeometry(120, 48), '#6DA642', -0.06);
+    const c = document.createElement('canvas');
+    c.width = c.height = 256;
+    const g = c.getContext('2d')!;
+    g.fillStyle = '#6DA642'; g.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 260; i++) {
+      const x = (i * 97) % 256, y = (i * 151) % 256, r = 6 + ((i * 31) % 20);
+      g.fillStyle = i % 2 ? '#7ab54a22' : '#5c963628';
+      for (const ox of [-256, 0, 256]) for (const oy of [-256, 0, 256]) { g.beginPath(); g.ellipse(x + ox, y + oy, r, r * 0.6, i, 0, 7); g.fill(); }
+    }
+    const map = new THREE.CanvasTexture(c);
+    map.colorSpace = THREE.SRGBColorSpace; map.wrapS = map.wrapT = THREE.RepeatWrapping; map.repeat.set(12, 12);
+    const lawn = new THREE.Mesh(new THREE.CircleGeometry(120, 48).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ map }));
+    lawn.position.y = -0.06;
+    lawn.receiveShadow = true;
+    this.group.add(lawn);
     this.flat(new THREE.RingGeometry(ARENA_R - 1.2, ARENA_R + 5, 96), '#59616b', 0.02);
     this.flat(new THREE.RingGeometry(ARENA_R - 1.7, ARENA_R - 1.2, 96), '#e8dcc2', 0.03);
     for (let i = 0; i < 56; i++) {
@@ -158,25 +176,66 @@ export class CampusScene {
     add(new THREE.BoxGeometry(0.7, 1.3, 0.05), mat('#8B0000'), lamps.map((a) => at(Math.cos(a) * 12.4 + 0.42, 2.2, Math.sin(a) * 12.4)));
   }
 
-  /** Painted isometric art, tilted to face the fixed camera and hinged on its front edge. */
-  private standee(name: string, width: number, aspect: number, x: number, z: number) {
-    const h = width * aspect, geo = new THREE.PlaneGeometry(width, h).translate(0, h / 2, 0);
-    const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: sprite(name), transparent: true, alphaTest: 0.35 }));
-    m.quaternion.copy(this.view);
-    m.position.set(x, 0.02, z);
-    this.group.add(m);
+  private place(b: Buildings.Building, x: number, z: number, turn = 0) {
+    b.group.position.set(x, 0.05, z);
+    b.group.rotation.y = turn;
+    this.buildings.push(b);
+    this.group.add(b.group);
+  }
+
+  /** Boundary railing, stands and benches. Everything here is outside the playable circle. */
+  private surroundings() {
+    const k = new Kit(), at = (a: number, r: number): [number, number] => [Math.cos(a) * r, Math.sin(a) * r];
+    const N = 84;
+    for (let i = 0; i < N; i++) {
+      const a = (i / N) * Math.PI * 2, [x, z] = at(a, ARENA_R + 0.3);
+      const c = COLLEGES[((Math.round((a - baseAngle(0)) / ((Math.PI * 2) / 7)) % 7) + 7) % 7];
+      k.add(cube(0.36, 1, 0.36), '#efe6d2', [x, 0.5, z], [0, -a, 0]).add(cube(0.46, 0.14, 0.46), c.glow, [x, 1.05, z], [0, -a, 0]);
+      const [mx, mz] = at(a + Math.PI / N, ARENA_R + 0.3);
+      k.add(cube(0.14, 0.42, 3.1), c.color, [mx, 0.55, mz], [0, -a - Math.PI / N, 0]).add(cube(0.18, 0.08, 3.2), '#efe6d2', [mx, 0.82, mz], [0, -a - Math.PI / N, 0]);
+    }
+    for (let i = 0; i < 7; i++) {
+      const c = COLLEGES[i], mid = baseAngle(i) + Math.PI / 7;
+      // Newsstand between every two colleges, flanked by benches.
+      const [x, z] = at(mid, ARENA_R + 6), r: [number, number, number] = [0, -mid - Math.PI / 2, 0];
+      k.add(cube(3, 1.1, 1.6), '#8b1420', [x, 0.55, z], r).add(cube(3.2, 0.14, 1.8), '#efe6d2', [x, 1.15, z], r).add(cube(3.4, 0.2, 2.3), '#8b1420', [x, 2.6, z], r).add(cube(2.4, 0.22, 2.4), '#efe6d2', [x, 2.62, z], r).add(cube(2.8, 1.3, 0.2), '#5a2b22', [x + Math.cos(mid) * 0.6, 1.8, z + Math.sin(mid) * 0.6], r).glow(cube(1.8, 0.4, 0.1), '#ffd98a', [x - Math.cos(mid) * 1.2, 2.62, z - Math.sin(mid) * 1.2], r);
+      for (const s of [-1, 1]) {
+        const a = mid + s * 0.1, [bx, bz] = at(a, ARENA_R + 6), br: [number, number, number] = [0, -a - Math.PI / 2, 0];
+        k.add(cube(2, 0.14, 0.6), '#a8703f', [bx, 0.55, bz], br).add(cube(2, 0.5, 0.12), '#a8703f', [bx + Math.cos(a) * 0.3, 0.95, bz + Math.sin(a) * 0.3], br).add(cube(1.7, 0.5, 0.4), '#39404a', [bx, 0.25, bz], br);
+      }
+      // Fans in college colors behind each base.
+      for (let n = 0; n < 16; n++) {
+        const row = n % 2, a = baseAngle(i) + (n - 7.5) * 0.026, [fx, fz] = at(a, ARENA_R + 5.6 + row * 1.5), y = row * 0.7;
+        k.add(cyl(0.34, 0.42, 1.1, 7), n % 3 ? c.glow : c.color, [fx, y + 0.75, fz]).add(ball(0.32, 7), ['#e3a273', '#c98458', '#f0bd92'][n % 3], [fx, y + 1.55, fz]).add(ball(0.34, 7), '#241a18', [fx + Math.cos(a) * 0.06, y + 1.66, fz + Math.sin(a) * 0.06]);
+      }
+      for (const row of [0, 1]) for (let n = 0; n < 5; n++) { const a = baseAngle(i) + (n - 2) * 0.09, [sx, sz] = at(a, ARENA_R + 5.6 + row * 1.5); k.add(cube(1.5, 0.3 + row * 0.7, 4.9), '#c9bda3', [sx, 0.12 + row * 0.35, sz], [0, -a, 0]); }
+    }
+    this.group.add(k.mesh());
+  }
+
+  /** Grass tufts and flowers, kept off the paths. */
+  private meadow() {
+    const tufts: THREE.Matrix4[] = [], flowers: THREE.Matrix4[] = [], o = new THREE.Object3D();
+    for (let i = 0; i < 620; i++) {
+      const a = i * 2.39996, r = 13.5 + Math.sqrt(((i * 7919) % 1000) / 1000) * 28;
+      const seg = (Math.PI * 2) / 7, off = Math.abs((((a - baseAngle(0)) % seg) + seg * 1.5) % seg - seg / 2) * r; // sideways distance from the nearest lane
+      const x = Math.cos(a) * r, z = Math.sin(a) * r;
+      if (off < 4.2 || BASES.some((b) => Math.hypot(b.x - x, b.z - z) < 5.5)) continue;
+      o.position.set(x, 0.12, z); o.rotation.set(0, i, 0); o.scale.setScalar(0.7 + ((i * 13) % 10) / 14); o.updateMatrix();
+      (i % 4 ? tufts : flowers).push(o.matrix.clone());
+    }
+    const tuft = new Kit(), flower = new Kit();
+    for (const q of [-1, 0, 1]) tuft.add(new THREE.ConeGeometry(0.09, 0.55, 3), q ? '#5b9a36' : '#86c455', [q * 0.13, 0.15, (q * q - 0.5) * 0.14], [0, 0, -q * 0.4]);
+    flower.add(new THREE.ConeGeometry(0.05, 0.35, 3), '#4d8a2e', [0, 0.05, 0]).add(ball(0.15, 5), '#fff6dc', [0, 0.27, 0]).add(ball(0.08, 5), '#ffc928', [0, 0.38, 0]);
+    for (const [k, list] of [[tuft, tufts], [flower, flowers]] as const) {
+      const mesh = new THREE.InstancedMesh(k.geometry('solid')!, new THREE.MeshLambertMaterial({ vertexColors: true }), list.length);
+      list.forEach((m, i) => mesh.setMatrixAt(i, m));
+      this.group.add(mesh);
+    }
   }
 
   private tower() {
-    this.standee('tower', 10.4, 818 / 640, 0, TOWER_R + 0.4);
-    this.beacon = new THREE.Group();
-    this.beacon.position.set(0.25, 7.2, -6.4);
-    const beam = new THREE.Mesh(
-      new THREE.ConeGeometry(2.2, 15, 20, 1, true).translate(0, -7.5, 0).rotateZ(Math.PI / 2),
-      new THREE.MeshBasicMaterial({ color: '#ffd873', transparent: true, opacity: 0.05, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }),
-    );
-    this.beacon.add(beam);
-    this.group.add(this.beacon);
+    this.place(Buildings.tower(), 0, 0);
     for (let i = 0; i < 3; i++) {
       const ring = new THREE.Mesh(
         new THREE.RingGeometry(0.93, 1, 48).rotateX(-Math.PI / 2),
@@ -190,12 +249,11 @@ export class CampusScene {
 
   private territory(i: number) {
     const c = COLLEGES[i], b = BASES[i], id = c.id.toLowerCase();
-    const heights: Record<string, number> = { ccs: 477, coe: 496, csm: 414, ceba: 426, ced: 451, cass: 449, chs: 442 };
     const pad = new THREE.Mesh(new THREE.CircleGeometry(1, 56), mat(c.glow, { transparent: true, opacity: 0.24, depthWrite: false }));
     pad.rotation.x = -Math.PI / 2;
     pad.position.set(b.x, 0.09, b.z);
     this.group.add(pad);
-    this.standee(`base-${id}`, 9.6, heights[id] / 512, b.x, b.z + BUILDING_R - 0.3);
+    this.place(Buildings.college(i), b.x, b.z, -0.22);
 
     // Crest flags mark the entrance on the plaza side.
     const d = Math.hypot(b.x, b.z);
@@ -225,7 +283,7 @@ export class CampusScene {
   }
 
   update(t: number, dt: number) {
-    this.beacon.rotation.y = t * 0.9;
+    for (const b of this.buildings) b.animate(t);
     this.signal.forEach((s, i) => {
       const k = (t * 0.28 + i / 3) % 1;
       s.scale.setScalar(4 + k * 8);

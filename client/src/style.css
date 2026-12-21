@@ -40,9 +40,9 @@ input { font: inherit; user-select: text; -webkit-user-select: text; }
 @keyframes breathe { 50% { transform: scale(1.04); } }
 .tagline { font-size: 21px; }
 .fatal { margin: auto; max-width: 460px; font-size: 22px; text-align: center; }
-.menu::before { background: #06101fa8; }
-.menu { justify-content: center; padding: 160px 0 0; }
-.splash .logo.small { width: 300px; top: 10px; }
+.menu::before { background: linear-gradient(90deg, #06101f00 45%, #06101fe6 78%); }
+.menu { align-items: flex-end; justify-content: flex-end; padding: 0 36px 34px 0; }
+.splash .logo.small { width: 330px; top: 8px; left: auto; right: 48px; transform: none; }
 .menu .panel { width: 390px; display: grid; gap: 13px; }
 .menu label { display: grid; gap: 5px; color: var(--dim); }
 .menu .or { text-align: center; color: var(--dim); }
@@ -52,7 +52,7 @@ input { font: inherit; user-select: text; -webkit-user-select: text; }
 
 /* lobby */
 .lobby { position: absolute; inset: 0; padding: 12px 20px; display: grid; grid-template-rows: 62px 1fr 82px 56px; gap: 10px;
-  background: radial-gradient(circle at 50% 46%, color-mix(in srgb, var(--glow) 42%, transparent), transparent 46%), linear-gradient(#0b1c35, #06101f); }
+  background: linear-gradient(#06101f99, transparent 22%, transparent 62%, #06101fcc); }
 .lobby header { display: flex; gap: 8px; align-items: center; }
 .roomcode { font: 500 15px/1.1 'Barlow Condensed'; color: var(--dim); background: #030a16; border: 1px dashed #5cc4f7; border-radius: 8px; padding: 6px 14px; cursor: pointer; white-space: nowrap; }
 .roomcode b { font-size: 24px; color: #fff; margin-left: 4px; }
@@ -75,9 +75,8 @@ dt { color: var(--dim); }
 dd { margin: 0; }
 dd b { display: block; }
 .hero { position: relative; display: flex; justify-content: center; align-items: flex-end; min-height: 0; }
-.hero img { position: relative; height: 100%; max-height: 274px; filter: drop-shadow(0 0 16px color-mix(in srgb, var(--glow) 65%, transparent)); animation: float 3.4s ease-in-out infinite; }
-.hero i { position: absolute; bottom: -4px; width: 250px; height: 60px; border-radius: 50%; border: 2px solid var(--glow); background: radial-gradient(color-mix(in srgb, var(--glow) 60%, transparent), transparent 70%); }
-@keyframes float { 50% { transform: translateY(-6px); } }
+/* marks where the 3D fighter stands */
+.hero i { position: absolute; bottom: 14px; width: 10px; height: 10px; }
 .stat { display: grid; grid-template-columns: 1fr auto; font-size: 17px; margin-bottom: 9px; }
 .stat i { grid-column: 1 / -1; height: 8px; margin-top: 3px; border-radius: 4px; background: linear-gradient(90deg, var(--trim) calc(var(--v) * 100%), #1c3350 0); }
 .cards { display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px; }
@@ -132,24 +131,29 @@ dd b { display: block; }
 .bar.low i { background: #ef4444; }
 .bar span { position: absolute; inset: 0; text-align: center; font-size: 14px; font-weight: 700; line-height: 17px; }
 .bar.ult { height: 6px; margin-top: 3px; } .bar.ult i { background: #ffd54a; }
-.top { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); display: grid; justify-items: center; gap: 4px; }
-.clock { font-size: 34px; font-weight: 800; line-height: 1; padding: 2px 16px 4px; border-radius: 8px; background: #06101fd0; }
+.clock { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); font-size: 34px; font-weight: 800; line-height: 1; padding: 2px 16px 4px; border-radius: 8px; background: #06101fd0; }
 .clock.late { background: #b91c1c; }
-.board { list-style: none; padding: 0; display: flex; gap: 3px; }
-.board li { width: 50px; padding: 3px 0; text-align: center; background: #06101fc4; border-radius: 6px; font-size: 16px; line-height: 1; }
-.board img { height: 24px; display: block; margin: 0 auto 2px; }
+.board { position: absolute; left: 14px; top: 84px; width: 122px; list-style: none; padding: 0; display: grid; gap: 2px; }
+.board li { display: grid; grid-template-columns: 22px 1fr auto; gap: 6px; align-items: center; height: 24px; padding: 0 8px 0 4px; background: #06101fc4; border-radius: 5px; font-size: 16px; line-height: 1; }
+.board li:first-child { box-shadow: inset 3px 0 #ffd54a; }
+.board img { height: 20px; justify-self: center; }
 .board .you { background: #fff; color: #0b1220; }
 .side { position: absolute; right: 14px; top: 10px; }
 .side canvas { width: 118px; height: 118px; display: block; margin-left: auto; }
 .meta { display: flex; gap: 6px; align-items: center; justify-content: flex-end; font-size: 14px; text-shadow: 0 1px 3px #000; }
 .snd { font: 700 14px 'Barlow Condensed'; color: #fff; background: #06101fc4; border: 0; border-radius: 6px; padding: 5px 8px; cursor: pointer; }
-.feed { position: absolute; left: 14px; top: 88px; display: grid; gap: 4px; justify-items: start; }
+.feed { position: absolute; right: 14px; top: 164px; display: grid; gap: 4px; justify-items: end; }
 .feed div { display: flex; align-items: center; gap: 5px; font-size: 15px; padding: 2px 8px; background: #06101fc4; border-radius: 6px; }
 .feed img { height: 22px; }
 .banner { position: absolute; inset: 160px 0 auto; text-align: center; opacity: 0; transition: opacity .2s; text-shadow: 0 4px 0 #0007, 0 0 14px #000a; }
 .banner.show { opacity: 1; }
 .banner b { display: block; font-size: 110px; font-weight: 800; line-height: .95; color: #ffd54a; }
 .banner span { font-size: 24px; font-weight: 700; }
+.stamp { position: absolute; left: 50%; top: 84px; padding: 2px 16px; border: 4px solid #ff4b4b; border-radius: 6px; color: #ff4b4b; background: #fbf8eee8; font-size: 30px; font-weight: 800; text-transform: uppercase; white-space: nowrap; opacity: 0; transform: translateX(-50%) rotate(-5deg); }
+.stamp.on { animation: stamp 1.5s; }
+@keyframes stamp { 0% { opacity: 0; transform: translateX(-50%) rotate(-5deg) scale(2.2); } 12%, 75% { opacity: 1; transform: translateX(-50%) rotate(-5deg) scale(1); } }
+.hud::before { content: ''; position: absolute; inset: 0; background: radial-gradient(#0b122055, #0b1220d0); opacity: 0; transition: opacity .3s; }
+.hud.dead::before { opacity: 1; }
 .objective { position: absolute; left: 50%; bottom: 58px; transform: translateX(-50%); padding: 6px 16px; border-radius: 8px; background: #ffd54a; color: #2b1500; font-size: 20px; font-weight: 700; opacity: 0; }
 .objective.show { opacity: 1; }
 .ticker { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); width: 500px; height: 38px; display: flex; align-items: center; background: #06101fe0; border-radius: 6px; overflow: hidden; }
@@ -182,7 +186,7 @@ dd b { display: block; }
 .desk #bFire { right: 12px; } .desk #bDash { right: 80px; } .desk #bUlt { right: 148px; }
 
 /* podium: an extra edition of Silahis */
-.podium { position: absolute; inset: 0; display: grid; grid-template-columns: 510px 1fr; gap: 18px; padding: 20px 24px; background: #06101fc8; }
+.podium { position: absolute; inset: 0; display: grid; grid-template-columns: 510px 1fr; gap: 18px; padding: 20px 24px; }
 .paper { background: #fbf8ee; color: #1b1712; padding: 14px 22px; display: flex; flex-direction: column; box-shadow: 0 12px 30px #0008; animation: drop .5s cubic-bezier(.2, 1.3, .5, 1); }
 @keyframes drop { from { transform: rotate(-7deg) scale(.5); opacity: 0; } }
 .mast { font: 700 44px/1 UnifrakturCook, serif; text-align: center; color: var(--maroon); }
@@ -198,10 +202,8 @@ dd b { display: block; }
 .winners .row { justify-content: center; }
 .stand { display: flex; align-items: flex-end; justify-content: center; }
 .stand figure { flex: 1; max-width: 135px; text-align: center; }
-.stand img { display: block; height: 190px; margin: 0 -30px -12px; max-width: none; position: relative; left: 50%; transform: translateX(calc(-50% + 30px)); }
-.stand .p1 img { height: 235px; }
 .stand figcaption { font-size: 38px; font-weight: 800; line-height: 1; padding-top: 14px; background: color-mix(in srgb, var(--c) 80%, #000); border-top: 4px solid var(--trim); }
 .stand small { display: block; font-size: 18px; }
 .p1 figcaption { height: 128px; } .p2 figcaption { height: 96px; } .p3 figcaption { height: 86px; }
 
-@media (prefers-reduced-motion: reduce) { .splash #enter, .hero img, .paper { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .splash #enter, .paper { animation: none; } }

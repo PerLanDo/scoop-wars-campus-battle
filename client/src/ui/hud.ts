@@ -28,11 +28,11 @@ export class HUD {
     this.root.innerHTML = `
       <div id="hurt"></div><div id="plates"></div><div id="floats"></div>
       <div class="me"><img alt="" /><div><b class="nm"></b><div class="bar hp"><i></i><span></span></div><div class="bar ult"><i></i></div></div></div>
-      <div class="top"><div class="clock">2:00</div><ol class="board"></ol></div>
+      <div class="clock">2:00</div><ol class="board"></ol>
       <div class="side"><canvas width="236" height="236"></canvas><div class="meta"><span class="perf"></span><button class="snd"></button></div></div>
       <div class="feed"></div>
       <div class="banner"><b></b><span></span></div>
-      <div class="objective"></div>
+      <div class="stamp"></div><div class="objective"></div>
       <div class="ticker"><b>Silahis</b><p>Live from the broadcast tower</p></div>
       <div id="stickZone"><div id="stick"><div id="knob"></div></div></div>
       <div class="acts">
@@ -60,7 +60,7 @@ export class HUD {
     const key = board.map((b) => `${b.i}:${b.score}`).join();
     if (key !== this.lastBoard) {
       this.lastBoard = key;
-      this.q('.board').innerHTML = board.map((b) => `<li class="${b.i === own ? 'you' : ''}"><img src="${crest(b.i)}" alt="${COLLEGES[b.i].id}" /><b>${b.score}</b></li>`).join('');
+      this.q('.board').innerHTML = board.map((b) => `<li class="${b.i === own ? 'you' : ''}"><img src="${crest(b.i)}" alt="" /><span>${COLLEGES[b.i].id}</span><b>${b.score}</b></li>`).join('');
     }
     if (f) {
       const c = COLLEGES[own], img = this.q<HTMLImageElement>('.me img');
@@ -79,7 +79,8 @@ export class HUD {
       $('span', ult).textContent = f.ult >= 100 ? 'Special' : `${f.ult}%`;
       this.q('#bDash').style.setProperty('--p', `${100 - (dashCd / DASH_COOLDOWN) * 100}%`);
       const obj = this.q('.objective');
-      obj.textContent = s.phase !== 'playing' ? '' : f.dead > 0 ? `Out of print! Back in ${Math.ceil(f.dead)}` : f.carry ? 'Carry the Scoop to your dome' : '';
+      obj.textContent = s.phase !== 'playing' ? '' : f.dead > 0 ? `Out of print! Back in ${Math.ceil(f.dead)}` : f.carry ? `Carry the Scoop to your dome · ${Math.round(Math.hypot(BASES[own].x - f.x, BASES[own].z - f.z))} m` : '';
+      this.root.classList.toggle('dead', s.phase === 'playing' && f.dead > 0);
       obj.classList.toggle('show', !!obj.textContent);
     }
     this.drawMap(s, own);
@@ -103,7 +104,7 @@ export class HUD {
       }
       const text = `${COLLEGES[f.i].id} · ${f.n}`;
       if (p.text !== text) { p.text = text; $('span', p.el).innerHTML = f.bot ? COLLEGES[f.i].id : esc(text); }
-      const at = engine.project(v.pos.x, 5.4, v.pos.z);
+      const at = engine.project(v.pos.x, f.carry ? 6.1 : 5.1, v.pos.z);
       const on = f.dead <= 0 && at.x > -40 && at.x < stage.w + 40 && at.y > 0 && at.y < stage.h;
       p.el.style.display = on ? '' : 'none';
       p.el.style.transform = `translate(${at.x.toFixed(1)}px, ${at.y.toFixed(1)}px) translate(-50%, -100%)`;
@@ -172,6 +173,14 @@ export class HUD {
     this.q('.banner').classList.add('show');
     clearTimeout(this.bannerTimer);
     if (ms) this.bannerTimer = window.setTimeout(() => this.clearBanner(), ms);
+  }
+  /** Rubber-stamp headline for our own knockouts. */
+  stamp(text: string) {
+    const el = this.q('.stamp');
+    el.textContent = text;
+    el.classList.remove('on');
+    void el.offsetWidth;
+    el.classList.add('on');
   }
   clearBanner() { this.q('.banner').classList.remove('show'); }
 

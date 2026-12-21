@@ -6,7 +6,7 @@ import './style.css';
 import type { RoomInfo } from '../../shared/protocol';
 import { Battle } from './game/Battle';
 import { Engine } from './game/Engine';
-import { forgetRoom, joinRoom, lastRoom, net, socket } from './net';
+import { forgetRoom, joinRoom, lastRoom, me, net, socket } from './net';
 import { chatLog, closeDrawer, showLobby, showMenu, showPodium, showSplash } from './ui/screens';
 import { $, toast } from './util';
 
@@ -38,6 +38,7 @@ function route(room: RoomInfo) {
   if (room.phase === 'lobby') {
     endBattle();
     showLobby(room);
+    engine.showcase.lobby(me()!.college);
     return;
   }
   closeDrawer();
@@ -49,6 +50,7 @@ function route(room: RoomInfo) {
   if (!podiumShown) battle!.hideHud();
   podiumShown = true;
   showPodium(table, room);
+  engine.showcase.podium(table.slice(0, 3).map((f) => f.i));
 }
 function showLobbyWait() {
   $('#ui').innerHTML = '<section class="splash"><p class="fatal">That match just ended. Waiting for the host to return to the lobby.</p></section>';
@@ -78,8 +80,8 @@ function loop(now: number) {
   requestAnimationFrame(loop);
   const dt = Math.min(0.1, (now - last) / 1000), t = now / 1000;
   last = now;
-  if (!battle || !engine) return; // menus are plain HTML; do not burn battery behind them
-  battle.frame(t, dt);
-  engine.render(t, dt);
+  if (!engine) return;
+  if (battle && !podiumShown) { battle.frame(t, dt); engine.render(t, dt); }
+  else if (engine.showcase.active) engine.renderShowcase(t, dt); // the menu is plain HTML; do not burn battery behind it
 }
 requestAnimationFrame(loop);
