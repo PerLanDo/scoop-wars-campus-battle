@@ -9,32 +9,44 @@
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
     html, body {
       margin: 0; padding: 0;
-      width: 100vw; height: 100dvh;
-      overflow: hidden;
+      width: 100%;
       background: #030712;
       color: #f8fafc;
       font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      touch-action: none;
       user-select: none;
       -webkit-user-select: none;
     }
 
-    /* Fullscreen viewport wrapper that centers the exact 16:9 (960x540) stage */
+    /* Normal-flow container (never collapses to 0px inside mobile iframes) */
     #viewportShell {
-      position: fixed; inset: 0;
-      width: 100vw; height: 100dvh;
-      display: flex; align-items: center; justify-content: center;
-      background: radial-gradient(circle at center, #0c192d 0%, #030712 100%);
-      overflow: hidden;
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background: #030712;
     }
 
-    /* Fixed 960x540 (exact 16:9) game stage scaled seamlessly to fill mobile landscape */
-    #stage {
-      width: 960px; height: 540px;
+    /* Explicit 16:9 bounding box sized in real pixels by JS (with CSS aspect-ratio fallback) */
+    #stageWrap {
       position: relative;
+      width: 100%;
+      max-width: 960px;
+      aspect-ratio: 16 / 9;
       overflow: hidden;
-      transform-origin: center center;
-      box-shadow: 0 0 40px rgba(0, 0, 0, 0.85);
+      background: #06101f;
+      box-shadow: 0 0 28px rgba(0, 0, 0, 0.85);
+    }
+
+    /* Fixed 960x540 (exact 16:9) internal stage scaled cleanly from top-left */
+    #stage {
+      width: 960px;
+      height: 540px;
+      position: absolute;
+      top: 0;
+      left: 0;
+      overflow: hidden;
+      transform-origin: top left;
       background: #06101f;
     }
 
@@ -50,7 +62,7 @@
         linear-gradient(180deg, #06101f 0%, #0b1c35 58%, #061324 100%);
     }
     .holo-panel {
-      background: linear-gradient(165deg, rgba(10, 29, 55, 0.88), rgba(5, 16, 33, 0.94));
+      background: linear-gradient(165deg, rgba(10, 29, 55, 0.90), rgba(5, 16, 33, 0.95));
       border: 1.5px solid rgba(56, 189, 248, 0.62);
       box-shadow: 0 0 18px rgba(6, 182, 212, 0.22), inset 0 0 14px rgba(56, 189, 248, 0.1);
     }
@@ -76,12 +88,6 @@
       border: 1.5px solid rgba(148, 163, 184, 0.5);
       box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
     }
-    @keyframes phoneTilt {
-      0%, 20% { transform: rotate(0deg); }
-      55%, 85% { transform: rotate(-90deg); }
-      100% { transform: rotate(0deg); }
-    }
-    .animate-rotate-phone { animation: phoneTilt 2.4s ease-in-out infinite; }
     @keyframes pulseReady {
       0%, 100% { transform: scale(1); filter: brightness(1); }
       50% { transform: scale(1.05); filter: brightness(1.14); }
@@ -90,339 +96,321 @@
   </style>
 </head>
 <body>
+  <div id="viewportShell">
 
-  <!-- =========================================================
-       PORTRAIT ROTATE-TO-LANDSCAPE OVERLAY
-       Shows automatically when phone is held vertically (portrait)
-       ========================================================= -->
-  <div id="rotateOverlay" class="hidden fixed inset-0 z-50 bg-slate-950/96 backdrop-blur-md flex flex-col items-center justify-center p-6 text-center">
-    <div class="holo-panel rounded-3xl p-6 max-w-xs w-full space-y-4 flex flex-col items-center">
-      <div class="w-16 h-16 rounded-2xl bg-cyan-500/15 border border-cyan-400/50 flex items-center justify-center">
-        <div class="animate-rotate-phone w-8 h-12 rounded-lg border-2 border-cyan-300 flex flex-col items-center justify-between py-1">
-          <span class="w-3 h-0.5 rounded bg-cyan-300"></span>
-          <span class="text-xs font-black text-amber-300">16:9</span>
-          <span class="w-1.5 h-1.5 rounded-full bg-cyan-300"></span>
-        </div>
-      </div>
-      <div>
-        <div class="title-gold text-xs font-black tracking-widest uppercase">SCOOP WARS: CAMPUS BATTLE</div>
-        <h2 class="text-lg font-black text-white mt-1">Rotate to Landscape</h2>
-        <p class="text-xs text-slate-300 mt-1 leading-relaxed">
-          Turn your phone sideways for the full <strong>16:9 widescreen</strong> experience with dual-thumb controls.
-        </p>
-      </div>
-      <button id="btnForceLandscape" class="gold-btn w-full py-2.5 px-4 rounded-xl font-black text-xs uppercase tracking-wider active:scale-95">
-        ⛶ Enter Fullscreen Landscape
-      </button>
-      <button id="btnIgnoreRotate" class="text-xs font-semibold text-cyan-300 underline py-1">
-        Preview here without rotating
+    <!-- Non-blocking Portrait Tip Bar (auto-hides in landscape/fullscreen) -->
+    <div id="portraitTip" class="w-full px-3 py-1.5 bg-slate-900 border-b border-cyan-500/40 flex items-center justify-between gap-2 text-xs">
+      <span class="text-cyan-100 font-semibold truncate">📱 Rotate sideways for full 16:9 play</span>
+      <button id="btnForceLandscape" class="shrink-0 px-2.5 py-1 rounded-lg bg-amber-400 text-slate-950 font-black text-xs active:scale-95">
+        ⛶ Fullscreen
       </button>
     </div>
-  </div>
 
-  <!-- =========================================================
-       EXACT 16:9 (960 x 540) FULLSCREEN GAME STAGE
-       ========================================================= -->
-  <div id="viewportShell">
-    <div id="stage">
+    <!-- Exact 16:9 Scaled Stage Wrapper -->
+    <div id="stageWrap">
+      <div id="stage">
 
-      <!-- =====================================================
-           SCREEN 1: 16:9 SCI-FI LOBBY (Exact 3-Column Layout)
-           ===================================================== -->
-      <div id="lobbyScreen" class="lobby-bg absolute inset-0 w-[960px] h-[540px] flex flex-col justify-between px-6 py-3">
+        <!-- =====================================================
+             SCREEN 1: 16:9 SCI-FI LOBBY (Exact 3-Column Layout)
+             ===================================================== -->
+        <div id="lobbyScreen" class="lobby-bg absolute inset-0 w-[960px] h-[540px] flex flex-col justify-between px-6 py-3">
 
-        <!-- Top-Right Fullscreen Button -->
-        <button id="btnLobbyFS" title="Toggle Fullscreen" class="absolute top-3 right-4 z-20 holo-panel rounded-xl px-2.5 py-1.5 text-xs font-bold text-cyan-200 flex items-center gap-1.5 active:scale-95">
-          <span>⛶</span><span>FULLSCREEN</span>
-        </button>
-
-        <!-- Top-Left Nickname Pill -->
-        <div class="absolute top-3 left-4 z-20 holo-panel rounded-xl px-2.5 py-1 flex items-center gap-2">
-          <span class="text-xs font-bold text-cyan-300">IGN:</span>
-          <input id="playerNameInput" type="text" value="CHIBI_PLAYER" maxlength="14" aria-label="Player Nickname"
-            class="bg-transparent text-xs font-black text-white w-28 focus:outline-none border-b border-cyan-400/50" />
-        </div>
-
-        <!-- HEADER: Title + Room Code + 7/7 Party Strip -->
-        <div class="flex flex-col items-center">
-          <div class="px-6 py-1 rounded-2xl border border-amber-400/60 bg-slate-950/75 shadow-lg text-center">
-            <div class="title-gold text-sm font-black tracking-widest leading-none">SCOOP WARS:</div>
-            <div class="title-cyan text-2xl font-black tracking-wider leading-tight">CAMPUS BATTLE</div>
-          </div>
-
-          <button id="btnCopyRoom" class="mt-1 inline-flex items-center gap-2 px-3 py-0.5 rounded-full bg-slate-900/90 border border-amber-400/65 text-xs font-bold text-amber-200 active:scale-95">
-            <span>ROOM: <strong class="text-white tracking-wider">#SCOOP-B7X</strong></span>
-            <span id="copyStatus" class="text-cyan-300">📋</span>
+          <!-- Top-Right Fullscreen Button -->
+          <button id="btnLobbyFS" title="Toggle Fullscreen" class="absolute top-3 right-4 z-20 holo-panel rounded-xl px-2.5 py-1.5 text-xs font-bold text-cyan-200 flex items-center gap-1.5 active:scale-95">
+            <span>⛶</span><span>FULLSCREEN</span>
           </button>
 
-          <!-- Party 7/7 Horizontal Bar -->
-          <div class="mt-1.5 holo-panel rounded-xl px-4 py-1.5 flex items-center gap-3">
-            <div class="text-xs font-black text-cyan-200 leading-tight pr-2 border-r border-cyan-400/30">
-              <div>PARTY</div>
-              <div class="text-emerald-400">7/7 READY</div>
-            </div>
-            <div id="partyStrip" class="flex items-center gap-3"></div>
-          </div>
-        </div>
-
-        <!-- MIDDLE 3-COLUMN STAGE: Perks | 3D Hero Pedestal | Weapon Stats -->
-        <div class="grid grid-cols-12 gap-4 items-center my-1">
-          <!-- LEFT: CLASS PERKS -->
-          <div class="col-span-4 holo-panel rounded-2xl p-3 space-y-2 h-[212px] flex flex-col justify-between">
-            <div class="flex items-center justify-between border-b border-cyan-400/35 pb-1">
-              <h2 id="perksHeader" class="text-xs font-black tracking-wider text-cyan-200 uppercase">CCS CLASS PERKS</h2>
-              <span id="perksPubTag" class="text-xs font-bold px-2 py-0.5 rounded"></span>
-            </div>
-            <div id="perksBody" class="space-y-1.5 text-xs flex-1 flex flex-col justify-center"></div>
+          <!-- Top-Left Nickname Pill -->
+          <div class="absolute top-3 left-4 z-20 holo-panel rounded-xl px-2.5 py-1 flex items-center gap-2">
+            <span class="text-xs font-bold text-cyan-300">IGN:</span>
+            <input id="playerNameInput" type="text" value="CHIBI_PLAYER" maxlength="14" aria-label="Player Nickname"
+              class="bg-transparent text-xs font-black text-white w-28 focus:outline-none border-b border-cyan-400/50" />
           </div>
 
-          <!-- CENTER: HOLOGRAPHIC BANNER + ANIMATED HERO ON HEX PEDESTAL -->
-          <div class="col-span-4 flex flex-col items-center justify-center h-[212px]">
-            <div id="heroHoloBanner" class="px-4 py-0.5 rounded-xl border-2 text-center shadow-lg">
-              <div id="heroBannerText" class="text-xs font-black tracking-wider uppercase">CCS · THE MOTHERBOARD</div>
+          <!-- HEADER: Title + Room Code + 7/7 Party Strip -->
+          <div class="flex flex-col items-center">
+            <div class="px-6 py-1 rounded-2xl border border-amber-400/60 bg-slate-950/75 shadow-lg text-center">
+              <div class="title-gold text-sm font-black tracking-widest leading-none">SCOOP WARS:</div>
+              <div class="title-cyan text-2xl font-black tracking-wider leading-tight">CAMPUS BATTLE</div>
             </div>
-            <canvas id="heroCanvas" width="240" height="164" class="block"></canvas>
-            <div id="heroCollegeFull" class="text-xs font-bold text-cyan-100/85 truncate max-w-[270px]"></div>
-          </div>
 
-          <!-- RIGHT: SPECIAL ISSUE WEAPON STATS -->
-          <div class="col-span-4 holo-panel rounded-2xl p-3 space-y-1.5 h-[212px] flex flex-col justify-between">
-            <div class="border-b border-cyan-400/35 pb-1">
-              <div class="flex items-center justify-between">
-                <span class="text-xs font-bold text-cyan-300 uppercase">SPECIAL ISSUE</span>
-                <span class="text-xs font-mono font-black text-amber-300">LV. 05</span>
+            <button id="btnCopyRoom" class="mt-1 inline-flex items-center gap-2 px-3 py-0.5 rounded-full bg-slate-900/90 border border-amber-400/65 text-xs font-bold text-amber-200 active:scale-95">
+              <span>ROOM: <strong class="text-white tracking-wider">#SCOOP-B7X</strong></span>
+              <span id="copyStatus" class="text-cyan-300">📋</span>
+            </button>
+
+            <!-- Party 7/7 Horizontal Bar -->
+            <div class="mt-1.5 holo-panel rounded-xl px-4 py-1.5 flex items-center gap-3">
+              <div class="text-xs font-black text-cyan-200 leading-tight pr-2 border-r border-cyan-400/30">
+                <div>PARTY</div>
+                <div class="text-emerald-400">7/7 READY</div>
               </div>
-              <h2 id="weaponTitle" class="text-sm font-black text-white uppercase truncate">TWIN CYAN BLASTER</h2>
+              <div id="partyStrip" class="flex items-center gap-3"></div>
             </div>
-            <div id="weaponVisual" class="h-10 rounded-lg bg-slate-950/70 border border-cyan-400/25 flex items-center justify-center px-2"></div>
-            <div id="weaponStatsBars" class="space-y-1 text-xs"></div>
-          </div>
-        </div>
-
-        <!-- BOTTOM: 7-COLLEGE EMBLEM CAROUSEL + ACTION BAR -->
-        <div class="space-y-2">
-          <div class="flex items-center gap-2">
-            <button id="btnPrevCollege" class="w-8 h-16 rounded-xl holo-panel flex items-center justify-center text-lg font-black text-cyan-200 active:scale-95">‹</button>
-            <div id="collegeCards" class="flex-1 grid grid-cols-7 gap-2"></div>
-            <button id="btnNextCollege" class="w-8 h-16 rounded-xl holo-panel flex items-center justify-center text-lg font-black text-cyan-200 active:scale-95">›</button>
           </div>
 
-          <div class="flex items-center justify-between gap-4">
-            <button id="btnShop" class="holo-panel rounded-xl px-4 py-1.5 flex items-center gap-2 active:scale-95">
-              <span>🛒</span><span class="text-xs font-black text-cyan-100">SHOP</span>
-            </button>
+          <!-- MIDDLE 3-COLUMN STAGE: Perks | 3D Hero Pedestal | Weapon Stats -->
+          <div class="grid grid-cols-12 gap-4 items-center my-1">
+            <!-- LEFT: CLASS PERKS -->
+            <div class="col-span-4 holo-panel rounded-2xl p-3 space-y-2 h-[212px] flex flex-col justify-between">
+              <div class="flex items-center justify-between border-b border-cyan-400/35 pb-1">
+                <h2 id="perksHeader" class="text-xs font-black tracking-wider text-cyan-200 uppercase">CCS CLASS PERKS</h2>
+                <span id="perksPubTag" class="text-xs font-bold px-2 py-0.5 rounded"></span>
+              </div>
+              <div id="perksBody" class="space-y-1.5 text-xs flex-1 flex flex-col justify-center"></div>
+            </div>
 
-            <button id="btnJoinBattle" class="gold-btn w-72 rounded-2xl py-2 px-6 font-black text-base tracking-widest uppercase flex items-center justify-center gap-2 active:scale-95 transition-transform">
-              <span>🎯</span><span>JOIN BATTLE</span>
-            </button>
+            <!-- CENTER: HOLOGRAPHIC BANNER + ANIMATED HERO ON HEX PEDESTAL -->
+            <div class="col-span-4 flex flex-col items-center justify-center h-[212px]">
+              <div id="heroHoloBanner" class="px-4 py-0.5 rounded-xl border-2 text-center shadow-lg">
+                <div id="heroBannerText" class="text-xs font-black tracking-wider uppercase">CCS · THE MOTHERBOARD</div>
+              </div>
+              <canvas id="heroCanvas" width="240" height="164" class="block"></canvas>
+              <div id="heroCollegeFull" class="text-xs font-bold text-cyan-100/85 truncate max-w-[270px]"></div>
+            </div>
 
+            <!-- RIGHT: SPECIAL ISSUE WEAPON STATS -->
+            <div class="col-span-4 holo-panel rounded-2xl p-3 space-y-1.5 h-[212px] flex flex-col justify-between">
+              <div class="border-b border-cyan-400/35 pb-1">
+                <div class="flex items-center justify-between">
+                  <span class="text-xs font-bold text-cyan-300 uppercase">SPECIAL ISSUE</span>
+                  <span class="text-xs font-mono font-black text-amber-300">LV. 05</span>
+                </div>
+                <h2 id="weaponTitle" class="text-sm font-black text-white uppercase truncate">TWIN CYAN BLASTER</h2>
+              </div>
+              <div id="weaponVisual" class="h-10 rounded-lg bg-slate-950/70 border border-cyan-400/25 flex items-center justify-center px-2"></div>
+              <div id="weaponStatsBars" class="space-y-1 text-xs"></div>
+            </div>
+          </div>
+
+          <!-- BOTTOM: 7-COLLEGE EMBLEM CAROUSEL + ACTION BAR -->
+          <div class="space-y-2">
             <div class="flex items-center gap-2">
-              <button id="btnChat" class="holo-panel rounded-xl px-3.5 py-1.5 flex items-center gap-1.5 active:scale-95">
-                <span>💬</span><span class="text-xs font-black text-cyan-100">CHAT</span>
+              <button id="btnPrevCollege" class="w-8 h-16 rounded-xl holo-panel flex items-center justify-center text-lg font-black text-cyan-200 active:scale-95">‹</button>
+              <div id="collegeCards" class="flex-1 grid grid-cols-7 gap-2"></div>
+              <button id="btnNextCollege" class="w-8 h-16 rounded-xl holo-panel flex items-center justify-center text-lg font-black text-cyan-200 active:scale-95">›</button>
+            </div>
+
+            <div class="flex items-center justify-between gap-4">
+              <button id="btnShop" class="holo-panel rounded-xl px-4 py-1.5 flex items-center gap-2 active:scale-95">
+                <span>🛒</span><span class="text-xs font-black text-cyan-100">SHOP</span>
               </button>
-              <button id="btnFriends" class="holo-panel rounded-xl px-3.5 py-1.5 flex items-center gap-1.5 active:scale-95">
-                <span>👥</span><span class="text-xs font-black text-cyan-100">FRIENDS</span>
+
+              <button id="btnJoinBattle" class="gold-btn w-72 rounded-2xl py-2 px-6 font-black text-base tracking-widest uppercase flex items-center justify-center gap-2 active:scale-95 transition-transform">
+                <span>🎯</span><span>JOIN BATTLE</span>
               </button>
+
+              <div class="flex items-center gap-2">
+                <button id="btnChat" class="holo-panel rounded-xl px-3.5 py-1.5 flex items-center gap-1.5 active:scale-95">
+                  <span>💬</span><span class="text-xs font-black text-cyan-100">CHAT</span>
+                </button>
+                <button id="btnFriends" class="holo-panel rounded-xl px-3.5 py-1.5 flex items-center gap-1.5 active:scale-95">
+                  <span>👥</span><span class="text-xs font-black text-cyan-100">FRIENDS</span>
+                </button>
+              </div>
             </div>
           </div>
         </div>
+
+        <!-- =====================================================
+             SCREEN 2: 16:9 SUNLIT ISOMETRIC BATTLE ARENA (960x540)
+             ===================================================== -->
+        <div id="battleScreen" class="hidden absolute inset-0 w-[960px] h-[540px] bg-[#6da642] overflow-hidden">
+          <canvas id="battleCanvas" width="960" height="540" class="block w-[960px] h-[540px]"></canvas>
+
+          <!-- TOP 7-COLLEGE DOMINANCE BAR + 02:00 TIMER -->
+          <div class="pointer-events-none absolute top-2 left-3 right-3 z-20 flex flex-col items-center">
+            <div id="battleDominanceBar" class="w-full h-8 rounded-xl overflow-hidden flex border-2 border-slate-900 shadow-lg bg-slate-900"></div>
+            <div class="-mt-1 px-5 py-0.5 rounded-b-xl bg-slate-900/95 border-x-2 border-b-2 border-cyan-400/75 shadow-md flex items-center gap-2">
+              <span class="w-2.5 h-1 rounded-full bg-cyan-300"></span>
+              <span id="battleTimer" class="font-mono text-sm font-black text-white tracking-wider tabular-nums">02:00</span>
+              <span class="w-2.5 h-1 rounded-full bg-cyan-300"></span>
+            </div>
+          </div>
+
+          <!-- TOP-LEFT PLAYER HP CARD (4500 / 4500 HP) -->
+          <div class="absolute top-12 left-3 z-20 flex items-center gap-2 battle-hud-bar rounded-xl p-1.5 pr-3">
+            <div id="hudAvatarBox" class="relative w-11 h-11 rounded-lg border-2 border-cyan-300 flex items-center justify-center text-lg font-black shrink-0">
+              <span id="hudAvatarIcon">💻</span>
+              <span class="absolute -bottom-1 -right-1 w-4 h-4 rounded-full bg-slate-900 border border-white text-[10px] flex items-center justify-center font-bold">10</span>
+            </div>
+            <div>
+              <div class="relative w-36 h-4 rounded-md bg-slate-950 border border-slate-500 overflow-hidden">
+                <div id="hudHpFill" class="h-full transition-all duration-75" style="width:100%;background:linear-gradient(90deg,#22c55e,#4ade80);"></div>
+                <div id="hudHpLabel" class="absolute inset-0 flex items-center justify-center text-xs font-black text-white font-mono tabular-nums drop-shadow">4500 / 4500 HP</div>
+              </div>
+              <div class="flex items-center justify-between gap-2 mt-0.5">
+                <span id="hudPlayerName" class="text-xs font-extrabold text-white">CHIBI_PLAYER</span>
+                <span id="hudCollegeMini" class="text-xs font-black px-1.5 rounded">CCS</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- TOP-RIGHT KILL FEED, SCORE & FULLSCREEN/LOBBY -->
+          <div class="absolute top-12 right-3 z-20 flex flex-col items-end gap-1.5">
+            <div class="battle-hud-bar rounded-xl px-2.5 py-1 flex items-center gap-2 text-xs font-mono font-bold text-white">
+              <span id="hudKillCount" class="text-rose-300">✕ 0</span>
+              <span class="text-slate-500">|</span>
+              <span id="hudScoopCount" class="text-amber-300">★ 0</span>
+              <button id="btnBattleFS" title="Fullscreen" class="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-500 text-xs font-bold text-white active:scale-95">⛶</button>
+              <button id="btnBackLobby" class="px-2 py-0.5 rounded bg-slate-800 border border-cyan-400/60 text-xs font-bold text-cyan-200 active:scale-95">LOBBY</button>
+            </div>
+            <div id="killFeedPill" class="hidden battle-hud-bar rounded-lg px-2.5 py-0.5 text-xs font-bold text-white"></div>
+          </div>
+
+          <!-- CARRYING SCOOP ALERT -->
+          <div id="carryBanner" class="hidden pointer-events-none absolute top-16 left-0 right-0 z-20 flex justify-center">
+            <div class="px-4 py-1 rounded-full bg-amber-400 text-slate-950 font-black text-xs shadow-lg border-2 border-white">
+              ★ CARRYING GOLDEN SCOOP! Return to your glowing dome to PUBLISH!
+            </div>
+          </div>
+
+          <!-- RESPAWN OVERLAY -->
+          <div id="respawnModal" class="hidden pointer-events-none absolute inset-0 z-30 bg-slate-950/55 flex items-center justify-center">
+            <div class="holo-panel rounded-2xl px-8 py-4 text-center">
+              <div class="text-xl font-black text-rose-400 tracking-wider">OUT OF PRINT!</div>
+              <div id="respawnText" class="text-xs text-slate-100 mt-1 font-bold">Respawning inside your college dome in 3s...</div>
+            </div>
+          </div>
+
+          <!-- MATCH END PODIUM -->
+          <div id="podiumModal" class="hidden absolute inset-0 z-40 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+            <div class="holo-panel rounded-3xl p-5 w-[380px] text-center space-y-3">
+              <div class="text-xs font-black text-amber-300 tracking-widest uppercase">SILAHIS FINAL EDITION</div>
+              <h2 id="podiumWinner" class="text-xl font-black text-white">CCS WINS CAMPUS!</h2>
+              <div id="podiumList" class="space-y-1.5 text-xs text-left"></div>
+              <div class="flex gap-2 pt-1">
+                <button id="btnPlayAgain" class="gold-btn flex-1 py-2 rounded-xl font-black text-xs uppercase">Play Again</button>
+                <button id="btnPodiumLobby" class="holo-panel flex-1 py-2 rounded-xl font-bold text-xs text-cyan-200 uppercase">Lobby</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- BOTTOM-LEFT: TRANSLUCENT DUAL-THUMB ANALOG JOYSTICK -->
+          <div id="battleJoyBase" class="touch-ctrl absolute left-6 bottom-12 z-20 w-32 h-32 rounded-full border-2 border-white/60 bg-white/15 backdrop-blur-[2px] flex items-center justify-center shadow-lg">
+            <div class="pointer-events-none w-20 h-20 rounded-full border border-white/25"></div>
+            <div id="battleJoyKnob" class="pointer-events-none absolute w-14 h-14 rounded-full bg-white/85 border-2 border-white shadow-md" style="transform:translate(0px,0px);"></div>
+          </div>
+
+          <!-- BOTTOM-RIGHT: TRIANGULAR ACTION ARC (SPECIAL ISSUE | DASH | FIRE) -->
+          <div class="absolute right-5 bottom-12 z-20 w-52 h-48 pointer-events-none">
+            <button id="btnBattleUlt" class="touch-ctrl pointer-events-auto absolute right-2 top-0 w-16 h-16 rounded-full flex flex-col items-center justify-center border-2 border-amber-100 shadow-xl active:scale-95"
+              style="background:radial-gradient(circle at 30% 30%, #fef08a, #eab308 60%, #a16207);">
+              <span class="text-xl leading-none">📜</span>
+              <span id="battleUltPct" class="text-xs font-black text-slate-950 leading-none mt-0.5">100%</span>
+              <span class="pointer-events-none absolute -bottom-4 whitespace-nowrap text-xs font-black text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)]">SPECIAL ISSUE</span>
+            </button>
+
+            <button id="btnBattleDash" class="touch-ctrl pointer-events-auto absolute left-2 bottom-2 w-16 h-16 rounded-full flex flex-col items-center justify-center border-2 border-sky-200 shadow-xl active:scale-95"
+              style="background:radial-gradient(circle at 30% 30%, #7dd3fc, #2563eb 65%, #1e3a8a);">
+              <span class="text-xl leading-none">👟</span>
+              <span id="battleDashCd" class="text-xs font-black text-white leading-none mt-0.5">DASH</span>
+            </button>
+
+            <button id="btnBattleFire" class="touch-ctrl pointer-events-auto absolute right-1 bottom-0 w-24 h-24 rounded-full flex flex-col items-center justify-center border-[3px] border-amber-200 shadow-2xl active:scale-95"
+              style="background:radial-gradient(circle at 30% 30%, #fb923c, #dc2626 65%, #7f1d1d);">
+              <span class="text-3xl leading-none">🔫</span>
+              <span class="text-sm font-black text-white tracking-wider leading-none mt-1">FIRE</span>
+            </button>
+          </div>
+
+          <!-- BOTTOM FULL-WIDTH SILAHIS LIVE TICKER -->
+          <div class="absolute bottom-0 left-0 right-0 z-20 h-9 bg-slate-950/92 border-t border-slate-700 px-4 flex items-center gap-2">
+            <span class="shrink-0 text-xs font-black text-rose-400 tracking-wide">((•)) SILAHIS LIVE:</span>
+            <p id="battleTicker" class="text-xs font-bold text-slate-100 truncate">
+              All 7 MSU-IIT colleges clash around the Silahis Broadcast Tower!
+            </p>
+          </div>
+        </div>
+
+        <!-- INTERACTIVE LOBBY DRAWER (SHOP / CHAT / FRIENDS) INSIDE 16:9 STAGE -->
+        <div id="drawerModal" class="hidden absolute inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4">
+          <div class="holo-panel rounded-2xl w-[440px] max-w-full p-4 space-y-3">
+            <div class="flex items-center justify-between border-b border-cyan-400/30 pb-2">
+              <h3 id="drawerTitle" class="text-sm font-black text-cyan-200 uppercase">Campus Chat</h3>
+              <button id="btnCloseDrawer" class="px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-600 text-xs font-bold text-white">✕</button>
+            </div>
+            <div id="drawerBody" class="space-y-2 text-xs max-h-64 overflow-y-auto"></div>
+          </div>
+        </div>
+
       </div>
-
-      <!-- =====================================================
-           SCREEN 2: 16:9 SUNLIT ISOMETRIC BATTLE ARENA (960x540)
-           Exact match to Image 1 layout!
-           ===================================================== -->
-      <div id="battleScreen" class="hidden absolute inset-0 w-[960px] h-[540px] bg-[#6da642] overflow-hidden">
-        <!-- Full 960x540 Canvas -->
-        <canvas id="battleCanvas" width="960" height="540" class="block w-[960px] h-[540px]"></canvas>
-
-        <!-- TOP 7-COLLEGE DOMINANCE BAR + 02:00 TIMER -->
-        <div class="pointer-events-none absolute top-2 left-3 right-3 z-20 flex flex-col items-center">
-          <div id="battleDominanceBar" class="w-full h-8 rounded-xl overflow-hidden flex border-2 border-slate-900 shadow-lg bg-slate-900"></div>
-          <div class="-mt-1 px-5 py-0.5 rounded-b-xl bg-slate-900/95 border-x-2 border-b-2 border-cyan-400/75 shadow-md flex items-center gap-2">
-            <span class="w-2.5 h-1 rounded-full bg-cyan-300"></span>
-            <span id="battleTimer" class="font-mono text-sm font-black text-white tracking-wider tabular-nums">02:00</span>
-            <span class="w-2.5 h-1 rounded-full bg-cyan-300"></span>
-          </div>
-        </div>
-
-        <!-- TOP-LEFT PLAYER HP CARD (4500 / 4500 HP) -->
-        <div class="absolute top-12 left-3 z-20 flex items-center gap-2 battle-hud-bar rounded-xl p-1.5 pr-3">
-          <div id="hudAvatarBox" class="relative w-11 h-11 rounded-lg border-2 border-cyan-300 flex items-center justify-center text-lg font-black shrink-0">
-            <span id="hudAvatarIcon">💻</span>
-            <span class="absolute -bottom-1 -right-1 w-4 h-4 rounded-full bg-slate-900 border border-white text-[10px] flex items-center justify-center font-bold">10</span>
-          </div>
-          <div>
-            <div class="relative w-36 h-4 rounded-md bg-slate-950 border border-slate-500 overflow-hidden">
-              <div id="hudHpFill" class="h-full transition-all duration-75" style="width:100%;background:linear-gradient(90deg,#22c55e,#4ade80);"></div>
-              <div id="hudHpLabel" class="absolute inset-0 flex items-center justify-center text-xs font-black text-white font-mono tabular-nums drop-shadow">4500 / 4500 HP</div>
-            </div>
-            <div class="flex items-center justify-between gap-2 mt-0.5">
-              <span id="hudPlayerName" class="text-xs font-extrabold text-white">CHIBI_PLAYER</span>
-              <span id="hudCollegeMini" class="text-xs font-black px-1.5 rounded">CCS</span>
-            </div>
-          </div>
-        </div>
-
-        <!-- TOP-RIGHT KILL FEED, SCORE & FULLSCREEN/LOBBY -->
-        <div class="absolute top-12 right-3 z-20 flex flex-col items-end gap-1.5">
-          <div class="battle-hud-bar rounded-xl px-2.5 py-1 flex items-center gap-2 text-xs font-mono font-bold text-white">
-            <span id="hudKillCount" class="text-rose-300">✕ 0</span>
-            <span class="text-slate-500">|</span>
-            <span id="hudScoopCount" class="text-amber-300">★ 0</span>
-            <button id="btnBattleFS" title="Fullscreen" class="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-500 text-xs font-bold text-white active:scale-95">⛶</button>
-            <button id="btnBackLobby" class="px-2 py-0.5 rounded bg-slate-800 border border-cyan-400/60 text-xs font-bold text-cyan-200 active:scale-95">LOBBY</button>
-          </div>
-          <div id="killFeedPill" class="hidden battle-hud-bar rounded-lg px-2.5 py-0.5 text-xs font-bold text-white"></div>
-        </div>
-
-        <!-- CARRYING SCOOP ALERT -->
-        <div id="carryBanner" class="hidden pointer-events-none absolute top-16 left-0 right-0 z-20 flex justify-center">
-          <div class="px-4 py-1 rounded-full bg-amber-400 text-slate-950 font-black text-xs shadow-lg border-2 border-white">
-            ★ CARRYING GOLDEN SCOOP! Return to your glowing dome to PUBLISH!
-          </div>
-        </div>
-
-        <!-- RESPAWN OVERLAY -->
-        <div id="respawnModal" class="hidden pointer-events-none absolute inset-0 z-30 bg-slate-950/55 flex items-center justify-center">
-          <div class="holo-panel rounded-2xl px-8 py-4 text-center">
-            <div class="text-xl font-black text-rose-400 tracking-wider">OUT OF PRINT!</div>
-            <div id="respawnText" class="text-xs text-slate-100 mt-1 font-bold">Respawning inside your college dome in 3s...</div>
-          </div>
-        </div>
-
-        <!-- MATCH END PODIUM -->
-        <div id="podiumModal" class="hidden absolute inset-0 z-40 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
-          <div class="holo-panel rounded-3xl p-5 w-[380px] text-center space-y-3">
-            <div class="text-xs font-black text-amber-300 tracking-widest uppercase">SILAHIS FINAL EDITION</div>
-            <h2 id="podiumWinner" class="text-xl font-black text-white">CCS WINS CAMPUS!</h2>
-            <div id="podiumList" class="space-y-1.5 text-xs text-left"></div>
-            <div class="flex gap-2 pt-1">
-              <button id="btnPlayAgain" class="gold-btn flex-1 py-2 rounded-xl font-black text-xs uppercase">Play Again</button>
-              <button id="btnPodiumLobby" class="holo-panel flex-1 py-2 rounded-xl font-bold text-xs text-cyan-200 uppercase">Lobby</button>
-            </div>
-          </div>
-        </div>
-
-        <!-- BOTTOM-LEFT: TRANSLUCENT DUAL-THUMB ANALOG JOYSTICK -->
-        <div id="battleJoyBase" class="touch-ctrl absolute left-6 bottom-12 z-20 w-32 h-32 rounded-full border-2 border-white/60 bg-white/15 backdrop-blur-[2px] flex items-center justify-center shadow-lg">
-          <div class="pointer-events-none w-20 h-20 rounded-full border border-white/25"></div>
-          <div id="battleJoyKnob" class="pointer-events-none absolute w-14 h-14 rounded-full bg-white/85 border-2 border-white shadow-md" style="transform:translate(0px,0px);"></div>
-        </div>
-
-        <!-- BOTTOM-RIGHT: TRIANGULAR ACTION ARC (SPECIAL ISSUE | DASH | FIRE) -->
-        <div class="absolute right-5 bottom-12 z-20 w-52 h-48 pointer-events-none">
-          <!-- SPECIAL ISSUE (Gold, Top-Right) -->
-          <button id="btnBattleUlt" class="touch-ctrl pointer-events-auto absolute right-2 top-0 w-16 h-16 rounded-full flex flex-col items-center justify-center border-2 border-amber-100 shadow-xl active:scale-95"
-            style="background:radial-gradient(circle at 30% 30%, #fef08a, #eab308 60%, #a16207);">
-            <span class="text-xl leading-none">📜</span>
-            <span id="battleUltPct" class="text-xs font-black text-slate-950 leading-none mt-0.5">100%</span>
-            <span class="pointer-events-none absolute -bottom-4 whitespace-nowrap text-xs font-black text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)]">SPECIAL ISSUE</span>
-          </button>
-
-          <!-- DASH (Blue, Lower-Left) -->
-          <button id="btnBattleDash" class="touch-ctrl pointer-events-auto absolute left-2 bottom-2 w-16 h-16 rounded-full flex flex-col items-center justify-center border-2 border-sky-200 shadow-xl active:scale-95"
-            style="background:radial-gradient(circle at 30% 30%, #7dd3fc, #2563eb 65%, #1e3a8a);">
-            <span class="text-xl leading-none">👟</span>
-            <span id="battleDashCd" class="text-xs font-black text-white leading-none mt-0.5">DASH</span>
-          </button>
-
-          <!-- FIRE (Big Red/Orange, Bottom-Right Corner) -->
-          <button id="btnBattleFire" class="touch-ctrl pointer-events-auto absolute right-1 bottom-0 w-24 h-24 rounded-full flex flex-col items-center justify-center border-[3px] border-amber-200 shadow-2xl active:scale-95"
-            style="background:radial-gradient(circle at 30% 30%, #fb923c, #dc2626 65%, #7f1d1d);">
-            <span class="text-3xl leading-none">🔫</span>
-            <span class="text-sm font-black text-white tracking-wider leading-none mt-1">FIRE</span>
-          </button>
-        </div>
-
-        <!-- BOTTOM FULL-WIDTH SILAHIS LIVE TICKER -->
-        <div class="absolute bottom-0 left-0 right-0 z-20 h-9 bg-slate-950/92 border-t border-slate-700 px-4 flex items-center gap-2">
-          <span class="shrink-0 text-xs font-black text-rose-400 tracking-wide">((•)) SILAHIS LIVE:</span>
-          <p id="battleTicker" class="text-xs font-bold text-slate-100 truncate">
-            All 7 MSU-IIT colleges clash around the Silahis Broadcast Tower!
-          </p>
-        </div>
-      </div>
-
-      <!-- INTERACTIVE LOBBY DRAWER (SHOP / CHAT / FRIENDS) INSIDE 16:9 STAGE -->
-      <div id="drawerModal" class="hidden absolute inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4">
-        <div class="holo-panel rounded-2xl w-[440px] max-w-full p-4 space-y-3">
-          <div class="flex items-center justify-between border-b border-cyan-400/30 pb-2">
-            <h3 id="drawerTitle" class="text-sm font-black text-cyan-200 uppercase">Campus Chat</h3>
-            <button id="btnCloseDrawer" class="px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-600 text-xs font-bold text-white">✕</button>
-          </div>
-          <div id="drawerBody" class="space-y-2 text-xs max-h-64 overflow-y-auto"></div>
-        </div>
-      </div>
-
     </div>
   </div>
 
   <script>
+    // Safe roundRect polyfill for older mobile WebViews
+    if (typeof CanvasRenderingContext2D !== 'undefined' && !CanvasRenderingContext2D.prototype.roundRect) {
+      CanvasRenderingContext2D.prototype.roundRect = function (x, y, w, h, r) {
+        const rad = Math.min(typeof r === 'number' ? r : 4, w / 2, h / 2);
+        this.beginPath();
+        this.moveTo(x + rad, y);
+        this.arcTo(x + w, y, x + w, y + h, rad);
+        this.arcTo(x + w, y + h, x, y + h, rad);
+        this.arcTo(x, y + h, x, y, rad);
+        this.arcTo(x, y, x + w, y, rad);
+        this.closePath();
+        return this;
+      };
+    }
+
     // =========================================================
-    // 1. 16:9 STAGE AUTO-SCALING & LANDSCAPE FULLSCREEN LOCK
+    // 1. SAFE 16:9 STAGE AUTO-SCALING (NEVER COLLAPSES TO 0px!)
     // =========================================================
     const STAGE_W = 960;
     const STAGE_H = 540;
     const stageEl = document.getElementById('stage');
-    const rotateOverlay = document.getElementById('rotateOverlay');
-    let ignoreRotatePrompt = false;
+    const stageWrap = document.getElementById('stageWrap');
+    const portraitTip = document.getElementById('portraitTip');
     let currentScale = 1;
 
     function updateStageScale() {
-      const vw = window.innerWidth;
-      const vh = window.innerHeight;
-      currentScale = Math.min(vw / STAGE_W, vh / STAGE_H);
-      stageEl.style.transform = `scale(${currentScale})`;
+      const vw = Math.max(280, document.documentElement.clientWidth || window.innerWidth || 360);
+      const vh = window.innerHeight || 0;
+      const isLandscape = vw > vh && vh >= 220;
+      const isFullscreen = Boolean(document.fullscreenElement || document.webkitFullscreenElement);
 
-      const isPortrait = vh > vw;
-      rotateOverlay.classList.toggle('hidden', !isPortrait || ignoreRotatePrompt);
+      portraitTip.classList.toggle('hidden', isLandscape || isFullscreen);
+
+      let scale = vw / STAGE_W;
+      if (isLandscape || isFullscreen) {
+        scale = Math.min(vw / STAGE_W, vh / STAGE_H);
+      }
+      currentScale = Math.max(0.28, scale);
+
+      const drawW = Math.round(STAGE_W * currentScale);
+      const drawH = Math.round(STAGE_H * currentScale);
+      stageWrap.style.width = drawW + 'px';
+      stageWrap.style.height = drawH + 'px';
+      stageEl.style.transform = `scale(${currentScale})`;
     }
 
     async function requestLandscapeFullscreen() {
       try {
         const el = document.documentElement;
-        if (!document.fullscreenElement) {
+        if (!document.fullscreenElement && !document.webkitFullscreenElement) {
           if (el.requestFullscreen) await el.requestFullscreen();
           else if (el.webkitRequestFullscreen) await el.webkitRequestFullscreen();
         } else {
           if (document.exitFullscreen) await document.exitFullscreen();
+          else if (document.webkitExitFullscreen) await document.webkitExitFullscreen();
         }
         if (screen.orientation && screen.orientation.lock) {
           await screen.orientation.lock('landscape').catch(() => {});
         }
       } catch (err) {
-        // Fallback smoothly if host browser blocks fullscreen API
+        // Ignore if host WebView disallows fullscreen API
       }
-      updateStageScale();
+      setTimeout(updateStageScale, 120);
     }
 
-    document.getElementById('btnForceLandscape').onclick = async () => {
-      ignoreRotatePrompt = true;
-      await requestLandscapeFullscreen();
-      updateStageScale();
-    };
-    document.getElementById('btnIgnoreRotate').onclick = () => {
-      ignoreRotatePrompt = true;
-      rotateOverlay.classList.add('hidden');
-    };
+    document.getElementById('btnForceLandscape').onclick = requestLandscapeFullscreen;
     document.getElementById('btnLobbyFS').onclick = requestLandscapeFullscreen;
     document.getElementById('btnBattleFS').onclick = requestLandscapeFullscreen;
 
     window.addEventListener('resize', updateStageScale);
-    window.addEventListener('orientationchange', () => {
-      if (window.innerWidth > window.innerHeight) ignoreRotatePrompt = false;
-      setTimeout(updateStageScale, 120);
-    });
-
-    // Convert screen pointer coords -> exact 960x540 stage coords
-    function clientToStage(clientX, clientY) {
-      const r = stageEl.getBoundingClientRect();
-      return {
-        x: (clientX - r.left) * (STAGE_W / r.width),
-        y: (clientY - r.top) * (STAGE_H / r.height)
-      };
-    }
+    window.addEventListener('orientationchange', () => setTimeout(updateStageScale, 140));
+    document.addEventListener('fullscreenchange', () => setTimeout(updateStageScale, 100));
 
     // =========================================================
     // 2. MSU-IIT 7 COLLEGES + CAMPUS PUBLICATIONS DATA
@@ -563,11 +551,9 @@
       const bob = Math.sin(heroT * 3.4) * 3;
       const fy = baseY - 42 + bob;
 
-      // Shadow
       hctx.beginPath(); hctx.ellipse(cx, baseY - 2, 22, 7, 0, 0, Math.PI * 2);
       hctx.fillStyle = 'rgba(0,0,0,0.45)'; hctx.fill();
 
-      // Legs & Sneakers
       hctx.fillStyle = '#1e293b';
       hctx.fillRect(cx - 13, fy + 20, 9, 16);
       hctx.fillRect(cx + 4, fy + 20, 9, 16);
@@ -578,7 +564,6 @@
       hctx.fillRect(cx - 15, fy + 38, 12, 2);
       hctx.fillRect(cx + 3, fy + 38, 12, 2);
 
-      // College Jacket
       hctx.fillStyle = c.color;
       hctx.beginPath(); hctx.roundRect(cx - 17, fy - 4, 34, 27, 7); hctx.fill();
       hctx.strokeStyle = '#ffffffcc'; hctx.lineWidth = 2; hctx.stroke();
@@ -588,7 +573,6 @@
       hctx.font = '13px sans-serif'; hctx.textAlign = 'center'; hctx.textBaseline = 'middle';
       hctx.fillText(c.emblem, cx, fy + 10);
 
-      // Arms + Dual Blasters
       const glow = 0.72 + Math.sin(heroT * 7) * 0.28;
       hctx.strokeStyle = '#ffffff'; hctx.lineWidth = 6; hctx.lineCap = 'round';
       hctx.beginPath(); hctx.moveTo(cx - 16, fy + 5); hctx.lineTo(cx - 32, fy + 2); hctx.stroke();
@@ -605,7 +589,6 @@
       hctx.beginPath(); hctx.arc(cx + 48, fy, 7 * glow, 0, Math.PI * 2); hctx.fillStyle = c.color + 'cc'; hctx.fill();
       hctx.beginPath(); hctx.arc(cx - 48, fy, 3, 0, Math.PI * 2); hctx.arc(cx + 48, fy, 3, 0, Math.PI * 2); hctx.fillStyle = '#ffffff'; hctx.fill();
 
-      // Head + Hair + Glowing Visor
       hctx.beginPath(); hctx.arc(cx, fy - 21, 18, 0, Math.PI * 2);
       hctx.fillStyle = '#fed7aa'; hctx.fill();
       hctx.strokeStyle = '#7c2d12'; hctx.lineWidth = 1.5; hctx.stroke();
@@ -643,7 +626,6 @@
     function renderLobby() {
       const c = COLLEGES[selectedIdx];
 
-      // Party 7/7 Strip
       document.getElementById('partyStrip').innerHTML = COLLEGES.map((col, i) => {
         const displayCol = i === 0 ? c : col;
         return `
@@ -656,7 +638,6 @@
         `;
       }).join('');
 
-      // Center Holo Banner
       const banner = document.getElementById('heroHoloBanner');
       banner.style.borderColor = c.color;
       banner.style.background = c.color + '2a';
@@ -664,7 +645,6 @@
       document.getElementById('heroBannerText').textContent = `${c.id} · ${c.pub}`;
       document.getElementById('heroCollegeFull').textContent = c.name;
 
-      // Left Panel: Class Perks
       document.getElementById('perksHeader').textContent = `${c.id} CLASS PERKS`;
       const pTag = document.getElementById('perksPubTag');
       pTag.textContent = c.pub;
@@ -685,7 +665,6 @@
         </div>
       `;
 
-      // Right Panel: Weapon Stats
       document.getElementById('weaponTitle').textContent = c.weapon;
       document.getElementById('weaponVisual').innerHTML = `
         <div class="flex items-center gap-2.5">
@@ -702,7 +681,6 @@
         renderStatBar('RANGE', c.stats.range, c.color) +
         renderStatBar('AMMO', c.stats.ammo, c.color, '/100');
 
-      // Bottom 7-College Carousel Cards
       const cards = document.getElementById('collegeCards');
       cards.innerHTML = COLLEGES.map((col, idx) => {
         const active = idx === selectedIdx;
@@ -732,7 +710,6 @@
       setTimeout(() => { document.getElementById('copyStatus').textContent = '📋'; }, 1500);
     };
 
-    // Drawers
     const drawerModal = document.getElementById('drawerModal');
     function openDrawer(title, html) {
       document.getElementById('drawerTitle').textContent = title;
@@ -791,7 +768,7 @@
     };
 
     // =========================================================
-    // 4. 16:9 BATTLE ARENA ENGINE (FIXED 960 x 540 COORDINATES)
+    // 4. 16:9 BATTLE ARENA ENGINE (960 x 540)
     // =========================================================
     const bCanvas = document.getElementById('battleCanvas');
     const bctx = bCanvas.getContext('2d');
@@ -799,11 +776,7 @@
 
     let matchSeconds = 120, secAccum = 0, matchOver = false;
     let bases = [], fighters = [], scoops = [], bullets = [], floatTexts = [], papers = [], explosions = [], trees = [];
-
-    // Multi-touch controls
-    let bJoy = { x: 0, y: 0 };
-    let bFiring = false;
-    let bKeys = {};
+    let bJoy = { x: 0, y: 0 }, bFiring = false, bKeys = {};
 
     function setBattleTicker(htmlText) {
       document.getElementById('battleTicker').innerHTML = htmlText;
@@ -812,8 +785,7 @@
     function spawnBattleScoop(x, y) {
       if (x !== undefined) return { x, y, pulse: 0 };
       const cx = BW / 2, cy = BH * 0.51;
-      const a = Math.random() * Math.PI * 2;
-      const d = 34 + Math.random() * 92;
+      const a = Math.random() * Math.PI * 2, d = 34 + Math.random() * 92;
       return { x: cx + Math.cos(a) * d, y: cy + Math.sin(a) * d * 0.72, pulse: Math.random() * 6 };
     }
 
@@ -839,20 +811,11 @@
       document.getElementById('killFeedPill').classList.add('hidden');
 
       const cx = BW / 2, cy = BH * 0.51;
-      // Exact 16:9 spatial layout matching Image 1!
       const positions = [
-        [124, 152], // CCS top-left
-        [480, 128], // COE top-center
-        [836, 152], // CSM top-right
-        [850, 316], // CEBA right
-        [606, 424], // CED bottom-right
-        [354, 424], // CASS bottom-left
-        [108, 316]  // CHS left
+        [124, 152], [480, 128], [836, 152],
+        [850, 316], [606, 424], [354, 424], [108, 316]
       ];
-
-      bases = COLLEGES.map((c, idx) => ({
-        idx, x: positions[idx][0], y: positions[idx][1], score: 24, domeR: 54
-      }));
+      bases = COLLEGES.map((c, idx) => ({ idx, x: positions[idx][0], y: positions[idx][1], score: 24, domeR: 54 }));
 
       trees = [
         [275, 118, 13], [350, 92, 11], [625, 96, 12], [705, 116, 14],
@@ -1088,7 +1051,6 @@
         f.x = Math.max(24, Math.min(BW - 24, f.x));
         f.y = Math.max(66, Math.min(BH - 44, f.y));
 
-        // Pick up Golden Scoop
         if (!f.carrying) {
           for (let i = scoops.length - 1; i >= 0; i--) {
             if (Math.hypot(scoops[i].x - f.x, scoops[i].y - f.y) < 22) {
@@ -1158,13 +1120,11 @@
     }
 
     function drawIsometricBuilding(b) {
-      const c = COLLEGES[b.idx];
-      const s = 22, x = b.x, y = b.y;
+      const c = COLLEGES[b.idx], s = 22, x = b.x, y = b.y;
 
       bctx.beginPath(); bctx.ellipse(x, y + 7, b.domeR * 0.92, b.domeR * 0.62, 0, 0, Math.PI * 2);
       bctx.fillStyle = c.color + '44'; bctx.fill();
 
-      // Isometric roof
       bctx.beginPath();
       bctx.moveTo(x, y - s * 1.1); bctx.lineTo(x + s * 1.2, y - s * 0.48);
       bctx.lineTo(x, y + s * 0.14); bctx.lineTo(x - s * 1.2, y - s * 0.48);
@@ -1172,21 +1132,18 @@
       bctx.fillStyle = c.color; bctx.fill();
       bctx.strokeStyle = '#ffffffaa'; bctx.lineWidth = 1.4; bctx.stroke();
 
-      // Left wall
       bctx.beginPath();
       bctx.moveTo(x - s * 1.2, y - s * 0.48); bctx.lineTo(x, y + s * 0.14);
       bctx.lineTo(x, y + s * 0.96); bctx.lineTo(x - s * 1.2, y + s * 0.34);
       bctx.closePath();
       bctx.fillStyle = c.dark; bctx.fill();
 
-      // Right wall
       bctx.beginPath();
       bctx.moveTo(x + s * 1.2, y - s * 0.48); bctx.lineTo(x, y + s * 0.14);
       bctx.lineTo(x, y + s * 0.96); bctx.lineTo(x + s * 1.2, y + s * 0.34);
       bctx.closePath();
       bctx.fillStyle = '#1e293b'; bctx.fill();
 
-      // Shimmering Energy Dome
       const dGrd = bctx.createRadialGradient(x - b.domeR * 0.25, y - b.domeR * 0.25, 4, x, y, b.domeR);
       dGrd.addColorStop(0, '#ffffff48');
       dGrd.addColorStop(0.65, c.color + '26');
@@ -1247,7 +1204,6 @@
       bg.addColorStop(0, '#85bd52'); bg.addColorStop(1, '#5d9535');
       bctx.fillStyle = bg; bctx.fillRect(0, 0, BW, BH);
 
-      // Campus Walkways
       bctx.lineCap = 'round';
       bctx.strokeStyle = '#cfc0a0'; bctx.lineWidth = 24;
       bctx.beginPath();
@@ -1255,7 +1211,6 @@
       bctx.closePath(); bctx.stroke();
       bases.forEach(b => { bctx.beginPath(); bctx.moveTo(cx, cy); bctx.lineTo(b.x, b.y); bctx.stroke(); });
 
-      // Trees
       trees.forEach(t => {
         bctx.fillStyle = 'rgba(0,0,0,0.18)';
         bctx.beginPath(); bctx.ellipse(t.x + 2, t.y + 8, t.s * 0.9, t.s * 0.45, 0, 0, Math.PI * 2); bctx.fill();
@@ -1266,7 +1221,6 @@
       drawSilahisTower(cx, cy);
       bases.forEach(drawIsometricBuilding);
 
-      // Golden Scoops
       scoops.forEach(s => {
         const r = 7 + Math.sin(s.pulse) * 2;
         bctx.beginPath(); bctx.arc(s.x, s.y, r + 6, 0, Math.PI * 2);
@@ -1276,7 +1230,6 @@
         bctx.strokeStyle = '#ffffff'; bctx.lineWidth = 2; bctx.stroke();
       });
 
-      // Projectiles
       bullets.forEach(b => {
         bctx.beginPath(); bctx.moveTo(b.x, b.y); bctx.lineTo(b.x - b.vx * 0.045, b.y - b.vy * 0.045);
         bctx.strokeStyle = b.color; bctx.lineWidth = b.r * 1.4; bctx.stroke();
@@ -1285,7 +1238,6 @@
         bctx.strokeStyle = b.color; bctx.lineWidth = 2; bctx.stroke();
       });
 
-      // Fighters
       fighters.forEach(f => {
         if (!f.alive) return;
         const c = COLLEGES[f.idx], isMe = f.idx === selectedIdx, rad = isMe ? 13 : 11;
@@ -1325,7 +1277,6 @@
         bctx.fillRect(bx, by, bw * Math.max(0, f.hp / f.maxHp), bh);
       });
 
-      // Flying Newspaper Particles
       papers.forEach(p => {
         bctx.save(); bctx.translate(p.x, p.y); bctx.rotate(p.rot);
         bctx.globalAlpha = Math.max(0, p.life);
@@ -1412,7 +1363,6 @@
     document.getElementById('btnPodiumLobby').onclick = exitToLobby;
     document.getElementById('btnPlayAgain').onclick = initBattleArena;
 
-    // Independent Multi-Touch Left Joystick
     const bJoyBase = document.getElementById('battleJoyBase');
     const bJoyKnob = document.getElementById('battleJoyKnob');
     let bJoyId = null;
@@ -1420,10 +1370,9 @@
     function moveBattleJoy(clientX, clientY) {
       const r = bJoyBase.getBoundingClientRect();
       const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
-      const maxR = r.width * 0.36;
+      const maxR = Math.max(10, r.width * 0.36);
       let dx = clientX - cx, dy = clientY - cy, d = Math.hypot(dx, dy);
       if (d > maxR) { dx = (dx / d) * maxR; dy = (dy / d) * maxR; }
-      // Convert visual offset back into unscaled stage px
       const visualX = dx / currentScale, visualY = dy / currentScale;
       bJoyKnob.style.transform = `translate(${visualX}px, ${visualY}px)`;
       bJoy.x = dx / maxR; bJoy.y = dy / maxR;
@@ -1431,7 +1380,8 @@
 
     bJoyBase.addEventListener('pointerdown', e => {
       e.preventDefault(); e.stopPropagation();
-      bJoyId = e.pointerId; bJoyBase.setPointerCapture(e.pointerId);
+      bJoyId = e.pointerId;
+      if (bJoyBase.setPointerCapture) bJoyBase.setPointerCapture(e.pointerId);
       moveBattleJoy(e.clientX, e.clientY);
     });
     bJoyBase.addEventListener('pointermove', e => { if (e.pointerId === bJoyId) moveBattleJoy(e.clientX, e.clientY); });
@@ -1443,12 +1393,12 @@
     bJoyBase.addEventListener('pointerup', endBJoy);
     bJoyBase.addEventListener('pointercancel', endBJoy);
 
-    // Independent Multi-Touch FIRE Button
     const bFireBtn = document.getElementById('btnBattleFire');
     let firePtrId = null;
     bFireBtn.addEventListener('pointerdown', e => {
       e.preventDefault(); e.stopPropagation();
-      firePtrId = e.pointerId; bFireBtn.setPointerCapture(e.pointerId);
+      firePtrId = e.pointerId;
+      if (bFireBtn.setPointerCapture) bFireBtn.setPointerCapture(e.pointerId);
       bFiring = true; if (fighters[selectedIdx]) battleFire(fighters[selectedIdx]);
     });
     const endFire = e => { if (e.pointerId === firePtrId) { firePtrId = null; bFiring = false; } };
@@ -1464,7 +1414,6 @@
       if (fighters[selectedIdx]) battleUlt(fighters[selectedIdx]);
     });
 
-    // Desktop keyboard support
     window.addEventListener('keydown', e => {
       if (!inBattle) return;
       bKeys[e.key] = true;

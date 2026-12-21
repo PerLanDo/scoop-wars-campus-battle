@@ -1,0 +1,1442 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>SCOOP WARS: Campus Battle — 16:9 Landscape Prototype</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0; padding: 0;
+      width: 100%;
+      background: #030712;
+      color: #f8fafc;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    /* Normal-flow container (never collapses to 0px inside mobile iframes) */
+    #viewportShell {
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background: #030712;
+    }
+
+    /* Explicit 16:9 bounding box sized in real pixels by JS (with CSS aspect-ratio fallback) */
+    #stageWrap {
+      position: relative;
+      width: 100%;
+      max-width: 960px;
+      aspect-ratio: 16 / 9;
+      overflow: hidden;
+      background: #06101f;
+      box-shadow: 0 0 28px rgba(0, 0, 0, 0.85);
+    }
+
+    /* Fixed 960x540 (exact 16:9) internal stage scaled cleanly from top-left */
+    #stage {
+      width: 960px;
+      height: 540px;
+      position: absolute;
+      top: 0;
+      left: 0;
+      overflow: hidden;
+      transform-origin: top left;
+      background: #06101f;
+    }
+
+    .touch-ctrl { touch-action: none; -webkit-user-select: none; user-select: none; }
+
+    /* Sci-fi holographic lobby styles */
+    .lobby-bg {
+      background:
+        radial-gradient(circle at 50% 18%, rgba(56, 189, 248, 0.28), transparent 50%),
+        radial-gradient(circle at 12% 10%, rgba(14, 165, 233, 0.25), transparent 36%),
+        radial-gradient(circle at 88% 10%, rgba(250, 204, 21, 0.20), transparent 36%),
+        radial-gradient(circle at 50% 62%, rgba(6, 182, 212, 0.22), transparent 44%),
+        linear-gradient(180deg, #06101f 0%, #0b1c35 58%, #061324 100%);
+    }
+    .holo-panel {
+      background: linear-gradient(165deg, rgba(10, 29, 55, 0.90), rgba(5, 16, 33, 0.95));
+      border: 1.5px solid rgba(56, 189, 248, 0.62);
+      box-shadow: 0 0 18px rgba(6, 182, 212, 0.22), inset 0 0 14px rgba(56, 189, 248, 0.1);
+    }
+    .gold-btn {
+      background: linear-gradient(180deg, #fef08a 0%, #f59e0b 55%, #b45309 100%);
+      border: 2px solid #fef9c3;
+      box-shadow: 0 0 24px rgba(245, 158, 11, 0.65), inset 0 2px 2px rgba(255,255,255,0.65);
+      color: #1c1102;
+    }
+    .title-gold {
+      background: linear-gradient(180deg, #fef08a 0%, #facc15 55%, #d97706 100%);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    }
+    .title-cyan {
+      background: linear-gradient(180deg, #ffffff 0%, #bae6fd 52%, #38bdf8 100%);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    }
+    .hex-badge {
+      clip-path: polygon(50% 0%, 95% 25%, 95% 75%, 50% 100%, 5% 75%, 5% 25%);
+    }
+    .battle-hud-bar {
+      background: linear-gradient(180deg, rgba(15, 23, 42, 0.94), rgba(15, 23, 42, 0.84));
+      border: 1.5px solid rgba(148, 163, 184, 0.5);
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+    }
+    @keyframes pulseReady {
+      0%, 100% { transform: scale(1); filter: brightness(1); }
+      50% { transform: scale(1.05); filter: brightness(1.14); }
+    }
+    .pulse-ready { animation: pulseReady 1.3s ease-in-out infinite; }
+  </style>
+</head>
+<body>
+  <div id="viewportShell">
+
+    <!-- Non-blocking Portrait Tip Bar (auto-hides in landscape/fullscreen) -->
+    <div id="portraitTip" class="w-full px-3 py-1.5 bg-slate-900 border-b border-cyan-500/40 flex items-center justify-between gap-2 text-xs">
+      <span class="text-cyan-100 font-semibold truncate">📱 Rotate sideways for full 16:9 play</span>
+      <button id="btnForceLandscape" class="shrink-0 px-2.5 py-1 rounded-lg bg-amber-400 text-slate-950 font-black text-xs active:scale-95">
+        ⛶ Fullscreen
+      </button>
+    </div>
+
+    <!-- Exact 16:9 Scaled Stage Wrapper -->
+    <div id="stageWrap">
+      <div id="stage">
+
+        <!-- =====================================================
+             SCREEN 1: 16:9 SCI-FI LOBBY (Exact 3-Column Layout)
+             ===================================================== -->
+        <div id="lobbyScreen" class="lobby-bg absolute inset-0 w-[960px] h-[540px] flex flex-col justify-between px-6 py-3">
+
+          <!-- Top-Right Fullscreen Button -->
+          <button id="btnLobbyFS" title="Toggle Fullscreen" class="absolute top-3 right-4 z-20 holo-panel rounded-xl px-2.5 py-1.5 text-xs font-bold text-cyan-200 flex items-center gap-1.5 active:scale-95">
+            <span>⛶</span><span>FULLSCREEN</span>
+          </button>
+
+          <!-- Top-Left Nickname Pill -->
+          <div class="absolute top-3 left-4 z-20 holo-panel rounded-xl px-2.5 py-1 flex items-center gap-2">
+            <span class="text-xs font-bold text-cyan-300">IGN:</span>
+            <input id="playerNameInput" type="text" value="CHIBI_PLAYER" maxlength="14" aria-label="Player Nickname"
+              class="bg-transparent text-xs font-black text-white w-28 focus:outline-none border-b border-cyan-400/50" />
+          </div>
+
+          <!-- HEADER: Title + Room Code + 7/7 Party Strip -->
+          <div class="flex flex-col items-center">
+            <div class="px-6 py-1 rounded-2xl border border-amber-400/60 bg-slate-950/75 shadow-lg text-center">
+              <div class="title-gold text-sm font-black tracking-widest leading-none">SCOOP WARS:</div>
+              <div class="title-cyan text-2xl font-black tracking-wider leading-tight">CAMPUS BATTLE</div>
+            </div>
+
+            <button id="btnCopyRoom" class="mt-1 inline-flex items-center gap-2 px-3 py-0.5 rounded-full bg-slate-900/90 border border-amber-400/65 text-xs font-bold text-amber-200 active:scale-95">
+              <span>ROOM: <strong class="text-white tracking-wider">#SCOOP-B7X</strong></span>
+              <span id="copyStatus" class="text-cyan-300">📋</span>
+            </button>
+
+            <!-- Party 7/7 Horizontal Bar -->
+            <div class="mt-1.5 holo-panel rounded-xl px-4 py-1.5 flex items-center gap-3">
+              <div class="text-xs font-black text-cyan-200 leading-tight pr-2 border-r border-cyan-400/30">
+                <div>PARTY</div>
+                <div class="text-emerald-400">7/7 READY</div>
+              </div>
+              <div id="partyStrip" class="flex items-center gap-3"></div>
+            </div>
+          </div>
+
+          <!-- MIDDLE 3-COLUMN STAGE: Perks | 3D Hero Pedestal | Weapon Stats -->
+          <div class="grid grid-cols-12 gap-4 items-center my-1">
+            <!-- LEFT: CLASS PERKS -->
+            <div class="col-span-4 holo-panel rounded-2xl p-3 space-y-2 h-[212px] flex flex-col justify-between">
+              <div class="flex items-center justify-between border-b border-cyan-400/35 pb-1">
+                <h2 id="perksHeader" class="text-xs font-black tracking-wider text-cyan-200 uppercase">CCS CLASS PERKS</h2>
+                <span id="perksPubTag" class="text-xs font-bold px-2 py-0.5 rounded"></span>
+              </div>
+              <div id="perksBody" class="space-y-1.5 text-xs flex-1 flex flex-col justify-center"></div>
+            </div>
+
+            <!-- CENTER: HOLOGRAPHIC BANNER + ANIMATED HERO ON HEX PEDESTAL -->
+            <div class="col-span-4 flex flex-col items-center justify-center h-[212px]">
+              <div id="heroHoloBanner" class="px-4 py-0.5 rounded-xl border-2 text-center shadow-lg">
+                <div id="heroBannerText" class="text-xs font-black tracking-wider uppercase">CCS · THE MOTHERBOARD</div>
+              </div>
+              <canvas id="heroCanvas" width="240" height="164" class="block"></canvas>
+              <div id="heroCollegeFull" class="text-xs font-bold text-cyan-100/85 truncate max-w-[270px]"></div>
+            </div>
+
+            <!-- RIGHT: SPECIAL ISSUE WEAPON STATS -->
+            <div class="col-span-4 holo-panel rounded-2xl p-3 space-y-1.5 h-[212px] flex flex-col justify-between">
+              <div class="border-b border-cyan-400/35 pb-1">
+                <div class="flex items-center justify-between">
+                  <span class="text-xs font-bold text-cyan-300 uppercase">SPECIAL ISSUE</span>
+                  <span class="text-xs font-mono font-black text-amber-300">LV. 05</span>
+                </div>
+                <h2 id="weaponTitle" class="text-sm font-black text-white uppercase truncate">TWIN CYAN BLASTER</h2>
+              </div>
+              <div id="weaponVisual" class="h-10 rounded-lg bg-slate-950/70 border border-cyan-400/25 flex items-center justify-center px-2"></div>
+              <div id="weaponStatsBars" class="space-y-1 text-xs"></div>
+            </div>
+          </div>
+
+          <!-- BOTTOM: 7-COLLEGE EMBLEM CAROUSEL + ACTION BAR -->
+          <div class="space-y-2">
+            <div class="flex items-center gap-2">
+              <button id="btnPrevCollege" class="w-8 h-16 rounded-xl holo-panel flex items-center justify-center text-lg font-black text-cyan-200 active:scale-95">‹</button>
+              <div id="collegeCards" class="flex-1 grid grid-cols-7 gap-2"></div>
+              <button id="btnNextCollege" class="w-8 h-16 rounded-xl holo-panel flex items-center justify-center text-lg font-black text-cyan-200 active:scale-95">›</button>
+            </div>
+
+            <div class="flex items-center justify-between gap-4">
+              <button id="btnShop" class="holo-panel rounded-xl px-4 py-1.5 flex items-center gap-2 active:scale-95">
+                <span>🛒</span><span class="text-xs font-black text-cyan-100">SHOP</span>
+              </button>
+
+              <button id="btnJoinBattle" class="gold-btn w-72 rounded-2xl py-2 px-6 font-black text-base tracking-widest uppercase flex items-center justify-center gap-2 active:scale-95 transition-transform">
+                <span>🎯</span><span>JOIN BATTLE</span>
+              </button>
+
+              <div class="flex items-center gap-2">
+                <button id="btnChat" class="holo-panel rounded-xl px-3.5 py-1.5 flex items-center gap-1.5 active:scale-95">
+                  <span>💬</span><span class="text-xs font-black text-cyan-100">CHAT</span>
+                </button>
+                <button id="btnFriends" class="holo-panel rounded-xl px-3.5 py-1.5 flex items-center gap-1.5 active:scale-95">
+                  <span>👥</span><span class="text-xs font-black text-cyan-100">FRIENDS</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- =====================================================
+             SCREEN 2: 16:9 SUNLIT ISOMETRIC BATTLE ARENA (960x540)
+             ===================================================== -->
+        <div id="battleScreen" class="hidden absolute inset-0 w-[960px] h-[540px] bg-[#6da642] overflow-hidden">
+          <canvas id="battleCanvas" width="960" height="540" class="block w-[960px] h-[540px]"></canvas>
+
+          <!-- TOP 7-COLLEGE DOMINANCE BAR + 02:00 TIMER -->
+          <div class="pointer-events-none absolute top-2 left-3 right-3 z-20 flex flex-col items-center">
+            <div id="battleDominanceBar" class="w-full h-8 rounded-xl overflow-hidden flex border-2 border-slate-900 shadow-lg bg-slate-900"></div>
+            <div class="-mt-1 px-5 py-0.5 rounded-b-xl bg-slate-900/95 border-x-2 border-b-2 border-cyan-400/75 shadow-md flex items-center gap-2">
+              <span class="w-2.5 h-1 rounded-full bg-cyan-300"></span>
+              <span id="battleTimer" class="font-mono text-sm font-black text-white tracking-wider tabular-nums">02:00</span>
+              <span class="w-2.5 h-1 rounded-full bg-cyan-300"></span>
+            </div>
+          </div>
+
+          <!-- TOP-LEFT PLAYER HP CARD (4500 / 4500 HP) -->
+          <div class="absolute top-12 left-3 z-20 flex items-center gap-2 battle-hud-bar rounded-xl p-1.5 pr-3">
+            <div id="hudAvatarBox" class="relative w-11 h-11 rounded-lg border-2 border-cyan-300 flex items-center justify-center text-lg font-black shrink-0">
+              <span id="hudAvatarIcon">💻</span>
+              <span class="absolute -bottom-1 -right-1 w-4 h-4 rounded-full bg-slate-900 border border-white text-[10px] flex items-center justify-center font-bold">10</span>
+            </div>
+            <div>
+              <div class="relative w-36 h-4 rounded-md bg-slate-950 border border-slate-500 overflow-hidden">
+                <div id="hudHpFill" class="h-full transition-all duration-75" style="width:100%;background:linear-gradient(90deg,#22c55e,#4ade80);"></div>
+                <div id="hudHpLabel" class="absolute inset-0 flex items-center justify-center text-xs font-black text-white font-mono tabular-nums drop-shadow">4500 / 4500 HP</div>
+              </div>
+              <div class="flex items-center justify-between gap-2 mt-0.5">
+                <span id="hudPlayerName" class="text-xs font-extrabold text-white">CHIBI_PLAYER</span>
+                <span id="hudCollegeMini" class="text-xs font-black px-1.5 rounded">CCS</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- TOP-RIGHT KILL FEED, SCORE & FULLSCREEN/LOBBY -->
+          <div class="absolute top-12 right-3 z-20 flex flex-col items-end gap-1.5">
+            <div class="battle-hud-bar rounded-xl px-2.5 py-1 flex items-center gap-2 text-xs font-mono font-bold text-white">
+              <span id="hudKillCount" class="text-rose-300">✕ 0</span>
+              <span class="text-slate-500">|</span>
+              <span id="hudScoopCount" class="text-amber-300">★ 0</span>
+              <button id="btnBattleFS" title="Fullscreen" class="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-500 text-xs font-bold text-white active:scale-95">⛶</button>
+              <button id="btnBackLobby" class="px-2 py-0.5 rounded bg-slate-800 border border-cyan-400/60 text-xs font-bold text-cyan-200 active:scale-95">LOBBY</button>
+            </div>
+            <div id="killFeedPill" class="hidden battle-hud-bar rounded-lg px-2.5 py-0.5 text-xs font-bold text-white"></div>
+          </div>
+
+          <!-- CARRYING SCOOP ALERT -->
+          <div id="carryBanner" class="hidden pointer-events-none absolute top-16 left-0 right-0 z-20 flex justify-center">
+            <div class="px-4 py-1 rounded-full bg-amber-400 text-slate-950 font-black text-xs shadow-lg border-2 border-white">
+              ★ CARRYING GOLDEN SCOOP! Return to your glowing dome to PUBLISH!
+            </div>
+          </div>
+
+          <!-- RESPAWN OVERLAY -->
+          <div id="respawnModal" class="hidden pointer-events-none absolute inset-0 z-30 bg-slate-950/55 flex items-center justify-center">
+            <div class="holo-panel rounded-2xl px-8 py-4 text-center">
+              <div class="text-xl font-black text-rose-400 tracking-wider">OUT OF PRINT!</div>
+              <div id="respawnText" class="text-xs text-slate-100 mt-1 font-bold">Respawning inside your college dome in 3s...</div>
+            </div>
+          </div>
+
+          <!-- MATCH END PODIUM -->
+          <div id="podiumModal" class="hidden absolute inset-0 z-40 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+            <div class="holo-panel rounded-3xl p-5 w-[380px] text-center space-y-3">
+              <div class="text-xs font-black text-amber-300 tracking-widest uppercase">SILAHIS FINAL EDITION</div>
+              <h2 id="podiumWinner" class="text-xl font-black text-white">CCS WINS CAMPUS!</h2>
+              <div id="podiumList" class="space-y-1.5 text-xs text-left"></div>
+              <div class="flex gap-2 pt-1">
+                <button id="btnPlayAgain" class="gold-btn flex-1 py-2 rounded-xl font-black text-xs uppercase">Play Again</button>
+                <button id="btnPodiumLobby" class="holo-panel flex-1 py-2 rounded-xl font-bold text-xs text-cyan-200 uppercase">Lobby</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- BOTTOM-LEFT: TRANSLUCENT DUAL-THUMB ANALOG JOYSTICK -->
+          <div id="battleJoyBase" class="touch-ctrl absolute left-6 bottom-12 z-20 w-32 h-32 rounded-full border-2 border-white/60 bg-white/15 backdrop-blur-[2px] flex items-center justify-center shadow-lg">
+            <div class="pointer-events-none w-20 h-20 rounded-full border border-white/25"></div>
+            <div id="battleJoyKnob" class="pointer-events-none absolute w-14 h-14 rounded-full bg-white/85 border-2 border-white shadow-md" style="transform:translate(0px,0px);"></div>
+          </div>
+
+          <!-- BOTTOM-RIGHT: TRIANGULAR ACTION ARC (SPECIAL ISSUE | DASH | FIRE) -->
+          <div class="absolute right-5 bottom-12 z-20 w-52 h-48 pointer-events-none">
+            <button id="btnBattleUlt" class="touch-ctrl pointer-events-auto absolute right-2 top-0 w-16 h-16 rounded-full flex flex-col items-center justify-center border-2 border-amber-100 shadow-xl active:scale-95"
+              style="background:radial-gradient(circle at 30% 30%, #fef08a, #eab308 60%, #a16207);">
+              <span class="text-xl leading-none">📜</span>
+              <span id="battleUltPct" class="text-xs font-black text-slate-950 leading-none mt-0.5">100%</span>
+              <span class="pointer-events-none absolute -bottom-4 whitespace-nowrap text-xs font-black text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)]">SPECIAL ISSUE</span>
+            </button>
+
+            <button id="btnBattleDash" class="touch-ctrl pointer-events-auto absolute left-2 bottom-2 w-16 h-16 rounded-full flex flex-col items-center justify-center border-2 border-sky-200 shadow-xl active:scale-95"
+              style="background:radial-gradient(circle at 30% 30%, #7dd3fc, #2563eb 65%, #1e3a8a);">
+              <span class="text-xl leading-none">👟</span>
+              <span id="battleDashCd" class="text-xs font-black text-white leading-none mt-0.5">DASH</span>
+            </button>
+
+            <button id="btnBattleFire" class="touch-ctrl pointer-events-auto absolute right-1 bottom-0 w-24 h-24 rounded-full flex flex-col items-center justify-center border-[3px] border-amber-200 shadow-2xl active:scale-95"
+              style="background:radial-gradient(circle at 30% 30%, #fb923c, #dc2626 65%, #7f1d1d);">
+              <span class="text-3xl leading-none">🔫</span>
+              <span class="text-sm font-black text-white tracking-wider leading-none mt-1">FIRE</span>
+            </button>
+          </div>
+
+          <!-- BOTTOM FULL-WIDTH SILAHIS LIVE TICKER -->
+          <div class="absolute bottom-0 left-0 right-0 z-20 h-9 bg-slate-950/92 border-t border-slate-700 px-4 flex items-center gap-2">
+            <span class="shrink-0 text-xs font-black text-rose-400 tracking-wide">((•)) SILAHIS LIVE:</span>
+            <p id="battleTicker" class="text-xs font-bold text-slate-100 truncate">
+              All 7 MSU-IIT colleges clash around the Silahis Broadcast Tower!
+            </p>
+          </div>
+        </div>
+
+        <!-- INTERACTIVE LOBBY DRAWER (SHOP / CHAT / FRIENDS) INSIDE 16:9 STAGE -->
+        <div id="drawerModal" class="hidden absolute inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4">
+          <div class="holo-panel rounded-2xl w-[440px] max-w-full p-4 space-y-3">
+            <div class="flex items-center justify-between border-b border-cyan-400/30 pb-2">
+              <h3 id="drawerTitle" class="text-sm font-black text-cyan-200 uppercase">Campus Chat</h3>
+              <button id="btnCloseDrawer" class="px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-600 text-xs font-bold text-white">✕</button>
+            </div>
+            <div id="drawerBody" class="space-y-2 text-xs max-h-64 overflow-y-auto"></div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // Safe roundRect polyfill for older mobile WebViews
+    if (typeof CanvasRenderingContext2D !== 'undefined' && !CanvasRenderingContext2D.prototype.roundRect) {
+      CanvasRenderingContext2D.prototype.roundRect = function (x, y, w, h, r) {
+        const rad = Math.min(typeof r === 'number' ? r : 4, w / 2, h / 2);
+        this.beginPath();
+        this.moveTo(x + rad, y);
+        this.arcTo(x + w, y, x + w, y + h, rad);
+        this.arcTo(x + w, y + h, x, y + h, rad);
+        this.arcTo(x, y + h, x, y, rad);
+        this.arcTo(x, y, x + w, y, rad);
+        this.closePath();
+        return this;
+      };
+    }
+
+    // =========================================================
+    // 1. SAFE 16:9 STAGE AUTO-SCALING (NEVER COLLAPSES TO 0px!)
+    // =========================================================
+    const STAGE_W = 960;
+    const STAGE_H = 540;
+    const stageEl = document.getElementById('stage');
+    const stageWrap = document.getElementById('stageWrap');
+    const portraitTip = document.getElementById('portraitTip');
+    let currentScale = 1;
+
+    function updateStageScale() {
+      const vw = Math.max(280, document.documentElement.clientWidth || window.innerWidth || 360);
+      const vh = window.innerHeight || 0;
+      const isLandscape = vw > vh && vh >= 220;
+      const isFullscreen = Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+
+      portraitTip.classList.toggle('hidden', isLandscape || isFullscreen);
+
+      let scale = vw / STAGE_W;
+      if (isLandscape || isFullscreen) {
+        scale = Math.min(vw / STAGE_W, vh / STAGE_H);
+      }
+      currentScale = Math.max(0.28, scale);
+
+      const drawW = Math.round(STAGE_W * currentScale);
+      const drawH = Math.round(STAGE_H * currentScale);
+      stageWrap.style.width = drawW + 'px';
+      stageWrap.style.height = drawH + 'px';
+      stageEl.style.transform = `scale(${currentScale})`;
+    }
+
+    async function requestLandscapeFullscreen() {
+      try {
+        const el = document.documentElement;
+        if (!document.fullscreenElement && !document.webkitFullscreenElement) {
+          if (el.requestFullscreen) await el.requestFullscreen();
+          else if (el.webkitRequestFullscreen) await el.webkitRequestFullscreen();
+        } else {
+          if (document.exitFullscreen) await document.exitFullscreen();
+          else if (document.webkitExitFullscreen) await document.webkitExitFullscreen();
+        }
+        if (screen.orientation && screen.orientation.lock) {
+          await screen.orientation.lock('landscape').catch(() => {});
+        }
+      } catch (err) {
+        // Ignore if host WebView disallows fullscreen API
+      }
+      setTimeout(updateStageScale, 120);
+    }
+
+    document.getElementById('btnForceLandscape').onclick = requestLandscapeFullscreen;
+    document.getElementById('btnLobbyFS').onclick = requestLandscapeFullscreen;
+    document.getElementById('btnBattleFS').onclick = requestLandscapeFullscreen;
+
+    window.addEventListener('resize', updateStageScale);
+    window.addEventListener('orientationchange', () => setTimeout(updateStageScale, 140));
+    document.addEventListener('fullscreenchange', () => setTimeout(updateStageScale, 100));
+
+    // =========================================================
+    // 2. MSU-IIT 7 COLLEGES + CAMPUS PUBLICATIONS DATA
+    // =========================================================
+    const COLLEGES = [
+      {
+        id: 'CCS', name: 'College of Computer Studies', pub: 'The Motherboard',
+        color: '#06b6d4', dark: '#0e7490', emblem: '💻',
+        role: 'TECH STRIKER', dashName: 'BLINK STEP',
+        weapon: 'TWIN CYAN BLASTER', weaponType: 'rapid',
+        stats: { dmg: 88, rate: 95, range: 72, ammo: 100 },
+        projDmg: 420, fireCd: 0.22, projSpeed: 360, projRange: 230,
+        ultName: 'EMP BARRAGE', ultDesc: 'Wide cyan pulse damages & slows nearby rivals.',
+        visor: '#22d3ee'
+      },
+      {
+        id: 'COE', name: 'College of Engineering', pub: "Thu'um",
+        color: '#f97316', dark: '#c2410c', emblem: '⚙️',
+        role: 'HEAVY BREAKER', dashName: 'TURBO THRUST',
+        weapon: 'PLASMA GEAR LAUNCHER', weaponType: 'rocket',
+        stats: { dmg: 96, rate: 62, range: 80, ammo: 60 },
+        projDmg: 820, fireCd: 0.54, projSpeed: 270, projRange: 235,
+        ultName: 'SHOCKWAVE SLAM', ultDesc: 'Knocks rivals back & drops their Golden Scoop!',
+        visor: '#fb923c'
+      },
+      {
+        id: 'CSM', name: 'College of Science & Mathematics', pub: 'Ad Infinitum',
+        color: '#10b981', dark: '#047857', emblem: '⚛️',
+        role: 'QUANTUM CONTROL', dashName: 'PHASE SHIFT',
+        weapon: 'QUANTUM LAB CANNON', weaponType: 'slow',
+        stats: { dmg: 80, rate: 78, range: 84, ammo: 80 },
+        projDmg: 560, fireCd: 0.35, projSpeed: 295, projRange: 230,
+        ultName: 'GRAVITY NOVA', ultDesc: 'Pulls Scoops toward you & slows nearby rivals.',
+        visor: '#34d399'
+      },
+      {
+        id: 'CEBA', name: 'College of Economics, Business & Accountancy', pub: 'Sindaw',
+        color: '#eab308', dark: '#a16207', emblem: '🔥',
+        role: 'MARKET RAIDER', dashName: 'BULL RUSH',
+        weapon: 'GOLDEN SPREAD SHOT', weaponType: 'spread',
+        stats: { dmg: 84, rate: 82, range: 64, ammo: 90 },
+        projDmg: 340, fireCd: 0.42, projSpeed: 310, projRange: 190,
+        ultName: 'MARKET OVERDRIVE', ultDesc: '4s hyper speed + rapid fire surge!',
+        visor: '#fde047'
+      },
+      {
+        id: 'CED', name: 'College of Education', pub: 'Sidlak',
+        color: '#3b82f6', dark: '#1d4ed8', emblem: '📖',
+        role: 'BEACON MARKSMAN', dashName: 'FLASH STRIDE',
+        weapon: 'SIDLAK LIGHT RIFLE', weaponType: 'sniper',
+        stats: { dmg: 92, rate: 70, range: 98, ammo: 75 },
+        projDmg: 760, fireCd: 0.46, projSpeed: 420, projRange: 290,
+        ultName: 'BEACON FLASH', ultDesc: 'Stuns nearby attackers in a radiant light ring.',
+        visor: '#60a5fa'
+      },
+      {
+        id: 'CASS', name: 'College of Arts & Social Sciences', pub: 'CASSayuran',
+        color: '#a855f7', dark: '#7e22ce', emblem: '🎭',
+        role: 'SONIC TRICKSTER', dashName: 'STAGE VAULT',
+        weapon: 'SONIC INK AMPLIFIER', weaponType: 'pierce',
+        stats: { dmg: 82, rate: 84, range: 80, ammo: 85 },
+        projDmg: 580, fireCd: 0.36, projSpeed: 315, projRange: 235,
+        ultName: 'SPOTLIGHT BURST', ultDesc: 'Fires a 360° ring of piercing sonic waves!',
+        visor: '#c084fc'
+      },
+      {
+        id: 'CHS', name: 'College of Health Sciences (Nursing)', pub: 'The Caduceus',
+        color: '#14b8a6', dark: '#0f766e', emblem: '⚕️',
+        role: 'COMBAT MEDIC', dashName: 'TRIAGE SPRINT',
+        weapon: 'BIO-DART INJECTOR', weaponType: 'leech',
+        stats: { dmg: 76, rate: 86, range: 78, ammo: 95 },
+        projDmg: 490, fireCd: 0.30, projSpeed: 330, projRange: 225,
+        ultName: 'VITAL SHIELD', ultDesc: 'Instant +1800 HP heal + 4s damage barrier!',
+        visor: '#5eead4'
+      }
+    ];
+
+    const PARTY_NAMES = ['P1 [HOST]', 'P2 · COE', 'P3 · CSM', 'P4 · CEBA', 'P5 · CED', 'P6 · CASS', 'P7 · CHS'];
+    let chatMessages = [
+      { sender: 'P2 (Thu\'um)', text: 'Ready na for ITE 183 Lab 4 demo!' },
+      { sender: 'P4 (Sindaw)', text: 'Rush Silahis Tower agad!' },
+      { sender: 'P7 (Caduceus)', text: 'Cover me while I bring back the Scoop!' }
+    ];
+
+    let selectedIdx = 0;
+    let inBattle = false;
+
+    // =========================================================
+    // 3. LOBBY RENDERER (960x540 16:9)
+    // =========================================================
+    const heroCanvas = document.getElementById('heroCanvas');
+    const hctx = heroCanvas.getContext('2d');
+    let heroT = 0;
+
+    function drawLobbyHero(dt) {
+      if (inBattle) return;
+      heroT += dt;
+      const w = 240, h = 164;
+      const c = COLLEGES[selectedIdx];
+      hctx.clearRect(0, 0, w, h);
+
+      const cx = w / 2, baseY = h * 0.80;
+
+      const drawHexFloor = (rx, ry, yOff, fill, stroke, lw = 2) => {
+        hctx.beginPath();
+        for (let i = 0; i < 6; i++) {
+          const a = (Math.PI / 3) * i;
+          const px = cx + Math.cos(a) * rx, py = baseY + yOff + Math.sin(a) * ry;
+          if (i === 0) hctx.moveTo(px, py); else hctx.lineTo(px, py);
+        }
+        hctx.closePath();
+        if (fill) { hctx.fillStyle = fill; hctx.fill(); }
+        if (stroke) { hctx.strokeStyle = stroke; hctx.lineWidth = lw; hctx.stroke(); }
+      };
+
+      const grd = hctx.createRadialGradient(cx, baseY, 6, cx, baseY, 96);
+      grd.addColorStop(0, c.color + '88');
+      grd.addColorStop(1, 'transparent');
+      hctx.fillStyle = grd;
+      hctx.fillRect(0, baseY - 34, w, 68);
+
+      drawHexFloor(82, 20, 6, '#0f172a', c.color + 'aa', 2);
+      drawHexFloor(70, 16, 0, c.color + '38', c.color, 2.5);
+      drawHexFloor(48, 11, 0, c.color + '55', '#ffffffaa', 1.5);
+
+      for (let i = 0; i < 8; i++) {
+        const phase = (heroT * 0.75 + i * 0.37) % 1;
+        const px = cx + Math.sin(i * 2.4 + heroT) * 58;
+        const py = baseY - phase * 105;
+        hctx.beginPath();
+        hctx.arc(px, py, 2.2 * (1 - phase) + 1, 0, Math.PI * 2);
+        hctx.fillStyle = c.color;
+        hctx.globalAlpha = 1 - phase;
+        hctx.fill();
+      }
+      hctx.globalAlpha = 1;
+
+      const bob = Math.sin(heroT * 3.4) * 3;
+      const fy = baseY - 42 + bob;
+
+      hctx.beginPath(); hctx.ellipse(cx, baseY - 2, 22, 7, 0, 0, Math.PI * 2);
+      hctx.fillStyle = 'rgba(0,0,0,0.45)'; hctx.fill();
+
+      hctx.fillStyle = '#1e293b';
+      hctx.fillRect(cx - 13, fy + 20, 9, 16);
+      hctx.fillRect(cx + 4, fy + 20, 9, 16);
+      hctx.fillStyle = '#ffffff';
+      hctx.fillRect(cx - 15, fy + 34, 12, 5);
+      hctx.fillRect(cx + 3, fy + 34, 12, 5);
+      hctx.fillStyle = c.color;
+      hctx.fillRect(cx - 15, fy + 38, 12, 2);
+      hctx.fillRect(cx + 3, fy + 38, 12, 2);
+
+      hctx.fillStyle = c.color;
+      hctx.beginPath(); hctx.roundRect(cx - 17, fy - 4, 34, 27, 7); hctx.fill();
+      hctx.strokeStyle = '#ffffffcc'; hctx.lineWidth = 2; hctx.stroke();
+
+      hctx.fillStyle = '#0f172a';
+      hctx.fillRect(cx - 6, fy - 2, 12, 23);
+      hctx.font = '13px sans-serif'; hctx.textAlign = 'center'; hctx.textBaseline = 'middle';
+      hctx.fillText(c.emblem, cx, fy + 10);
+
+      const glow = 0.72 + Math.sin(heroT * 7) * 0.28;
+      hctx.strokeStyle = '#ffffff'; hctx.lineWidth = 6; hctx.lineCap = 'round';
+      hctx.beginPath(); hctx.moveTo(cx - 16, fy + 5); hctx.lineTo(cx - 32, fy + 2); hctx.stroke();
+      hctx.beginPath(); hctx.moveTo(cx + 16, fy + 5); hctx.lineTo(cx + 32, fy + 2); hctx.stroke();
+
+      hctx.fillStyle = '#0f172a';
+      hctx.fillRect(cx - 46, fy - 4, 17, 9);
+      hctx.fillRect(cx + 29, fy - 4, 17, 9);
+      hctx.strokeStyle = c.color; hctx.lineWidth = 2;
+      hctx.strokeRect(cx - 46, fy - 4, 17, 9);
+      hctx.strokeRect(cx + 29, fy - 4, 17, 9);
+
+      hctx.beginPath(); hctx.arc(cx - 48, fy, 7 * glow, 0, Math.PI * 2); hctx.fillStyle = c.color + 'cc'; hctx.fill();
+      hctx.beginPath(); hctx.arc(cx + 48, fy, 7 * glow, 0, Math.PI * 2); hctx.fillStyle = c.color + 'cc'; hctx.fill();
+      hctx.beginPath(); hctx.arc(cx - 48, fy, 3, 0, Math.PI * 2); hctx.arc(cx + 48, fy, 3, 0, Math.PI * 2); hctx.fillStyle = '#ffffff'; hctx.fill();
+
+      hctx.beginPath(); hctx.arc(cx, fy - 21, 18, 0, Math.PI * 2);
+      hctx.fillStyle = '#fed7aa'; hctx.fill();
+      hctx.strokeStyle = '#7c2d12'; hctx.lineWidth = 1.5; hctx.stroke();
+
+      hctx.beginPath();
+      hctx.arc(cx, fy - 24, 19, Math.PI * 1.05, Math.PI * 1.95);
+      hctx.lineTo(cx + 16, fy - 19); hctx.lineTo(cx - 16, fy - 19); hctx.closePath();
+      hctx.fillStyle = '#1e293b'; hctx.fill();
+
+      hctx.fillStyle = c.visor;
+      hctx.beginPath(); hctx.roundRect(cx - 13, fy - 25, 26, 8, 4); hctx.fill();
+      hctx.strokeStyle = '#ffffff'; hctx.lineWidth = 1.4; hctx.stroke();
+
+      hctx.beginPath(); hctx.arc(cx, fy - 13, 4.5, 0.1 * Math.PI, 0.9 * Math.PI);
+      hctx.strokeStyle = '#7c2d12'; hctx.lineWidth = 2; hctx.stroke();
+    }
+
+    function renderStatBar(label, val, color, suffix = '') {
+      const filled = Math.round((val / 100) * 10);
+      let segs = '';
+      for (let i = 0; i < 10; i++) {
+        segs += `<span class="flex-1 h-2 rounded-sm" style="background:${i < filled ? color : 'rgba(148,163,184,0.22)'}"></span>`;
+      }
+      return `
+        <div>
+          <div class="flex justify-between font-bold text-slate-200 leading-tight mb-0.5">
+            <span>${label}</span>
+            <span class="font-mono text-white">${val}${suffix}</span>
+          </div>
+          <div class="flex gap-1">${segs}</div>
+        </div>
+      `;
+    }
+
+    function renderLobby() {
+      const c = COLLEGES[selectedIdx];
+
+      document.getElementById('partyStrip').innerHTML = COLLEGES.map((col, i) => {
+        const displayCol = i === 0 ? c : col;
+        return `
+          <div class="flex flex-col items-center">
+            <div class="hex-badge w-8 h-8 flex items-center justify-center text-xs shadow" style="background:${displayCol.color};">
+              <span>${displayCol.emblem}</span>
+            </div>
+            <span class="text-[10px] font-black text-slate-200 leading-tight mt-0.5">${i === 0 ? 'P1' : 'P' + (i + 1)}</span>
+          </div>
+        `;
+      }).join('');
+
+      const banner = document.getElementById('heroHoloBanner');
+      banner.style.borderColor = c.color;
+      banner.style.background = c.color + '2a';
+      banner.style.boxShadow = `0 0 18px ${c.color}66`;
+      document.getElementById('heroBannerText').textContent = `${c.id} · ${c.pub}`;
+      document.getElementById('heroCollegeFull').textContent = c.name;
+
+      document.getElementById('perksHeader').textContent = `${c.id} CLASS PERKS`;
+      const pTag = document.getElementById('perksPubTag');
+      pTag.textContent = c.pub;
+      pTag.style.background = c.color + '33';
+      pTag.style.color = '#ffffff';
+      document.getElementById('perksBody').innerHTML = `
+        <div class="flex items-center gap-2 p-1.5 rounded-xl bg-slate-950/65 border border-cyan-400/25">
+          <span class="w-7 h-7 rounded-lg flex items-center justify-center text-sm shrink-0" style="background:${c.color}33;border:1px solid ${c.color};">⚡</span>
+          <div><div class="text-slate-400 font-bold leading-none">CLASS</div><div class="font-black text-white mt-0.5">${c.role}</div></div>
+        </div>
+        <div class="flex items-center gap-2 p-1.5 rounded-xl bg-slate-950/65 border border-cyan-400/25">
+          <span class="w-7 h-7 rounded-lg flex items-center justify-center text-sm shrink-0" style="background:${c.color}33;border:1px solid ${c.color};">👟</span>
+          <div><div class="text-slate-400 font-bold leading-none">DASH</div><div class="font-black text-white mt-0.5">${c.dashName}</div></div>
+        </div>
+        <div class="flex items-center gap-2 p-1.5 rounded-xl bg-slate-950/65 border border-cyan-400/25">
+          <span class="w-7 h-7 rounded-lg flex items-center justify-center text-sm shrink-0" style="background:${c.color}33;border:1px solid ${c.color};">📜</span>
+          <div class="min-w-0"><div class="text-slate-400 font-bold leading-none">ULTIMATE · ${c.ultName}</div><div class="font-semibold text-cyan-100 leading-tight mt-0.5">${c.ultDesc}</div></div>
+        </div>
+      `;
+
+      document.getElementById('weaponTitle').textContent = c.weapon;
+      document.getElementById('weaponVisual').innerHTML = `
+        <div class="flex items-center gap-2.5">
+          <span class="text-xl">${c.emblem}</span>
+          <div class="text-xs leading-tight">
+            <div class="font-black text-white">${c.weapon}</div>
+            <div class="font-bold" style="color:${c.color}">${c.pub} Edition</div>
+          </div>
+        </div>
+      `;
+      document.getElementById('weaponStatsBars').innerHTML =
+        renderStatBar('DAMAGE', c.stats.dmg, c.color) +
+        renderStatBar('FIRE RATE', c.stats.rate, c.color) +
+        renderStatBar('RANGE', c.stats.range, c.color) +
+        renderStatBar('AMMO', c.stats.ammo, c.color, '/100');
+
+      const cards = document.getElementById('collegeCards');
+      cards.innerHTML = COLLEGES.map((col, idx) => {
+        const active = idx === selectedIdx;
+        return `
+          <button data-cidx="${idx}" class="college-card rounded-2xl py-1.5 px-1 flex flex-col items-center justify-center text-center transition-all active:scale-95"
+            style="background:linear-gradient(180deg, ${col.color}${active ? 'f0' : '88'}, ${col.dark}${active ? 'f0' : 'aa'});
+                   border:2px solid ${active ? '#ffffff' : col.color};
+                   box-shadow:${active ? '0 0 18px ' + col.color : 'none'};
+                   transform:${active ? 'translateY(-3px)' : 'none'};">
+            <span class="text-lg leading-none">${col.emblem}</span>
+            <span class="text-xs font-black text-white mt-0.5 leading-tight">${col.id}</span>
+            <span class="text-[10px] font-bold text-white/95 truncate w-full leading-tight">${col.pub}</span>
+          </button>
+        `;
+      }).join('');
+
+      cards.querySelectorAll('.college-card').forEach(btn => {
+        btn.onclick = () => { selectedIdx = Number(btn.dataset.cidx); renderLobby(); };
+      });
+    }
+
+    document.getElementById('btnPrevCollege').onclick = () => { selectedIdx = (selectedIdx + 6) % 7; renderLobby(); };
+    document.getElementById('btnNextCollege').onclick = () => { selectedIdx = (selectedIdx + 1) % 7; renderLobby(); };
+    document.getElementById('btnCopyRoom').onclick = () => {
+      if (navigator.clipboard) navigator.clipboard.writeText('#SCOOP-B7X').catch(() => {});
+      document.getElementById('copyStatus').textContent = '✓ Copied';
+      setTimeout(() => { document.getElementById('copyStatus').textContent = '📋'; }, 1500);
+    };
+
+    const drawerModal = document.getElementById('drawerModal');
+    function openDrawer(title, html) {
+      document.getElementById('drawerTitle').textContent = title;
+      document.getElementById('drawerBody').innerHTML = html;
+      drawerModal.classList.remove('hidden');
+    }
+    document.getElementById('btnCloseDrawer').onclick = () => drawerModal.classList.add('hidden');
+    drawerModal.addEventListener('click', e => { if (e.target === drawerModal) drawerModal.classList.add('hidden'); });
+
+    document.getElementById('btnShop').onclick = () => {
+      openDrawer('Campus Loadout Skins (Preview)', `
+        <div class="grid grid-cols-2 gap-2">
+          <div class="p-2.5 rounded-xl bg-slate-950/75 border border-cyan-400/50"><div class="font-black text-cyan-300">Neon Press Coat</div><div class="text-slate-400">Equipped</div></div>
+          <div class="p-2.5 rounded-xl bg-slate-950/75 border border-amber-400/50"><div class="font-black text-amber-300">Palakasan Gold</div><div class="text-slate-400">Win 3 Matches</div></div>
+          <div class="p-2.5 rounded-xl bg-slate-950/75 border border-purple-400/50"><div class="font-black text-purple-300">Silahis Aura</div><div class="text-slate-400">Publish 10 Scoops</div></div>
+          <div class="p-2.5 rounded-xl bg-slate-950/75 border border-emerald-400/50"><div class="font-black text-emerald-300">Dean's Lister</div><div class="text-slate-400">5 KO Streak</div></div>
+        </div>
+      `);
+    };
+
+    function renderChatDrawer() {
+      const listHtml = chatMessages.map(m =>
+        `<div class="p-2 rounded-xl bg-slate-950/75 border border-slate-700"><strong class="text-cyan-300">${m.sender}:</strong> <span class="text-slate-100">${m.text}</span></div>`
+      ).join('');
+      openDrawer('Room #SCOOP-B7X Chat', `
+        <div class="space-y-1.5">${listHtml}</div>
+        <div class="flex flex-wrap gap-1.5 pt-2">
+          <button class="quick-chat px-2.5 py-1 rounded-lg bg-cyan-500/25 border border-cyan-400 text-cyan-100 font-bold">Rush Silahis Tower!</button>
+          <button class="quick-chat px-2.5 py-1 rounded-lg bg-amber-500/25 border border-amber-400 text-amber-100 font-bold">Grab the Golden Scoop!</button>
+          <button class="quick-chat px-2.5 py-1 rounded-lg bg-emerald-500/25 border border-emerald-400 text-emerald-100 font-bold">GG team!</button>
+        </div>
+      `);
+      document.querySelectorAll('.quick-chat').forEach(b => {
+        b.onclick = () => {
+          const nm = document.getElementById('playerNameInput').value.trim() || 'CHIBI_PLAYER';
+          chatMessages.push({ sender: `${nm} (${COLLEGES[selectedIdx].id})`, text: b.textContent });
+          renderChatDrawer();
+        };
+      });
+    }
+    document.getElementById('btnChat').onclick = renderChatDrawer;
+
+    document.getElementById('btnFriends').onclick = () => {
+      openDrawer('Multiplayer Room Roster (7/7)', COLLEGES.map((c, i) => `
+        <div class="flex items-center justify-between p-2 rounded-xl bg-slate-950/75 border border-slate-700">
+          <div class="flex items-center gap-2">
+            <span class="w-6 h-6 rounded-md flex items-center justify-center" style="background:${c.color}">${c.emblem}</span>
+            <div>
+              <div class="font-bold text-white">${i === 0 ? (document.getElementById('playerNameInput').value.trim() || 'CHIBI_PLAYER') + ' (YOU)' : PARTY_NAMES[i]}</div>
+              <div class="text-slate-400">${c.id} · ${c.pub}</div>
+            </div>
+          </div>
+          <span class="px-2 py-0.5 rounded bg-emerald-500/25 text-emerald-300 font-bold">READY</span>
+        </div>
+      `).join(''));
+    };
+
+    // =========================================================
+    // 4. 16:9 BATTLE ARENA ENGINE (960 x 540)
+    // =========================================================
+    const bCanvas = document.getElementById('battleCanvas');
+    const bctx = bCanvas.getContext('2d');
+    const BW = STAGE_W, BH = STAGE_H;
+
+    let matchSeconds = 120, secAccum = 0, matchOver = false;
+    let bases = [], fighters = [], scoops = [], bullets = [], floatTexts = [], papers = [], explosions = [], trees = [];
+    let bJoy = { x: 0, y: 0 }, bFiring = false, bKeys = {};
+
+    function setBattleTicker(htmlText) {
+      document.getElementById('battleTicker').innerHTML = htmlText;
+    }
+
+    function spawnBattleScoop(x, y) {
+      if (x !== undefined) return { x, y, pulse: 0 };
+      const cx = BW / 2, cy = BH * 0.51;
+      const a = Math.random() * Math.PI * 2, d = 34 + Math.random() * 92;
+      return { x: cx + Math.cos(a) * d, y: cy + Math.sin(a) * d * 0.72, pulse: Math.random() * 6 };
+    }
+
+    function spawnPapers(x, y, count = 7) {
+      for (let i = 0; i < count; i++) {
+        const a = Math.random() * Math.PI * 2, sp = 35 + Math.random() * 90;
+        papers.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 20, rot: Math.random() * 6, vrot: (Math.random() - 0.5) * 10, life: 0.75 + Math.random() * 0.35 });
+      }
+    }
+
+    function spawnExplosion(x, y, color, maxR = 40) {
+      explosions.push({ x, y, color, r: 6, maxR, alpha: 1 });
+    }
+
+    function spawnFloatText(x, y, text, color = '#ffffff') {
+      floatTexts.push({ x, y, text, color, life: 0.85 });
+    }
+
+    function initBattleArena() {
+      matchSeconds = 120; secAccum = 0; matchOver = false;
+      bullets = []; floatTexts = []; papers = []; explosions = [];
+      document.getElementById('podiumModal').classList.add('hidden');
+      document.getElementById('killFeedPill').classList.add('hidden');
+
+      const cx = BW / 2, cy = BH * 0.51;
+      const positions = [
+        [124, 152], [480, 128], [836, 152],
+        [850, 316], [606, 424], [354, 424], [108, 316]
+      ];
+      bases = COLLEGES.map((c, idx) => ({ idx, x: positions[idx][0], y: positions[idx][1], score: 24, domeR: 54 }));
+
+      trees = [
+        [275, 118, 13], [350, 92, 11], [625, 96, 12], [705, 116, 14],
+        [235, 224, 12], [728, 226, 12], [250, 344, 11], [712, 346, 13],
+        [44, 228, 14], [916, 228, 14], [218, 456, 13], [748, 456, 13]
+      ].map(([x, y, s]) => ({ x, y, s }));
+
+      const pName = document.getElementById('playerNameInput').value.trim() || 'CHIBI_PLAYER';
+      fighters = bases.map(b => ({
+        idx: b.idx,
+        name: b.idx === selectedIdx ? pName : `${COLLEGES[b.idx].id}_BOT`,
+        x: b.x, y: b.y,
+        aimX: (cx - b.x) / (Math.hypot(cx - b.x, cy - b.y) || 1),
+        aimY: (cy - b.y) / (Math.hypot(cx - b.x, cy - b.y) || 1),
+        hp: 4500, maxHp: 4500, alive: true, respawnTimer: 0,
+        carrying: false, fireCd: 0, dashCd: 0, dashTimer: 0, ultCharge: 100,
+        slowTimer: 0, stunTimer: 0, shieldTimer: 0, overdriveTimer: 0,
+        kills: 0, scoopsPublished: 0
+      }));
+
+      scoops = [];
+      for (let i = 0; i < 6; i++) scoops.push(spawnBattleScoop());
+
+      const myC = COLLEGES[selectedIdx];
+      document.getElementById('hudAvatarBox').style.background = myC.color;
+      document.getElementById('hudAvatarIcon').textContent = myC.emblem;
+      document.getElementById('hudPlayerName').textContent = pName;
+      const mini = document.getElementById('hudCollegeMini');
+      mini.textContent = myC.id;
+      mini.style.background = myC.color + '44';
+      mini.style.color = '#ffffff';
+
+      setBattleTicker(`<span style="color:${myC.color}">${myC.id} (${myC.pub})</span> ENTERS THE 16:9 CAMPUS ARENA — FIGHT FOR THE GOLDEN SCOOPS!`);
+      syncBattleHUD();
+    }
+
+    function battleFire(f) {
+      if (!f.alive || f.stunTimer > 0 || f.fireCd > 0) return;
+      const c = COLLEGES[f.idx];
+      f.fireCd = c.fireCd * (f.overdriveTimer > 0 ? 0.52 : 1);
+
+      let target = null, bestD = c.projRange + 85;
+      for (const o of fighters) {
+        if (o.idx === f.idx || !o.alive) continue;
+        const d = Math.hypot(o.x - f.x, o.y - f.y);
+        if (d < bestD) { bestD = d; target = o; }
+      }
+      if (target) {
+        const d = Math.hypot(target.x - f.x, target.y - f.y) || 1;
+        f.aimX = (target.x - f.x) / d; f.aimY = (target.y - f.y) / d;
+      }
+
+      const ang = Math.atan2(f.aimY, f.aimX);
+      const addShot = (a, rad = 5) => {
+        bullets.push({
+          owner: f.idx, x: f.x + Math.cos(a) * 14, y: f.y + Math.sin(a) * 14,
+          vx: Math.cos(a) * c.projSpeed, vy: Math.sin(a) * c.projSpeed,
+          dmg: c.projDmg, type: c.weaponType, color: c.color,
+          life: c.projRange / c.projSpeed, r: rad, hitSet: new Set()
+        });
+      };
+
+      if (c.weaponType === 'spread') {
+        addShot(ang - 0.22, 4.5); addShot(ang, 5); addShot(ang + 0.22, 4.5);
+      } else if (c.weaponType === 'rapid') {
+        const px = -Math.sin(ang) * 4, py = Math.cos(ang) * 4;
+        bullets.push({ owner: f.idx, x: f.x + px + Math.cos(ang) * 12, y: f.y + py + Math.sin(ang) * 12, vx: Math.cos(ang) * c.projSpeed, vy: Math.sin(ang) * c.projSpeed, dmg: c.projDmg * 0.65, type: 'rapid', color: c.color, life: c.projRange / c.projSpeed, r: 4, hitSet: new Set() });
+        bullets.push({ owner: f.idx, x: f.x - px + Math.cos(ang) * 12, y: f.y - py + Math.sin(ang) * 12, vx: Math.cos(ang) * c.projSpeed, vy: Math.sin(ang) * c.projSpeed, dmg: c.projDmg * 0.65, type: 'rapid', color: c.color, life: c.projRange / c.projSpeed, r: 4, hitSet: new Set() });
+      } else if (c.weaponType === 'rocket') {
+        addShot(ang, 7);
+      } else {
+        addShot(ang, 5.5);
+      }
+    }
+
+    function battleDash(f) {
+      if (!f.alive || f.dashCd > 0) return;
+      f.dashCd = 2.6; f.dashTimer = 0.22;
+      spawnPapers(f.x, f.y, 4);
+      spawnExplosion(f.x, f.y, COLLEGES[f.idx].color, 28);
+    }
+
+    function battleUlt(f) {
+      if (!f.alive || f.ultCharge < 100) return;
+      f.ultCharge = 0;
+      const c = COLLEGES[f.idx];
+      spawnExplosion(f.x, f.y, c.color, 120);
+      spawnPapers(f.x, f.y, 14);
+      setBattleTicker(`<span style="color:${c.color}">${c.pub.toUpperCase()} SPECIAL ISSUE:</span> ${c.id} UNLEASHES ${c.ultName}!`);
+
+      if (c.id === 'CCS') {
+        fighters.forEach(o => { if (o.idx !== f.idx && o.alive && Math.hypot(o.x - f.x, o.y - f.y) < 140) { hitFighter(o, 1100, f.idx); o.slowTimer = 2.8; } });
+      } else if (c.id === 'COE') {
+        fighters.forEach(o => {
+          if (o.idx !== f.idx && o.alive) {
+            const dx = o.x - f.x, dy = o.y - f.y, d = Math.hypot(dx, dy) || 1;
+            if (d < 145) {
+              hitFighter(o, 1350, f.idx);
+              o.x = Math.max(24, Math.min(BW - 24, o.x + (dx / d) * 65));
+              o.y = Math.max(66, Math.min(BH - 44, o.y + (dy / d) * 65));
+              if (o.carrying) { o.carrying = false; scoops.push(spawnBattleScoop(o.x, o.y)); }
+            }
+          }
+        });
+      } else if (c.id === 'CSM') {
+        scoops.forEach(s => { if (Math.hypot(s.x - f.x, s.y - f.y) < 190) { s.x += (f.x - s.x) * 0.72; s.y += (f.y - s.y) * 0.72; } });
+        fighters.forEach(o => { if (o.idx !== f.idx && o.alive && Math.hypot(o.x - f.x, o.y - f.y) < 135) { hitFighter(o, 900, f.idx); o.slowTimer = 3.2; } });
+      } else if (c.id === 'CEBA') {
+        f.overdriveTimer = 4.5;
+        spawnFloatText(f.x, f.y - 24, 'OVERDRIVE!', '#fde047');
+      } else if (c.id === 'CED') {
+        fighters.forEach(o => { if (o.idx !== f.idx && o.alive && Math.hypot(o.x - f.x, o.y - f.y) < 140) { hitFighter(o, 850, f.idx); o.stunTimer = 1.6; } });
+      } else if (c.id === 'CASS') {
+        for (let i = 0; i < 12; i++) {
+          const a = (i / 12) * Math.PI * 2;
+          bullets.push({ owner: f.idx, x: f.x, y: f.y, vx: Math.cos(a) * 310, vy: Math.sin(a) * 310, dmg: 900, type: 'pierce', color: c.color, life: 0.75, r: 6, hitSet: new Set() });
+        }
+      } else if (c.id === 'CHS') {
+        f.hp = Math.min(f.maxHp, f.hp + 1800); f.shieldTimer = 4.2;
+        spawnFloatText(f.x, f.y - 24, '+1800 HP', '#5eead4');
+      }
+    }
+
+    function hitFighter(victim, dmg, attackerIdx) {
+      if (!victim.alive) return;
+      const actual = Math.round(dmg * (victim.shieldTimer > 0 ? 0.35 : 1));
+      victim.hp -= actual;
+      spawnFloatText(victim.x + (Math.random() - 0.5) * 16, victim.y - 22, `-${actual}`, '#fef08a');
+      const att = fighters[attackerIdx];
+      if (att) att.ultCharge = Math.min(100, att.ultCharge + 9);
+
+      if (victim.hp <= 0) {
+        victim.hp = 0; victim.alive = false; victim.respawnTimer = 3.0;
+        spawnExplosion(victim.x, victim.y, '#f97316', 50);
+        spawnPapers(victim.x, victim.y, 10);
+
+        let stole = false;
+        if (victim.carrying) {
+          victim.carrying = false; scoops.push(spawnBattleScoop(victim.x, victim.y)); stole = true;
+        }
+        if (att) {
+          att.kills += 1; att.ultCharge = Math.min(100, att.ultCharge + 24);
+          bases[attackerIdx].score += 10;
+        }
+        const aC = COLLEGES[attackerIdx], vC = COLLEGES[victim.idx];
+        const kf = document.getElementById('killFeedPill');
+        kf.classList.remove('hidden');
+        kf.innerHTML = `<span style="color:${aC.color}">${aC.id}</span> ✕ <span style="color:${vC.color}">${vC.id}</span>`;
+        setBattleTicker(`<span style="color:${aC.color}">${aC.id}</span> ELIMINATES <span style="color:${vC.color}">${vC.id}</span>${stole ? ' & DROPS THE SCOOP!' : ' IN THE PLAZA!'}`);
+      }
+    }
+
+    function stepBattle(dt) {
+      if (!inBattle || matchOver) return;
+      const cx = BW / 2, cy = BH * 0.51;
+
+      secAccum += dt;
+      if (secAccum >= 1) {
+        secAccum -= 1;
+        matchSeconds = Math.max(0, matchSeconds - 1);
+        const mm = String(Math.floor(matchSeconds / 60)).padStart(2, '0');
+        const ss = String(matchSeconds % 60).padStart(2, '0');
+        document.getElementById('battleTimer').textContent = `${mm}:${ss}`;
+        if (matchSeconds === 0) { matchOver = true; showPodium(); return; }
+      }
+
+      scoops.forEach(s => s.pulse += dt * 4.5);
+
+      fighters.forEach(f => {
+        const home = bases[f.idx];
+        if (!f.alive) {
+          f.respawnTimer -= dt;
+          if (f.respawnTimer <= 0) {
+            f.alive = true; f.hp = f.maxHp; f.x = home.x; f.y = home.y;
+            spawnExplosion(f.x, f.y, COLLEGES[f.idx].color, 44);
+          }
+          return;
+        }
+
+        if (f.fireCd > 0) f.fireCd -= dt;
+        if (f.dashCd > 0) f.dashCd -= dt;
+        if (f.dashTimer > 0) f.dashTimer -= dt;
+        if (f.slowTimer > 0) f.slowTimer -= dt;
+        if (f.stunTimer > 0) f.stunTimer -= dt;
+        if (f.shieldTimer > 0) f.shieldTimer -= dt;
+        if (f.overdriveTimer > 0) f.overdriveTimer -= dt;
+        f.ultCharge = Math.min(100, f.ultCharge + dt * 5);
+
+        const inHome = Math.hypot(f.x - home.x, f.y - home.y) < home.domeR;
+        if (inHome && f.hp < f.maxHp) f.hp = Math.min(f.maxHp, f.hp + 550 * dt);
+
+        let speed = f.idx === selectedIdx ? 150 : 94;
+        if (f.carrying) speed *= 0.9;
+        if (f.slowTimer > 0) speed *= 0.55;
+        if (f.overdriveTimer > 0) speed *= 1.35;
+        if (f.dashTimer > 0) speed *= 2.6;
+        if (f.stunTimer > 0) speed = 0;
+
+        if (f.idx === selectedIdx) {
+          let mx = bJoy.x, my = bJoy.y;
+          if (bKeys['ArrowUp'] || bKeys['w']) my -= 1;
+          if (bKeys['ArrowDown'] || bKeys['s']) my += 1;
+          if (bKeys['ArrowLeft'] || bKeys['a']) mx -= 1;
+          if (bKeys['ArrowRight'] || bKeys['d']) mx += 1;
+          const mag = Math.hypot(mx, my);
+          if (mag > 0.06) {
+            mx /= Math.max(1, mag); my /= Math.max(1, mag);
+            f.aimX = mx; f.aimY = my;
+            f.x += mx * speed * dt; f.y += my * speed * dt;
+          }
+          if (bFiring || bKeys[' ']) battleFire(f);
+        } else {
+          let tx = cx, ty = cy;
+          if (f.carrying || f.hp < 1400) { tx = home.x; ty = home.y; }
+          else if (scoops.length) {
+            let best = scoops[0], bd = Infinity;
+            for (const s of scoops) {
+              const d = Math.hypot(s.x - f.x, s.y - f.y);
+              if (d < bd) { bd = d; best = s; }
+            }
+            tx = best.x; ty = best.y;
+          }
+          const dx = tx - f.x, dy = ty - f.y, d = Math.hypot(dx, dy) || 1;
+          f.x += (dx / d) * speed * dt; f.y += (dy / d) * speed * dt;
+          for (const o of fighters) {
+            if (o.idx !== f.idx && o.alive && Math.hypot(o.x - f.x, o.y - f.y) < 175) {
+              if (Math.random() < dt * 2.1) battleFire(f);
+              break;
+            }
+          }
+        }
+
+        f.x = Math.max(24, Math.min(BW - 24, f.x));
+        f.y = Math.max(66, Math.min(BH - 44, f.y));
+
+        if (!f.carrying) {
+          for (let i = scoops.length - 1; i >= 0; i--) {
+            if (Math.hypot(scoops[i].x - f.x, scoops[i].y - f.y) < 22) {
+              f.carrying = true; scoops.splice(i, 1);
+              if (scoops.length < 5) scoops.push(spawnBattleScoop());
+              if (f.idx === selectedIdx) spawnFloatText(f.x, f.y - 26, '★ SCOOP!', '#fde047');
+              break;
+            }
+          }
+        } else if (inHome) {
+          f.carrying = false; f.scoopsPublished += 1;
+          f.ultCharge = Math.min(100, f.ultCharge + 35);
+          home.score += 28;
+          home.domeR = Math.min(76, 52 + home.score * 0.14);
+          spawnExplosion(home.x, home.y, COLLEGES[f.idx].color, home.domeR + 28);
+          spawnPapers(home.x, home.y, 12);
+          spawnFloatText(home.x, home.y - 30, '+280 PUBLISHED!', '#4ade80');
+          const c = COLLEGES[f.idx];
+          setBattleTicker(`<span style="color:${c.color}">${c.pub.toUpperCase()} EXCLUSIVE:</span> ${c.id} PUBLISHES A SCOOP & EXPANDS TERRITORY!`);
+        }
+      });
+
+      if (scoops.length < 5 && Math.random() < dt * 0.8) scoops.push(spawnBattleScoop());
+
+      for (let i = bullets.length - 1; i >= 0; i--) {
+        const b = bullets[i];
+        b.x += b.vx * dt; b.y += b.vy * dt; b.life -= dt;
+        if (b.life <= 0 || b.x < 0 || b.x > BW || b.y < 0 || b.y > BH) { bullets.splice(i, 1); continue; }
+        let hit = false;
+        for (const f of fighters) {
+          if (f.idx === b.owner || !f.alive || b.hitSet.has(f.idx)) continue;
+          if (Math.hypot(f.x - b.x, f.y - b.y) < b.r + 13) {
+            b.hitSet.add(f.idx);
+            hitFighter(f, b.dmg, b.owner);
+            spawnExplosion(b.x, b.y, b.color, b.type === 'rocket' ? 42 : 18);
+            if (b.type === 'slow') f.slowTimer = Math.max(f.slowTimer, 1.5);
+            if (b.type === 'leech') {
+              const sh = fighters[b.owner];
+              if (sh && sh.alive) { sh.hp = Math.min(sh.maxHp, sh.hp + 240); spawnFloatText(sh.x, sh.y - 24, '+240', '#5eead4'); }
+            }
+            if (b.type === 'rocket') {
+              fighters.forEach(o => { if (o.idx !== b.owner && o.idx !== f.idx && o.alive && Math.hypot(o.x - b.x, o.y - b.y) < 46) hitFighter(o, b.dmg * 0.55, b.owner); });
+            }
+            if (b.type !== 'pierce') { hit = true; break; }
+          }
+        }
+        if (hit) bullets.splice(i, 1);
+      }
+
+      for (let i = papers.length - 1; i >= 0; i--) {
+        const p = papers[i];
+        p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 80 * dt; p.rot += p.vrot * dt; p.life -= dt;
+        if (p.life <= 0) papers.splice(i, 1);
+      }
+      for (let i = explosions.length - 1; i >= 0; i--) {
+        const e = explosions[i];
+        e.r += (e.maxR - e.r) * dt * 7; e.alpha -= dt * 2.1;
+        if (e.alpha <= 0) explosions.splice(i, 1);
+      }
+      for (let i = floatTexts.length - 1; i >= 0; i--) {
+        const t = floatTexts[i];
+        t.y -= 28 * dt; t.life -= dt;
+        if (t.life <= 0) floatTexts.splice(i, 1);
+      }
+
+      syncBattleHUD();
+    }
+
+    function drawIsometricBuilding(b) {
+      const c = COLLEGES[b.idx], s = 22, x = b.x, y = b.y;
+
+      bctx.beginPath(); bctx.ellipse(x, y + 7, b.domeR * 0.92, b.domeR * 0.62, 0, 0, Math.PI * 2);
+      bctx.fillStyle = c.color + '44'; bctx.fill();
+
+      bctx.beginPath();
+      bctx.moveTo(x, y - s * 1.1); bctx.lineTo(x + s * 1.2, y - s * 0.48);
+      bctx.lineTo(x, y + s * 0.14); bctx.lineTo(x - s * 1.2, y - s * 0.48);
+      bctx.closePath();
+      bctx.fillStyle = c.color; bctx.fill();
+      bctx.strokeStyle = '#ffffffaa'; bctx.lineWidth = 1.4; bctx.stroke();
+
+      bctx.beginPath();
+      bctx.moveTo(x - s * 1.2, y - s * 0.48); bctx.lineTo(x, y + s * 0.14);
+      bctx.lineTo(x, y + s * 0.96); bctx.lineTo(x - s * 1.2, y + s * 0.34);
+      bctx.closePath();
+      bctx.fillStyle = c.dark; bctx.fill();
+
+      bctx.beginPath();
+      bctx.moveTo(x + s * 1.2, y - s * 0.48); bctx.lineTo(x, y + s * 0.14);
+      bctx.lineTo(x, y + s * 0.96); bctx.lineTo(x + s * 1.2, y + s * 0.34);
+      bctx.closePath();
+      bctx.fillStyle = '#1e293b'; bctx.fill();
+
+      const dGrd = bctx.createRadialGradient(x - b.domeR * 0.25, y - b.domeR * 0.25, 4, x, y, b.domeR);
+      dGrd.addColorStop(0, '#ffffff48');
+      dGrd.addColorStop(0.65, c.color + '26');
+      dGrd.addColorStop(1, c.color + '88');
+      bctx.beginPath(); bctx.arc(x, y, b.domeR, 0, Math.PI * 2);
+      bctx.fillStyle = dGrd; bctx.fill();
+      bctx.lineWidth = b.idx === selectedIdx ? 3 : 2;
+      bctx.strokeStyle = b.idx === selectedIdx ? '#ffffff' : c.color;
+      bctx.stroke();
+
+      bctx.font = '900 12px sans-serif'; bctx.textAlign = 'center';
+      bctx.fillStyle = '#0f172a'; bctx.fillText(c.id, x + 1, y + b.domeR + 13);
+      bctx.fillStyle = '#ffffff'; bctx.fillText(c.id, x, y + b.domeR + 12);
+    }
+
+    function drawSilahisTower(cx, cy) {
+      bctx.beginPath(); bctx.ellipse(cx, cy + 6, 134, 96, 0, 0, Math.PI * 2);
+      bctx.fillStyle = '#d6c7a9'; bctx.fill();
+      bctx.strokeStyle = '#b7a685'; bctx.lineWidth = 3; bctx.stroke();
+
+      bctx.beginPath(); bctx.ellipse(cx, cy + 6, 86, 62, 0, 0, Math.PI * 2);
+      bctx.strokeStyle = '#e7dcc4'; bctx.lineWidth = 2; bctx.stroke();
+
+      bctx.fillStyle = 'rgba(0,0,0,0.22)';
+      bctx.beginPath(); bctx.ellipse(cx, cy + 12, 24, 10, 0, 0, Math.PI * 2); bctx.fill();
+
+      bctx.strokeStyle = '#b45309'; bctx.fillStyle = '#f59e0b'; bctx.lineWidth = 2.5;
+      bctx.beginPath();
+      bctx.moveTo(cx - 16, cy + 12); bctx.lineTo(cx - 5, cy - 52);
+      bctx.lineTo(cx + 5, cy - 52); bctx.lineTo(cx + 16, cy + 12);
+      bctx.closePath(); bctx.fill(); bctx.stroke();
+
+      bctx.beginPath();
+      bctx.moveTo(cx - 12, cy); bctx.lineTo(cx + 10, cy - 18);
+      bctx.moveTo(cx + 12, cy); bctx.lineTo(cx - 10, cy - 18);
+      bctx.moveTo(cx - 9, cy - 26); bctx.lineTo(cx + 7, cy - 42);
+      bctx.moveTo(cx + 9, cy - 26); bctx.lineTo(cx - 7, cy - 42);
+      bctx.stroke();
+
+      const p = 0.72 + Math.sin(performance.now() * 0.006) * 0.28;
+      bctx.beginPath(); bctx.arc(cx, cy - 58, 13 * p, 0, Math.PI * 2);
+      bctx.fillStyle = 'rgba(254, 240, 138, 0.58)'; bctx.fill();
+      bctx.beginPath(); bctx.arc(cx, cy - 58, 5, 0, Math.PI * 2);
+      bctx.fillStyle = '#fef08a'; bctx.fill();
+
+      bctx.fillStyle = '#fffbeb'; bctx.strokeStyle = '#92400e'; bctx.lineWidth = 2;
+      bctx.beginPath(); bctx.roundRect(cx - 32, cy - 34, 64, 18, 4); bctx.fill(); bctx.stroke();
+      bctx.fillStyle = '#451a03'; bctx.font = '900 12px sans-serif';
+      bctx.textAlign = 'center'; bctx.textBaseline = 'middle';
+      bctx.fillText('SILAHIS', cx, cy - 25);
+    }
+
+    function drawBattle() {
+      if (!inBattle) return;
+      const cx = BW / 2, cy = BH * 0.51;
+
+      const bg = bctx.createRadialGradient(cx, cy, 40, cx, cy, 620);
+      bg.addColorStop(0, '#85bd52'); bg.addColorStop(1, '#5d9535');
+      bctx.fillStyle = bg; bctx.fillRect(0, 0, BW, BH);
+
+      bctx.lineCap = 'round';
+      bctx.strokeStyle = '#cfc0a0'; bctx.lineWidth = 24;
+      bctx.beginPath();
+      bases.forEach((b, i) => { if (i === 0) bctx.moveTo(b.x, b.y); else bctx.lineTo(b.x, b.y); });
+      bctx.closePath(); bctx.stroke();
+      bases.forEach(b => { bctx.beginPath(); bctx.moveTo(cx, cy); bctx.lineTo(b.x, b.y); bctx.stroke(); });
+
+      trees.forEach(t => {
+        bctx.fillStyle = 'rgba(0,0,0,0.18)';
+        bctx.beginPath(); bctx.ellipse(t.x + 2, t.y + 8, t.s * 0.9, t.s * 0.45, 0, 0, Math.PI * 2); bctx.fill();
+        bctx.fillStyle = '#3f7d20'; bctx.beginPath(); bctx.arc(t.x, t.y, t.s, 0, Math.PI * 2); bctx.fill();
+        bctx.fillStyle = '#65a30d'; bctx.beginPath(); bctx.arc(t.x - 2, t.y - 3, t.s * 0.65, 0, Math.PI * 2); bctx.fill();
+      });
+
+      drawSilahisTower(cx, cy);
+      bases.forEach(drawIsometricBuilding);
+
+      scoops.forEach(s => {
+        const r = 7 + Math.sin(s.pulse) * 2;
+        bctx.beginPath(); bctx.arc(s.x, s.y, r + 6, 0, Math.PI * 2);
+        bctx.fillStyle = 'rgba(250,204,21,0.38)'; bctx.fill();
+        bctx.beginPath(); bctx.arc(s.x, s.y, r, 0, Math.PI * 2);
+        bctx.fillStyle = '#facc15'; bctx.fill();
+        bctx.strokeStyle = '#ffffff'; bctx.lineWidth = 2; bctx.stroke();
+      });
+
+      bullets.forEach(b => {
+        bctx.beginPath(); bctx.moveTo(b.x, b.y); bctx.lineTo(b.x - b.vx * 0.045, b.y - b.vy * 0.045);
+        bctx.strokeStyle = b.color; bctx.lineWidth = b.r * 1.4; bctx.stroke();
+        bctx.beginPath(); bctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
+        bctx.fillStyle = '#ffffff'; bctx.fill();
+        bctx.strokeStyle = b.color; bctx.lineWidth = 2; bctx.stroke();
+      });
+
+      fighters.forEach(f => {
+        if (!f.alive) return;
+        const c = COLLEGES[f.idx], isMe = f.idx === selectedIdx, rad = isMe ? 13 : 11;
+
+        bctx.beginPath(); bctx.ellipse(f.x, f.y + rad - 1, rad, rad * 0.45, 0, 0, Math.PI * 2);
+        bctx.fillStyle = 'rgba(0,0,0,0.28)'; bctx.fill();
+
+        if (f.shieldTimer > 0) {
+          bctx.beginPath(); bctx.arc(f.x, f.y, rad + 7, 0, Math.PI * 2);
+          bctx.strokeStyle = '#5eead4'; bctx.lineWidth = 3; bctx.stroke();
+        }
+        if (f.overdriveTimer > 0) {
+          bctx.beginPath(); bctx.arc(f.x, f.y, rad + 6, 0, Math.PI * 2);
+          bctx.strokeStyle = '#fde047'; bctx.lineWidth = 3; bctx.stroke();
+        }
+
+        bctx.beginPath(); bctx.moveTo(f.x, f.y); bctx.lineTo(f.x + f.aimX * (rad + 10), f.y + f.aimY * (rad + 10));
+        bctx.strokeStyle = '#0f172a'; bctx.lineWidth = 5; bctx.stroke();
+        bctx.strokeStyle = c.color; bctx.lineWidth = 2.5; bctx.stroke();
+
+        bctx.beginPath(); bctx.arc(f.x, f.y, rad, 0, Math.PI * 2);
+        bctx.fillStyle = c.color; bctx.fill();
+        bctx.lineWidth = isMe ? 3 : 2; bctx.strokeStyle = '#ffffff'; bctx.stroke();
+
+        bctx.font = '13px sans-serif'; bctx.textAlign = 'center'; bctx.textBaseline = 'middle';
+        bctx.fillText(c.emblem, f.x, f.y + 0.5);
+
+        if (f.carrying) {
+          bctx.beginPath(); bctx.arc(f.x, f.y - rad - 14, 6, 0, Math.PI * 2);
+          bctx.fillStyle = '#facc15'; bctx.fill();
+          bctx.strokeStyle = '#0f172a'; bctx.lineWidth = 1.5; bctx.stroke();
+        }
+
+        const bw = 32, bh = 4.5, bx = f.x - bw / 2, by = f.y - rad - 8;
+        bctx.fillStyle = 'rgba(15,23,42,0.85)'; bctx.fillRect(bx - 1, by - 1, bw + 2, bh + 2);
+        bctx.fillStyle = f.hp > 2000 ? '#22c55e' : (f.hp > 1000 ? '#facc15' : '#ef4444');
+        bctx.fillRect(bx, by, bw * Math.max(0, f.hp / f.maxHp), bh);
+      });
+
+      papers.forEach(p => {
+        bctx.save(); bctx.translate(p.x, p.y); bctx.rotate(p.rot);
+        bctx.globalAlpha = Math.max(0, p.life);
+        bctx.fillStyle = '#ffffff'; bctx.fillRect(-5, -3.5, 10, 7);
+        bctx.fillStyle = '#64748b'; bctx.fillRect(-3.5, -2, 7, 1.2); bctx.fillRect(-3.5, 0.5, 5, 1.2);
+        bctx.restore();
+      });
+
+      explosions.forEach(e => {
+        bctx.beginPath(); bctx.arc(e.x, e.y, e.r, 0, Math.PI * 2);
+        bctx.strokeStyle = e.color; bctx.globalAlpha = Math.max(0, e.alpha);
+        bctx.lineWidth = 4; bctx.stroke(); bctx.globalAlpha = 1;
+      });
+
+      floatTexts.forEach(t => {
+        bctx.globalAlpha = Math.max(0, t.life);
+        bctx.font = '900 14px sans-serif'; bctx.textAlign = 'center';
+        bctx.fillStyle = '#0f172a'; bctx.fillText(t.text, t.x + 1, t.y + 1);
+        bctx.fillStyle = t.color; bctx.fillText(t.text, t.x, t.y);
+        bctx.globalAlpha = 1;
+      });
+    }
+
+    function syncBattleHUD() {
+      const me = fighters[selectedIdx];
+      if (!me) return;
+
+      const total = bases.reduce((s, b) => s + b.score, 0) || 1;
+      document.getElementById('battleDominanceBar').innerHTML = bases.map(b => {
+        const c = COLLEGES[b.idx], pct = (b.score / total) * 100;
+        return `<div style="width:${pct}%;background:${c.color}" class="h-full flex items-center justify-center border-r border-slate-900/60 text-sm text-white drop-shadow">${pct > 8 ? c.emblem : ''}</div>`;
+      }).join('');
+
+      const curHp = Math.max(0, Math.round(me.hp));
+      document.getElementById('hudHpFill').style.width = `${(curHp / me.maxHp) * 100}%`;
+      document.getElementById('hudHpLabel').textContent = `${curHp} / ${me.maxHp} HP`;
+      document.getElementById('hudKillCount').textContent = `✕ ${me.kills}`;
+      document.getElementById('hudScoopCount').textContent = `★ ${me.scoopsPublished}`;
+
+      document.getElementById('carryBanner').classList.toggle('hidden', !me.carrying || !me.alive);
+      const rm = document.getElementById('respawnModal');
+      rm.classList.toggle('hidden', me.alive);
+      if (!me.alive) document.getElementById('respawnText').textContent = `Respawning inside ${COLLEGES[selectedIdx].id} dome in ${Math.ceil(me.respawnTimer)}s...`;
+
+      const ult = Math.floor(me.ultCharge);
+      const ultBtn = document.getElementById('btnBattleUlt');
+      document.getElementById('battleUltPct').textContent = ult >= 100 ? 'READY' : `${ult}%`;
+      ultBtn.style.opacity = ult >= 100 ? '1' : '0.62';
+      ultBtn.classList.toggle('pulse-ready', ult >= 100);
+      document.getElementById('battleDashCd').textContent = me.dashCd <= 0.05 ? 'DASH' : `${me.dashCd.toFixed(1)}s`;
+    }
+
+    function showPodium() {
+      const ranked = bases.map(b => ({ c: COLLEGES[b.idx], score: b.score, isMe: b.idx === selectedIdx })).sort((a, b) => b.score - a.score);
+      document.getElementById('podiumWinner').textContent = `${ranked[0].c.id} (${ranked[0].c.pub}) WINS!`;
+      document.getElementById('podiumList').innerHTML = ranked.slice(0, 5).map((r, i) => `
+        <div class="flex items-center justify-between p-2 rounded-xl bg-slate-950/75 border ${r.isMe ? 'border-amber-400' : 'border-slate-700'}">
+          <span class="font-bold text-white">${i + 1}. ${r.c.emblem} ${r.c.id} · ${r.c.pub}</span>
+          <span class="font-mono font-black" style="color:${r.c.color}">${r.score} pts</span>
+        </div>
+      `).join('');
+      document.getElementById('podiumModal').classList.remove('hidden');
+    }
+
+    // =========================================================
+    // 5. DUAL-THUMB MULTI-TOUCH & SCREEN TRANSITIONS
+    // =========================================================
+    function enterBattle() {
+      inBattle = true;
+      document.getElementById('lobbyScreen').classList.add('hidden');
+      document.getElementById('battleScreen').classList.remove('hidden');
+      initBattleArena();
+    }
+
+    function exitToLobby() {
+      inBattle = false; bFiring = false; bJoy = { x: 0, y: 0 };
+      document.getElementById('battleScreen').classList.add('hidden');
+      document.getElementById('lobbyScreen').classList.remove('hidden');
+      renderLobby();
+    }
+
+    document.getElementById('btnJoinBattle').onclick = enterBattle;
+    document.getElementById('btnBackLobby').onclick = exitToLobby;
+    document.getElementById('btnPodiumLobby').onclick = exitToLobby;
+    document.getElementById('btnPlayAgain').onclick = initBattleArena;
+
+    const bJoyBase = document.getElementById('battleJoyBase');
+    const bJoyKnob = document.getElementById('battleJoyKnob');
+    let bJoyId = null;
+
+    function moveBattleJoy(clientX, clientY) {
+      const r = bJoyBase.getBoundingClientRect();
+      const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+      const maxR = Math.max(10, r.width * 0.36);
+      let dx = clientX - cx, dy = clientY - cy, d = Math.hypot(dx, dy);
+      if (d > maxR) { dx = (dx / d) * maxR; dy = (dy / d) * maxR; }
+      const visualX = dx / currentScale, visualY = dy / currentScale;
+      bJoyKnob.style.transform = `translate(${visualX}px, ${visualY}px)`;
+      bJoy.x = dx / maxR; bJoy.y = dy / maxR;
+    }
+
+    bJoyBase.addEventListener('pointerdown', e => {
+      e.preventDefault(); e.stopPropagation();
+      bJoyId = e.pointerId;
+      if (bJoyBase.setPointerCapture) bJoyBase.setPointerCapture(e.pointerId);
+      moveBattleJoy(e.clientX, e.clientY);
+    });
+    bJoyBase.addEventListener('pointermove', e => { if (e.pointerId === bJoyId) moveBattleJoy(e.clientX, e.clientY); });
+    const endBJoy = e => {
+      if (e.pointerId !== bJoyId) return;
+      bJoyId = null; bJoy = { x: 0, y: 0 };
+      bJoyKnob.style.transform = 'translate(0px, 0px)';
+    };
+    bJoyBase.addEventListener('pointerup', endBJoy);
+    bJoyBase.addEventListener('pointercancel', endBJoy);
+
+    const bFireBtn = document.getElementById('btnBattleFire');
+    let firePtrId = null;
+    bFireBtn.addEventListener('pointerdown', e => {
+      e.preventDefault(); e.stopPropagation();
+      firePtrId = e.pointerId;
+      if (bFireBtn.setPointerCapture) bFireBtn.setPointerCapture(e.pointerId);
+      bFiring = true; if (fighters[selectedIdx]) battleFire(fighters[selectedIdx]);
+    });
+    const endFire = e => { if (e.pointerId === firePtrId) { firePtrId = null; bFiring = false; } };
+    bFireBtn.addEventListener('pointerup', endFire);
+    bFireBtn.addEventListener('pointercancel', endFire);
+
+    document.getElementById('btnBattleDash').addEventListener('pointerdown', e => {
+      e.preventDefault(); e.stopPropagation();
+      if (fighters[selectedIdx]) battleDash(fighters[selectedIdx]);
+    });
+    document.getElementById('btnBattleUlt').addEventListener('pointerdown', e => {
+      e.preventDefault(); e.stopPropagation();
+      if (fighters[selectedIdx]) battleUlt(fighters[selectedIdx]);
+    });
+
+    window.addEventListener('keydown', e => {
+      if (!inBattle) return;
+      bKeys[e.key] = true;
+      if (e.key === 'Shift' && fighters[selectedIdx]) battleDash(fighters[selectedIdx]);
+      if ((e.key === 'e' || e.key === 'E') && fighters[selectedIdx]) battleUlt(fighters[selectedIdx]);
+    });
+    window.addEventListener('keyup', e => { bKeys[e.key] = false; });
+
+    // =========================================================
+    // 6. MAIN LOOP
+    // =========================================================
+    let prevTime = performance.now();
+    function frame(now) {
+      const dt = Math.min(0.05, (now - prevTime) / 1000);
+      prevTime = now;
+      if (inBattle) { stepBattle(dt); drawBattle(); }
+      else { drawLobbyHero(dt); }
+      requestAnimationFrame(frame);
+    }
+
+    updateStageScale();
+    renderLobby();
+    requestAnimationFrame(frame);
+  </script>
+</body>
+</html>
