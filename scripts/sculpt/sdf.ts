@@ -132,9 +132,9 @@ export const tilt = (a: Solid, cx: number, cy: number, ang: number): Solid => {
 export const frontZ = (a: Solid, x: number, y: number) => { let z = a.b[5] + 2; for (let i = 0; i < 80; i++) { const d = a.f(x, y, z); if (d < 0.05) break; z -= max(0.05, d * 0.7); } return z; };
 /**
  * One clump of hair: a curved leaf, wide and flat, with a crest along the middle and a sharp tip.
- * Points are [x, y, z, half width]; the flat side faces away from `core`.
+ * Points are [x, y, z, half width]; the flat side faces away from `core`, `groove` combs lines into it.
  */
-export const leaf = (pts: [number, number, number, number][], core: V3, flat = 0.5, sub = 9): Solid => {
+export const leaf = (pts: [number, number, number, number][], core: V3, flat = 0.5, sub = 9, groove = 0): Solid => {
   const c: number[][] = [];
   for (let i = 0; i < pts.length - 1; i++) for (let s = 0; s < sub; s++) {
     const a = pts[max(0, i - 1)], b = pts[i], d = pts[i + 1], e = pts[min(pts.length - 1, i + 2)], t = s / sub;
@@ -160,7 +160,8 @@ export const leaf = (pts: [number, number, number, number][], core: V3, flat = 0
       const end = (bi === 0 && bt === 0) || (bi === n - 2 && bt === 1), rest = end ? sqrt(max(0, best - u * u - v * v)) : 0;
       if (!end) { const g = sqrt(best / max(1e-9, u * u + v * v)); u *= g; v *= g; } // on the outside of a bend
       const m = ((abs(u) / w) ** 1.55 + (abs(v) / h) ** 1.55) ** (1 / 1.55);
-      return hypot(max(0, (m - 1) * h * 0.9), rest) + min(0, (m - 1) * h * 0.9);
+      const comb = groove && v > 0 ? groove * 0.75 * smooth(4, 10, w) * (0.5 - 0.5 * Math.cos((u / w) * 9.5 + 1)) * smooth(1, 0.6, abs(u) / w) : 0; // combed grooves
+      return hypot(max(0, (m - 1) * h * 0.9), rest) + min(0, (m - 1) * h * 0.9) + comb;
     },
     b: grow(box6(...c.map((q) => [q[0], q[1], q[2]] as V3)), R),
   };

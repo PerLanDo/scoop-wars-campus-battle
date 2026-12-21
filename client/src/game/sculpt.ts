@@ -34,7 +34,7 @@ export async function loadSculpt(key: string, closeUp: boolean): Promise<SculptA
 /** Lit material: painted color with baked shade, drawn-on artwork, gloss, glow and a soft rim light. */
 export function sculptMaterials(map: THREE.Texture, tint: { value: THREE.Color }) {
   const make = (glass: boolean) => {
-    const m = new THREE.MeshStandardMaterial({ map, transparent: glass, depthWrite: !glass, opacity: glass ? 0.24 : 1 });
+    const m = new THREE.MeshStandardMaterial({ map, transparent: glass, depthWrite: !glass, opacity: glass ? 0.38 : 1 });
     m.onBeforeCompile = (s) => {
       s.uniforms.tint = tint;
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 paint;\nattribute vec4 surf;\nvarying vec4 vPaint;\nvarying vec4 vSurf;')
@@ -46,7 +46,7 @@ export function sculptMaterials(map: THREE.Texture, tint: { value: THREE.Color }
         .replace('#include <opaque_fragment>', `float rim = pow(1.0 - saturate(dot(normal, normalize(vViewPosition))), 3.0);
 outgoingLight += base * rim * vec3(0.55, 0.75, 1.0) * 0.55 * shade;
 outgoingLight = mix(outgoingLight, base * 1.12, max(vSurf.z, vSurf.w * art.a * 0.85));
-outgoingLight += tint;
+outgoingLight += tint;${glass ? '\ndiffuseColor.a = min(0.85, diffuseColor.a + rim * 1.2);' : ''}
 #include <opaque_fragment>`);
     };
     return m;

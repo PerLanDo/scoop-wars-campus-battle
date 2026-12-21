@@ -2,7 +2,7 @@ import { band, blend, leaf, both, bump, cap, cut, discX, ell, frontZ, inflate, l
 import type { Bone, Decal, Part, Sculpt, Weight } from './mesh.ts';
 
 const CX = 167, BACK = 862;
-const SKIN = '#dd9b69', HAIR = '#2c292c', BLUE = '#2a66c2', DEEP = '#2a5a9e', WHITE = '#e3e6ec', SHIRT = '#2d2d31', PANTS = '#323235', GLOVE = '#26262a', STEEL = '#8b929d', PLATE = '#59606b', CYAN = '#3fe3fa', DARK = '#3a3d44';
+const SKIN = '#e39f69', HAIR = '#2c292c', BLUE = '#2a66c2', DEEP = '#2a5a9e', WHITE = '#e3e6ec', SHIRT = '#2d2d31', PANTS = '#323235', GLOVE = '#26262a', STEEL = '#8b929d', PLATE = '#59606b', CYAN = '#3fe3fa', DARK = '#3a3d44';
 const parts: Part[] = [];
 const add = (s: Solid, color: string, w: Part['w'], o: Partial<Part> = {}) => { parts.push({ s, color, w, ...o }); };
 /** Adds a part modelled on the fighter's left (right side of the front view) to both sides. */
@@ -15,35 +15,35 @@ const legW = (s: 'L' | 'R'): Weight => (_x, y) => (y < 522 ? ['hips', `thigh${s}
 const pantsW: Weight = (x, y, z) => { const [a, b, w] = legW(x > CX ? 'L' : 'R')(x, y, z); return a === 'hips' ? [a, b, w * smooth(0, 16, x0(x))] : [a, b, w]; };
 
 // ---------------------------------------------------------------- head
-const skull = loft([[196, CX, 36, 604, 680], [215, CX, 40, 598, 687], [234, CX, 41.5, 598, 688.5], [246, CX, 41, 600, 686.5], [258, CX, 40.5, 606, 686.5], [270, CX, 37.5, 616, 686], [281, CX, 31, 628, 684.5], [290, CX, 23, 640, 682.5], [297, CX, 14, 650, 679], [301, CX, 7, 656, 674]], 4);
+const skull = loft([[196, CX, 36, 604, 680], [215, CX, 40, 598, 687], [234, CX, 41.5, 598, 688.5], [246, CX, 41, 600, 686.5], [258, CX, 40.5, 606, 686.5], [270, CX, 37.5, 616, 685.5], [281, CX, 30, 628, 684], [290, CX, 20.5, 640, 681.5], [297, CX, 11.5, 650, 678], [301, CX, 5, 656, 673]], 4);
 const face = blend(7,
-  cut(cut(skull, ell([143, 247, 694], [15, 10, 7]), 6), ell([191, 247, 694], [15, 10, 7]), 6),
-  cap([CX, 240, 684], [CX, 259, 689], 4.2, 5), ell([CX, 263, 691.5], [7, 5.6, 7.5]), ell([161, 266, 686], [4.5, 3.6, 4]), ell([173, 266, 686], [4.5, 3.6, 4]),
-  ell([143, 267, 674], [13, 10, 10]), ell([191, 267, 674], [13, 10, 10]), // cheeks
-  ell([CX, 288, 678], [15, 3.4, 6.5]), ell([CX, 293, 675], [13, 8, 9]), // lower lip, chin
+  cut(cut(skull, ell([145, 247, 695], [14, 9, 6]), 6), ell([189, 247, 695], [14, 9, 6]), 6),
+  cap([CX, 246, 684], [CX, 262, 687], 3, 4), ell([CX, 265.5, 687], [7, 5.2, 7]), ell([161.5, 268, 685], [4, 3.2, 4]), ell([172.5, 268, 685], [4, 3.2, 4]),
+  ell([143, 265, 672], [14, 12, 9]), ell([191, 265, 672], [14, 12, 9]), // cheeks
+  ell([CX, 287, 678.5], [12, 3, 5]), ell([CX, 293, 674], [11, 7.5, 8]), // lower lip, chin
 );
-const eye = (cx: number, m: number) => `
-  <path d="M${cx - m * 12} 241.5 Q${cx} 240 ${cx + m * 12.5} 238.5 Q${cx + m * 13} 250 ${cx + m * 6} 254.5 Q${cx - m * 4} 257 ${cx - m * 9.5} 251 Q${cx - m * 12} 247 ${cx - m * 12} 241.5Z" fill="#eef1f7"/>
-  <path d="M${cx - m * 12} 241.5 Q${cx} 240 ${cx + m * 12.5} 238.5 V243 Q${cx} 243.5 ${cx - m * 12} 245Z" fill="#9aaac6"/>
-  <circle cx="${cx - m * 0.8}" cy="246.4" r="7.6" fill="#141c38"/><circle cx="${cx - m * 0.8}" cy="247" r="6.2" fill="#34508f"/><ellipse cx="${cx - m * 0.8}" cy="250" rx="4.2" ry="2.4" fill="#6f93cf"/>
-  <circle cx="${cx - m * 0.8}" cy="246.2" r="3.7" fill="#0a0f1e"/><circle cx="${cx - 3.4}" cy="243.6" r="2" fill="#fff"/><circle cx="${cx + 2}" cy="249.4" r="0.9" fill="#dff"/>
-  <path d="M${cx - m * 13.4} 243 Q${cx - m * 4} 238.4 ${cx + m * 14.6} 236.4 L${cx + m * 13.6} 241 Q${cx} 241 ${cx - m * 12} 243.6Z" fill="#1c1517"/>
-  <path d="M${cx + m * 13} 240 Q${cx + m * 13.4} 250 ${cx + m * 6} 255 Q${cx - m * 4} 257.6 ${cx - m * 9.8} 251.6" fill="none" stroke="#3a2119" stroke-width="1.1" stroke-linecap="round"/>`;
+const eye = (cx: number, m: number) => { // cx = pupil, m = outward
+  const x = (d: number) => cx + m * d;
+  return `<path d="M${x(-10.5)} 246 Q${x(-8)} 237.4 ${x(1)} 236.8 Q${x(10)} 237 ${x(13)} 244 Q${x(11.5)} 254.6 ${x(2)} 255.4 Q${x(-8)} 255 ${x(-10.5)} 246Z" fill="#f6f8fd"/>
+  <circle cx="${cx}" cy="246.2" r="8.7" fill="#142660"/><circle cx="${cx}" cy="246.8" r="7.3" fill="#2750ae"/><ellipse cx="${cx}" cy="250.4" rx="5.2" ry="2.8" fill="#6c9ae4"/>
+  <circle cx="${cx}" cy="246" r="4.4" fill="#081028"/><circle cx="${cx - 3.4}" cy="242.4" r="2.3" fill="#fff"/><circle cx="${cx + 3}" cy="250" r="1" fill="#e4f2ff"/>
+  <path d="M${x(-11.6)} 247 Q${x(-9)} 235.8 ${x(1)} 235 Q${x(11)} 235 ${x(14.6)} 244.6 Q${x(9)} 238.8 ${x(1)} 238.4 Q${x(-7)} 238.6 ${x(-11.6)} 247Z" fill="#17131c"/>
+  <path d="M${x(13.2)} 245 Q${x(11.6)} 255 ${x(2)} 255.8 Q${x(-6)} 255.6 ${x(-9.6)} 250" fill="none" stroke="#4a2a1f" stroke-width="1" stroke-linecap="round"/>`;
+};
 const faceArt: Decal = {
   view: 'front', rect: [122, 212, 212, 300], scale: 6,
   svg: `<radialGradient id="b"><stop offset="0" stop-color="#e08a63" stop-opacity=".55"/><stop offset="1" stop-color="#e08a63" stop-opacity="0"/></radialGradient>
   <ellipse cx="141" cy="268" rx="13" ry="8" fill="url(#b)"/><ellipse cx="193" cy="268" rx="13" ry="8" fill="url(#b)"/>
-  ${eye(143, -1)}${eye(191, 1)}
-  <path d="M160.5 268.5 Q162.5 266.6 164.8 268.4 M169.2 268.4 Q171.5 266.6 173.5 268.5" stroke="#7a4024" stroke-width="1.5" fill="none" stroke-linecap="round"/>
-  <path d="M151 275 Q168 279.5 185 271 Q182.6 284.6 168 285 Q155.6 284.4 151 275Z" fill="#5b1f1c"/>
-  <path d="M153 276.2 Q168 280.4 183.6 273 Q181 282 168 282.6 Q157 282 153 276.2Z" fill="#fbfbfd"/><path d="M155 279.6 Q168 283 182 277" stroke="#c9ccd8" stroke-width=".6" fill="none"/>
-  <path d="M148.6 273 Q150.4 275.4 152 275.4 Q168 280 184.4 271.8 Q186.4 270.4 186.8 267.8" stroke="#3b1614" stroke-width="1.6" fill="none" stroke-linecap="round"/>
-  <path d="M159 290.4 Q167 292.4 174 290.2" stroke="#9a5a38" stroke-width="1.3" fill="none" stroke-linecap="round"/>`,
+  ${eye(146, -1)}${eye(188, 1)}
+  <ellipse cx="167" cy="272" rx="8" ry="1.8" fill="#8a4a2a" opacity=".45"/><path d="M161 270.6 Q162.6 269.4 164.2 270.6 M169.8 270.6 Q171.4 269.4 173 270.6" stroke="#6e3820" stroke-width="1.3" fill="none" stroke-linecap="round"/>
+  <path d="M149.5 276 Q167 281 185.5 272 Q181.5 285 166.5 285 Q155 284.6 149.5 276Z" fill="#5b1f1c"/>
+  <path d="M151.6 277.2 Q167 281.8 183.6 273.8 Q179.8 283.2 166.5 283.4 Q156.4 283 151.6 277.2Z" fill="#fdfdfe"/>
+  <path d="M148.6 275 Q150 276.4 152 276.8 Q168 280.6 184.6 272.6 L186.2 271.2" stroke="#3b1614" stroke-width="1.5" fill="none" stroke-linecap="round"/>`,
 };
 add(face, SKIN, 'head', { step: 1.4, rough: 0.62, err: 0.22, decals: [faceArt] });
 const fz = (x: number, y: number) => frontZ(face, x, y);
-const brow = (pts: [number, number, number][]) => strand(pts.map(([x, y, r]) => [x, y, fz(x, y) + 0.3, r]));
-pair(brow([[175, 236, 2.4], [183, 233, 3.9], [193, 228, 4], [201, 226.5, 3], [207.5, 231.5, 0.7]]), '#1f1a1b', () => 'head', { step: 1, rough: 0.9 });
+const brow = (pts: [number, number, number][]) => strand(pts.map(([x, y, r]) => [x, y, fz(x, y) - 0.8, r]));
+pair(brow([[174, 235.5, 2], [181, 232, 3.3], [190, 227, 3.4], [197.5, 224.6, 2.7], [204.5, 230, 0.6]]), '#1f1a1b', () => 'head', { step: 1, rough: 0.9 });
 add(loft([[284, CX, 20, 612, 656], [300, CX, 21, 606, 656], [326, CX, 27, 604, 657]]), '#c27f50', 'head', { step: 2 });
 
 // Hair: a cap hugging the skull, then separate locks read off the front and side views.
@@ -52,60 +52,61 @@ const hairline: F = (x, y, z) => {
   return z > 640 ? Math.min((y - line) * 0.9, 40) : Math.max(y - lerp(276, 236, smooth(604, 640, z)), -40);
 };
 const mane = both(blend(4, loft([[162, CX, 14, 612, 664], [170, CX, 32, 596, 682], [184, CX, 44, 585, 692], [202, CX, 47.5, 579, 693], [222, CX, 47.5, 577, 692], [240, CX, 45.5, 581, 690], [256, CX, 41, 589, 684], [270, CX, 33, 599, 672], [280, CX, 26, 606, 660]], 6)), { f: hairline }, 5);
-const CORE: V3 = [CX, 214, 634], lock = (...p: [number, number, number, number][]) => leaf(p, CORE, 0.52);
-const locks: Solid[] = [
-  // crown: broad clumps sweeping up and back from the parting
-  lock([178, 190, 678, 9], [160, 172, 668, 17], [139, 162, 656, 14], [126, 139, 644, 0]),
-  lock([184, 184, 662, 10], [176, 168, 646, 17], [168, 159, 624, 13], [160, 140, 607, 0]),
-  lock([182, 186, 682, 8], [193, 178, 676, 12], [200, 169, 674, 8], [194, 154, 676, 0]),
-  lock([164, 184, 660, 10], [138, 176, 640, 17], [116, 176, 618, 13], [99, 160, 600, 0]),
-  lock([160, 180, 636, 12], [140, 172, 612, 16], [128, 171, 598, 11], [116, 162, 582, 0]),
-  // right side of the view
-  lock([184, 190, 670, 9], [202, 182, 664, 9], [211, 178, 658, 6], [220, 182, 652, 0]),
-  lock([186, 188, 660, 11], [206, 189, 654, 14], [217, 197, 650, 9], [222, 208, 648, 0]),
-  lock([194, 194, 640, 13], [210, 202, 634, 13], [216, 212, 632, 8], [219, 224, 634, 0]),
-  lock([190, 178, 640, 12], [204, 182, 624, 13], [211, 188, 610, 8], [217, 189, 598, 0]),
-  // left side of the view
-  lock([150, 190, 650, 11], [126, 190, 640, 15], [112, 194, 626, 11], [92, 202, 612, 0]),
-  lock([146, 196, 642, 12], [122, 204, 634, 14], [113, 215, 632, 9], [109, 231, 632, 0]),
-  lock([146, 200, 618, 13], [124, 206, 606, 14], [114, 214, 596, 9], [106, 222, 586, 0]),
-  // back
-  lock([176, 176, 622, 12], [184, 178, 600, 16], [188, 184, 586, 11], [193, 187, 568, 0]),
-  lock([160, 186, 612, 12], [152, 194, 590, 16], [148, 202, 580, 11], [142, 220, 569, 0]),
-  lock([186, 196, 606, 12], [196, 204, 590, 14], [200, 214, 583, 9], [206, 226, 574, 0]),
-  lock([170, 200, 594, 10], [172, 218, 581, 14], [171, 234, 581, 10], [172, 246, 576, 0]),
-  lock([150, 218, 590, 10], [146, 240, 587, 14], [148, 260, 594, 10], [150, 279, 600, 0]),
-  lock([186, 218, 590, 10], [189, 240, 587, 14], [187, 260, 594, 10], [185, 279, 600, 0]),
-  lock([168, 236, 584, 9], [168, 254, 588, 12], [168, 268, 595, 8], [168, 283, 602, 0]),
-  lock([128, 224, 610, 9], [125, 242, 604, 11], [129, 258, 606, 8], [135, 274, 608, 0]),
-  lock([206, 224, 610, 9], [209, 242, 604, 11], [205, 258, 606, 8], [199, 274, 608, 0]),
-  // fringe
-  lock([174, 184, 684, 8], [156, 189, 689, 12], [146, 203, 692, 9.5], [143, 226, 691, 0]),
-  lock([160, 184, 682, 9], [136, 193, 682, 13], [123, 209, 674, 10], [112, 231, 662, 0]),
-  lock([172, 186, 687, 7], [164, 192, 692, 7.5], [163, 199, 694, 5], [170, 207, 693, 0]),
-  lock([176, 184, 686, 8], [190, 189, 690, 11], [194, 202, 693, 8.5], [185, 222, 692, 0]),
-  lock([182, 184, 682, 9], [203, 192, 680, 12], [211, 206, 673, 9], [212, 227, 664, 0]),
-];
-// layered clumps over the crown and down the back, so no bare cap shows
+const CORE: V3 = [CX, 214, 634], lock = (...p: [number, number, number, number][]) => leaf(p, CORE, 0.46, 9, 1);
 const onHair = (a: number, y: number, out: number): V3 => { const dx = Math.sin(a), dz = -Math.cos(a); let t = 70; while (t > 5 && mane.f(CX + dx * t, y, 636 + dz * t) > 0) t -= 0.5; return [CX + dx * (t + out), y, 636 + dz * (t + out)]; };
-const layers: Solid[] = [];
-for (const [row, y, n, w, len] of [[0, 176, 7, 13, 34], [1, 194, 9, 13, 36], [2, 213, 9, 12.5, 36], [3, 233, 8, 11.5, 34]])
-  for (let k = 0; k < n; k++) {
-    const a = ((k + (row % 2) / 2) / (n - 1) - 0.5) * 3.5, s = a > 0 ? 0.05 : -0.05, at = (d: number, o: number, r: number): [number, number, number, number] => [...onHair(a + (s * d) / 12, Math.min(y + d, 274), o), r];
-    if (a < 1.95) layers.push(leaf([at(-8, -4, w * 0.7), at(len * 0.3, -0.5, w), at(len * 0.72, 1.5, w * 0.62), at(len + (k % 3) * 4, 4.5, 0)], CORE, 0.42));
-  }
-for (const [k, x] of [146, 160, 175, 190].entries()) layers.push(lock([x + 4, 182, 682, 9], [x, 168, 664, 14], [x - 5, 164, 636, 14], [x - 9, 158 - (k % 2) * 7, 604, 0]));
-const base = inflate(mane, -2.5), tuft = (l: Solid[], odd: number) => l.filter((_, k) => k % 2 === odd);
-add(union(base, ...tuft(layers, 0), ...tuft(locks, 0)), HAIR, 'head', { step: 1.3, rough: 0.5, err: 0.5 });
-add(union(...tuft(layers, 1), ...tuft(locks, 1)), '#37323a', 'head', { step: 1.3, rough: 0.46, err: 0.5 });
+/** A clump lying on the head from the crown to a pointed tip; a = angle from straight back. */
+const drape = (a: number, y0: number, y1: number, w: number, lift: number) => {
+  const at = (t: number, o: number, r: number): [number, number, number, number] => [...onHair(a + (a > 0 ? 0.12 : -0.12) * t, lerp(y0, y1, t), o + lift), r];
+  return leaf([at(0, -5, w * 0.6), at(0.35, -0.5, w), at(0.7, 0.8, w * 0.72), at(1, 3.4, 0)], CORE, 0.42, 9, 1);
+};
+// Long clumps sweep up, back and sideways from one point above the forehead. Neighbours alternate between the two tones.
+const locksA: Solid[] = [
+  lock([182, 188, 682, 8], [165, 174, 674, 17], [142, 163, 660, 16], [130, 153, 650, 9], [126, 139, 643, 0]),
+  lock([184, 186, 684, 6], [196, 177, 682, 10], [201, 167, 680, 8], [194, 154, 677, 0]),
+  lock([174, 182, 664, 10], [160, 172, 634, 18], [150, 171, 606, 13], [144, 163, 582, 0]),
+  lock([168, 190, 664, 10], [135, 188, 640, 17], [112, 197, 622, 11], [92, 203, 610, 0]),
+  lock([186, 190, 676, 9], [205, 190, 664, 14], [217, 200, 654, 9], [223, 207, 648, 0]),
+  lock([188, 180, 650, 12], [203, 182, 622, 17], [210, 192, 602, 11], [214, 206, 588, 0]),
+  lock([160, 184, 682, 9], [136, 193, 682, 14], [123, 209, 674, 10], [111, 231, 662, 0]),
+  lock([176, 184, 686, 8], [190, 189, 690, 11.5], [195, 202, 693, 8.5], [185, 222, 692, 0]),
+];
+const locksB: Solid[] = [
+  lock([184, 184, 674, 8], [178, 169, 655, 18], [168, 161, 632, 16], [162, 152, 615, 8], [160, 139, 606, 0]),
+  lock([172, 188, 672, 9], [145, 178, 652, 18], [118, 179, 626, 15], [104, 172, 608, 8], [99, 160, 598, 0]),
+  lock([174, 188, 684, 6], [155, 180, 683, 10], [140, 177, 677, 7.5], [128, 178, 667, 0]),
+  lock([188, 186, 676, 7], [202, 180, 668, 9], [211, 177, 660, 6], [220, 182, 652, 0]),
+  lock([190, 186, 660, 12], [209, 194, 642, 15], [217, 204, 634, 9], [221, 216, 628, 0]),
+  lock([176, 180, 640, 10], [174, 178, 605, 18], [171, 182, 588, 11], [168, 188, 569, 0]),
+  lock([158, 188, 650, 11], [126, 198, 636, 16], [115, 210, 626, 10], [110, 224, 614, 0]),
+  lock([160, 182, 630, 12], [137, 185, 606, 17], [126, 196, 592, 11], [119, 211, 582, 0]),
+  lock([174, 184, 684, 8], [156, 188, 689, 13], [147, 202, 692, 10], [143, 226, 691, 0]),
+  lock([182, 184, 682, 9], [203, 192, 680, 13], [212, 206, 673, 9], [213, 228, 664, 0]),
+];
+const swept = [ // over the crown
+  lock([181, 184, 692, 8], [176, 170, 674, 15], [170, 163, 640, 16], [160, 158, 618, 10], [150, 152, 598, 0]),
+  lock([171, 184, 692, 8], [156, 170, 674, 15], [136, 169, 648, 14], [122, 167, 630, 8], [111, 163, 614, 0]),
+  lock([188, 184, 678, 8], [191, 171, 650, 16], [191, 167, 624, 15], [190, 166, 604, 9], [192, 161, 582, 0]),
+  lock([186, 183, 691, 7], [187, 169, 674, 13], [184, 164, 648, 10], [180, 156, 630, 0]),
+];
+locksA.push(swept[0], swept[3]); locksB.push(swept[1], swept[2]);
+for (const s of [-1, 1]) { // along the sides, pointing back
+  const side = (...p: [number, number, number, number][]) => lock(...p.map(([x, y, z, w]) => [CX + s * x, y, z, w] as [number, number, number, number]));
+  locksA.push(side([38, 184, 672, 9], [48, 191, 644, 15], [51, 197, 618, 12], [51, 204, 592, 0]));
+  locksB.push(side([41, 200, 662, 8], [50, 208, 638, 12.5], [52, 214, 616, 9], [52, 222, 596, 0]));
+}
+for (let k = 0; k < 9; k++) (k % 2 ? locksA : locksB).push(drape((k / 8 - 0.5) * 3.3, 176, 224 - (k % 3) * 4, 13.5, 0.4));
+for (let k = 0; k < 6; k++) (k % 2 ? locksB : locksA).push(drape(((k + 0.5) / 6 - 0.5) * 2.9, 168, 209 + (k % 2) * 4, 13, 3));
+add(inflate(mane, -1), '#242125', 'head', { step: 1.6, rough: 0.8, err: 0.35 }); // short, smooth sides and back
+add(union(...locksA), HAIR, 'head', { step: 1.15, rough: 0.5, err: 0.3 });
+add(union(...locksB), '#353037', 'head', { step: 1.15, rough: 0.46, err: 0.3 });
 
 // Headset
 const cup = (x: number) => [x, 250, 620] as V3;
 pair(discX(cup(210), 19.5, 6, 3), '#232327', () => 'head', { step: 1.4 });
 pair(discX(cup(217.5), 21, 5.5, 4), STEEL, () => 'head', { step: 1.4, rough: 0.35, metal: 0.35 });
-pair(discX(cup(221), 16.5, 2.4, 1), '#2f7fb8', () => 'head', { step: 1.2, rough: 0.3 });
-pair(cut(discX(cup(221), 17, 3, 0.9), discX(cup(224), 13.4, 9, 0.5)), CYAN, () => 'head', { step: 0.9, glow: 0.9, errLo: 0.9 });
-pair(union(slab([[620, 239], [622, 248], [631, 250], [622, 252], [620, 261], [618, 252], [609, 250], [618, 248]], 'x', 221, 224.4, 0.3)), '#b6fbff', () => 'head', { step: 0.8, glow: 1, far: false });
+pair(discX(cup(221), 15, 2.4, 1), '#2f7fb8', () => 'head', { step: 1.2, rough: 0.3 });
+pair(cut(discX(cup(221), 15.6, 3, 0.8), discX(cup(224), 13, 9, 0.5)), CYAN, () => 'head', { step: 0.9, glow: 0.9, errLo: 0.9 });
+pair(union(slab([[620, 240], [621.3, 248.7], [630, 250], [621.3, 251.3], [620, 260], [618.7, 251.3], [610, 250], [618.7, 248.7]], 'x', 221, 224.4, 0.3)), '#b6fbff', () => 'head', { step: 0.8, glow: 1, far: false });
 add(cap([221, 236, 614], [228.5, 206, 596], 3, 2.4), DARK, 'head', { step: 1.1, rough: 0.4 });
 add(cap([228.8, 205, 595.5], [230.8, 197, 590.5], 2.7, 2.2), CYAN, 'head', { step: 1, glow: 0.9 });
 add(strand([[217, 264, 632, 3], [213, 272, 650, 2.4], [205, 279, 676, 2.2], [197, 284, 691, 2.3], [193, 284.5, 693, 3.6]]), '#2a2b30', 'head', { step: 1.1, rough: 0.45 });
@@ -114,8 +115,8 @@ add(strand([[217, 264, 632, 3], [213, 272, 650, 2.4], [205, 279, 676, 2.2], [197
 const vis: F = (x, y, z) => { const u = (x - CX) / 47.5, w = (z - 636) / 62; return (Math.hypot(u, w) - 1) * 50; };
 const lens = (inset: number): F => (x, y, z) => { const u = x0(x), low = 262 - 7.5 * (1 - smooth(4, 20, u)) - smooth(34, 48, u) * 9; return Math.max(234 + inset - y, y - low + inset, 652 + inset - z); };
 const pane: Solid = { f: (x, y, z) => Math.max(Math.abs(vis(x, y, z)) - 0.9, lens(0)(x, y, z)), b: [118, 232, 650, 216, 264, 700] };
-add(pane, '#7fdcf2', 'head', { glass: true, glow: 0.8, step: 1.2, rough: 0.1 });
-add(both({ f: (x, y, z) => Math.abs(vis(x, y, z)) - 1.5, b: [117, 231, 648, 217, 265, 701] }, { f: (x, y, z) => Math.max(lens(-0.6)(x, y, z), -lens(1.7)(x, y, z)) }, 0.6), CYAN, 'head', { step: 0.85, glow: 0.85, err: 0.3, errLo: 0.9 });
+add(pane, '#9ccdee', 'head', { glass: true, glow: 0.8, step: 1.2, rough: 0.1 });
+add(both({ f: (x, y, z) => Math.abs(vis(x, y, z)) - 1.5, b: [117, 231, 648, 217, 265, 701] }, { f: (x, y, z) => Math.max(lens(-0.6)(x, y, z), -lens(1.7)(x, y, z)) }, 0.6), '#7eeafb', 'head', { step: 0.85, glow: 0.9, err: 0.3, errLo: 0.9 });
 pair(rbox([212.5, 243.5, 645], [4, 10, 10], 2), DEEP, () => 'head', { step: 1.2, rough: 0.35 });
 
 // ---------------------------------------------------------------- torso
@@ -174,7 +175,7 @@ add(mirror(sleeve, CX), BLUE, armW('R'), { step: 1.6, rough: 0.55, err: 0.34, de
 // shoulder pads: white straps over the shoulder
 const pad = tilt(bump(both(cut({ f: (x, y, z) => (Math.hypot((y - 338) / 36, (z - 617) / 38) - 1) * 35, b: [196, 298, 576, 240, 344, 658] }, { f: (x, y, z) => (Math.hypot((y - 338) / 30, (z - 617) / 31) - 1) * 29 }, 2), rbox([216, 318, 617], [18.5, 23, 45], 4), 3),
   (x, y, z) => -0.9 * Math.max(0, 1 - Math.abs(x - 217) / 1.3) - 0.7 * Math.max(0, 1 - Math.abs(Math.abs(x - 216) - 15) / 1.2) * (Math.hypot(y - 338, z - 617) > 31 ? 1 : 0)), 216, 318, 0.24);
-pair(pad, WHITE, (s) => (x, y, z) => ['chest', `arm${s}`, 0.35], { step: 1.2, rough: 0.6, err: 0.2, errLo: 1.6 });
+pair(pad, WHITE, (s) => (x, y, z) => ['chest', `arm${s}`, 0.35], { step: 1, rough: 0.6, err: 0.15, errLo: 1.6 });
 // M patch on the sleeve
 const patchArt: Decal = { view: 'side', rect: [597, 328, 632, 360], scale: 6, svg: `<g fill="${BLUE}"><polygon points="603.5,334 615,341.5 626,334 626,340.5 615,347.5 603.5,340.5"/><polygon points="603.5,342.5 609,346 609,350 603.5,349.5"/><polygon points="626,342.5 620.5,346 620.5,350 626,349.5"/></g>` };
 pair(both(band(sleeve, 2, rbox([250, 343, 614.5], [40, 13.5, 16], 5).f, 2), { f: (x) => 236 - x }), WHITE, armW, { step: 1.2, rough: 0.6, decals: [patchArt] });
@@ -186,7 +187,7 @@ const HX = 264;
 pair(blend(6, loft([[446, HX, 12, 619, 645], [458, HX, 13.5, 617, 652], [474, HX, 13, 617, 657], [483, HX, 11, 619, 656]], 5), ell([HX + 2, 478, 637], [12, 9, 19])), GLOVE, (s) => `fore${s}`, { step: 1.2, err: 0.18, rough: 0.7 });
 for (const [k, z] of [622, 632, 642, 651.5].entries()) {
   const r = k === 0 ? 4.6 : 5.2;
-  pair(cap([HX + 8, 477, z], [HX + 7, 487, z], r + 0.5, r + 0.4), GLOVE, (s) => `fore${s}`, { step: 1, err: 0.16, rough: 0.7 });
+  pair(cap([HX + 8, 477, z], [HX + 7, 487, z], r + 1.3, r + 1.1), GLOVE, (s) => `fore${s}`, { step: 1, err: 0.16, rough: 0.7 });
   pair(strand([[HX + 7, 488, z, r], [HX + 1, 494, z, r], [HX - 7, 491, z, r - 0.3], [HX - 9, 484, z, r - 1]], 3), SKIN, (s) => `fore${s}`, { step: 1, err: 0.16, rough: 0.6 });
   pair(ell([HX + 12.6, 478, z], [2, 2.2, 2.4]), STEEL, (s) => `fore${s}`, { step: 0.9, rough: 0.35, metal: 0.4, far: false });
 }
