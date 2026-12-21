@@ -38,7 +38,7 @@ function route(room: RoomInfo) {
   if (room.phase === 'lobby') {
     endBattle();
     showLobby(room);
-    engine.showcase.lobby(me()!.college);
+    engine.showcase.lobby(me()!.college, me()!.female);
     return;
   }
   closeDrawer();
@@ -50,7 +50,7 @@ function route(room: RoomInfo) {
   if (!podiumShown) battle!.hideHud();
   podiumShown = true;
   showPodium(table, room);
-  engine.showcase.podium(table.slice(0, 3).map((f) => f.i));
+  engine.showcase.podium(table.slice(0, 3));
 }
 function showLobbyWait() {
   $('#ui').innerHTML = '<section class="splash"><p class="fatal">That match just ended. Waiting for the host to return to the lobby.</p></section>';

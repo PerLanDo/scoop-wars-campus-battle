@@ -159,7 +159,7 @@ export class Battle {
       const fa = a.f.find((q) => q.i === f.i) ?? fb;
       let v = this.views.get(f.i);
       if (!v) {
-        v = new FighterView(f.i, own);
+        v = new FighterView(f.i, own, f.female);
         this.views.set(f.i, v);
         this.engine.scene.add(v.group);
         if (own) this.engine.follow(f.x, f.z, 0, true);

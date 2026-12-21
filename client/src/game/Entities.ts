@@ -32,9 +32,9 @@ export class FighterView {
   private vz = 0;
   private wasDead = false;
 
-  constructor(readonly i: number, readonly isMe: boolean) {
+  constructor(readonly i: number, readonly isMe: boolean, female: boolean) {
     const c = COLLEGES[i];
-    this.hero = new Hero(i, false, 1.22, isMe);
+    this.hero = new Hero(i, female, 1.22, isMe);
     const ring = new THREE.Mesh(RING, glow(isMe ? '#ffffff' : c.glow, 0.95));
     ring.position.y = 0.14;
     this.arrow = new THREE.Mesh(ARROW, glow(isMe ? '#ffffff' : c.glow, isMe ? 0.95 : 0.6));

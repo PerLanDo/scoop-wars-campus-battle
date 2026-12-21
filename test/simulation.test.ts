@@ -95,3 +95,14 @@ test('a full bot match ends on the podium with Scoops published and kills made',
   }
   console.log('average bot score:', COLLEGES.map((c, i) => `${c.id} ${Math.round(totals[i])}`).join('  '));
 });
+
+test('the male or female look reaches every client and never changes the match', () => {
+  const play = (female: boolean) => {
+    const sim = new GameSimulation(COLLEGES.map((_, college) => ({ college, name: 'P', bot: true, female })), seeded());
+    for (let k = 0; k < 900; k++) sim.tick();
+    return sim.snapshot().f;
+  };
+  const m = play(false), f = play(true);
+  assert.ok(m.every((x) => !x.female) && f.every((x) => x.female));
+  assert.deepEqual(f.map((x) => ({ ...x, female: false })), m);
+});

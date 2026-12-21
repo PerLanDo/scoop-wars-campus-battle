@@ -1,101 +1,80 @@
-"""Turns the painted characters into animatable 3D parts.
+"""Turns the character design sheets into animatable 3D parts.
 
-Each painting is cut into head, torso, arms, legs and weapon. Every cut-out is inflated into a
-rounded solid that keeps the painted pixels, then stored relative to the bone that moves it.
-Usage: pip install numpy scipy opencv-python-headless && python3 scripts/cut-heroes.py
-Writes client/public/assets/rig-<college>-<m|f>.{bin,webp}. Coordinates are painting pixels.
+The front and back views of each sheet are cut into head, torso, hips, arms, legs, weapon and
+back gear. Every cut-out is inflated into a rounded solid with the front view painted on the front
+and the back view on the back, then stored relative to the bone that moves it.
+Usage: pip install numpy scipy opencv-python-headless && python3 scripts/cut-heroes.py [ccs coe ...]
+Reads assets/sheets/, writes client/public/assets/rig-<college>-<m|f>.{bin,webp}.
+All coordinates are pixels of the 1344x756 sheets.
 """
-import glob, json, os, struct, sys
+import glob, os, struct, sys
 import cv2, numpy as np
 from scipy import sparse
-from scipy.ndimage import distance_transform_edt
+from scipy.ndimage import distance_transform_edt, gaussian_filter1d
 from scipy.sparse.linalg import spsolve
 from scipy.spatial import Delaunay
 
-U = 0.0034  # world units per painting pixel
 BONES = ['hips', 'chest', 'head', 'eyes', 'armR', 'foreR', 'armL', 'foreL', 'thighR', 'shinR', 'thighL', 'shinL', 'gunR', 'gunL', 'back']
 ATLAS = 512
+X2 = 2  # work at twice the sheet resolution
 
-# head: (male polygon, female polygon). Limbs: (polygon, joint, end). Sole: y of the shoe's underside.
-H = {
- 'ccs': dict(
-  head=[[(270,110),(570,110),(570,345),(520,352),(500,368),(478,385),(455,400),(428,413),(400,408),(372,388),(350,362),(325,362),(270,330)],
-        [(280,85),(670,85),(670,255),(600,300),(592,385),(560,385),(530,375),(512,362),(500,368),(478,385),(455,400),(428,413),(400,408),(375,390),(355,395),(345,405),(325,400),(315,360),(280,300)]],
-  chin=(425,412), torso=[(345,375),(515,355),(550,400),(553,640),(330,640),(330,430)], hide=[], jacket=(500,580),
-  thighR=([(335,640),(430,640),(428,715),(390,760),(385,790),(280,790),(285,740),(290,700),(300,655)],(370,650),(325,785)),
-  shinR=([(278,775),(385,775),(388,800),(365,845),(375,870),(372,940),(345,955),(290,970),(225,968),(215,945),(225,915),(280,870),(285,840)],(325,780),965),
-  thighL=([(430,640),(535,640),(572,680),(575,780),(490,800),(470,760),(430,715)],(490,650),(528,785)),
-  shinL=([(485,775),(578,770),(598,820),(590,860),(612,870),(615,920),(645,960),(645,990),(610,1000),(560,998),(535,965),(528,920),(525,870),(500,850),(490,810)],(530,780),995),
-  arm=([(335,440),(345,480),(335,560),(300,585),(240,575),(230,530),(265,480),(320,440)],(345,480),(262,550)), fore=([(208,505),(270,465),(300,510),(300,580),(250,578),(218,540)],(272,560),(222,455)), side=-1,
-  gun=([(595,310),(745,250),(790,270),(800,350),(785,405),(700,415),(690,480),(665,508),(605,490),(600,400)],(645,440),(600,345),(800,322)), dual=True),
- 'coe': dict(
-  head=[[(330,90),(535,90),(535,270),(505,275),(487,290),(465,305),(437,314),(410,305),(390,285),(383,262),(366,250),(345,225)],
-        [(340,65),(550,65),(550,205),(522,215),(520,262),(502,262),(490,285),(465,303),(437,309),(410,300),(392,283),(384,300),(372,300),(366,250),(345,225)]],
-  chin=(437,312), torso=[(388,285),(512,275),(530,300),(570,375),(566,500),(542,585),(325,580),(322,480),(325,375),(340,320),(388,305)], hide=[], jacket=(480,520),
-  thighR=([(325,590),(425,590),(428,670),(410,740),(405,775),(305,775),(300,650)],(370,600),(345,770)),
-  shinR=([(305,760),(405,760),(410,810),(395,850),(390,955),(330,965),(265,978),(240,965),(243,930),(290,900),(300,850),(305,800)],(350,770),970),
-  thighL=([(425,590),(560,575),(568,720),(555,780),(492,790),(465,740),(428,670)],(500,600),(522,775)),
-  shinL=([(485,765),(560,760),(588,800),(590,870),(605,920),(630,950),(630,998),(560,1000),(520,970),(515,930),(512,890),(500,850),(483,820)],(525,770),998),
-  arm=([(545,375),(600,345),(660,450),(665,500),(580,500),(550,440)],(575,375),(622,485)), fore=([(575,470),(668,470),(672,560),(660,600),(660,670),(620,680),(565,650),(575,590),(580,560)],(622,480),(615,645)), side=1,
-  gun=([(70,115),(160,125),(215,150),(270,160),(330,205),(385,270),(385,300),(330,320),(310,350),(270,350),(265,395),(215,435),(180,415),(180,350),(175,290),(140,300),(140,250),(100,200)],(225,370),(370,300),(75,125))),
- 'csm': dict(
-  head=[[(300,70),(545,70),(545,270),(530,288),(505,292),(490,312),(465,335),(435,347),(405,338),(378,315),(362,290),(330,285),(300,230)],
-        [(275,85),(585,85),(585,262),(565,275),(562,335),(545,345),(515,335),(500,318),(480,325),(460,338),(430,344),(403,335),(385,318),(365,320),(355,345),(325,345),(290,310),(275,250)]],
-  chin=(433,346), torso=[(335,335),(395,315),(480,300),(520,315),(545,360),(545,490),(490,515),(460,545),(330,545),(325,460),(330,370)], hide=[], jacket=(548,392),
-  thighR=([(298,655),(360,690),(392,730),(385,800),(290,800),(295,730)],(338,665),(325,790)),
-  shinR=([(288,780),(385,780),(380,820),(358,855),(362,880),(368,945),(330,955),(280,972),(220,965),(220,940),(270,890),(278,860),(300,850),(290,820)],(330,785),970),
-  thighL='mirror',
-  shinL=([(490,780),(570,780),(580,830),(577,865),(600,875),(605,920),(638,960),(636,992),(590,998),(545,980),(522,960),(525,870),(520,850),(490,820)],(530,785),995),
-  arm=([(330,360),(300,380),(245,460),(245,485),(290,498),(325,470),(335,400)],(325,385),(272,480)), fore=([(248,470),(320,480),(340,560),(310,590),(275,570),(250,520)],(278,472),(312,565)), side=-1,
-  gun=([(250,570),(300,600),(320,560),(350,525),(395,550),(440,545),(470,520),(490,520),(490,575),(570,585),(640,600),(690,600),(728,650),(728,740),(680,775),(620,760),(540,720),(430,720),(400,725),(360,700),(320,660),(285,640),(250,620)],(335,560),(290,610),(700,695))),
- 'ceba': dict(
-  head=[[(325,100),(555,100),(555,290),(520,296),(505,318),(480,345),(448,360),(415,350),(390,320),(370,300),(355,285),(325,240)],
-        [(325,110),(600,110),(600,375),(575,372),(568,345),(545,325),(515,325),(500,322),(478,342),(450,352),(420,345),(400,335),(395,350),(380,375),(355,382),(338,370),(325,290)]],
-  chin=(446,358), torso=[(378,350),(520,312),(578,350),(560,420),(558,560),(530,575),(530,620),(360,610),(362,550),(352,480),(362,400)], hide=[], jacket=(500,530),
-  thighR=([(355,610),(435,615),(435,690),(412,730),(405,790),(322,790),(318,720),(316,690),(322,650),(350,640)],(385,620),(345,780)),
-  shinR=([(322,775),(410,770),(412,810),(388,860),(390,900),(396,955),(350,968),(280,985),(238,978),(236,955),(290,920),(310,860),(330,850),(322,800)],(350,775),980),
-  thighL=([(435,615),(530,610),(545,660),(570,690),(565,750),(555,795),(505,800),(475,760),(435,690)],(490,620),(530,785)),
-  shinL=([(495,775),(565,765),(588,810),(580,870),(600,880),(605,930),(638,980),(636,1008),(580,1015),(545,990),(530,960),(528,890),(525,865),(495,830)],(530,780),1010),
-  arm=([(560,385),(600,375),(640,470),(645,505),(575,510),(550,430)],(582,395),(610,500)), fore=([(565,490),(662,490),(658,550),(652,600),(652,680),(610,688),(565,660),(575,600),(590,570),(565,530)],(612,500),(610,650)), side=1,
-  gun=([(85,215),(120,195),(145,178),(185,178),(265,265),(330,320),(362,410),(350,470),(318,480),(312,410),(300,440),(300,500),(265,508),(215,495),(215,440),(215,400),(210,380),(125,330),(118,285),(85,250)],(255,450),(265,320),(115,215))),
- 'ced': dict(
-  head=[[(295,100),(495,100),(495,245),(478,245),(476,270),(465,298),(440,312),(415,325),(385,312),(362,290),(350,285),(325,285),(320,230),(295,200)],
-        [(190,85),(505,85),(505,245),(478,245),(476,270),(465,298),(440,308),(415,318),(385,305),(362,285),(350,295),(335,292),(330,312),(275,325),(268,360),(245,385),(190,380)]],
-  fill=[(448,244),(500,244),(500,302),(448,302)], chin=(412,322), torso=[(332,285),(500,300),(520,400),(515,600),(328,592),(332,480),(325,400),(325,330)],
-  hide=[(300,318),(405,310),(440,290),(540,290),(540,400),(470,410),(440,440),(395,440),(340,425),(300,410)], jacket=(430,560),
-  thighR=([(330,595),(420,600),(420,660),(385,720),(372,780),(292,780),(295,700),(292,680),(305,630)],(370,610),(320,775)),
-  shinR=([(292,765),(372,765),(375,800),(362,850),(358,900),(356,945),(310,955),(275,965),(235,955),(235,930),(280,890),(288,850),(290,800)],(325,765),962),
-  thighL=([(420,600),(515,598),(545,640),(555,700),(550,780),(500,790),(470,740),(420,660)],(480,610),(525,775)),
-  shinL=([(497,760),(560,755),(585,810),(585,855),(595,900),(630,950),(630,995),(570,1000),(535,965),(530,900),(520,870),(510,855),(497,800)],(528,765),998),
-  arm=([(330,320),(285,335),(225,420),(230,455),(270,465),(330,420),(325,370)],(315,355),(250,440)), fore=([(228,425),(270,380),(350,365),(385,360),(435,375),(430,425),(390,425),(340,415),(275,465),(232,455)],(252,432),(410,395)), side=-1,
-  gun=([(312,345),(335,325),(400,330),(440,310),(470,295),(455,282),(455,255),(500,245),(570,245),(570,295),(530,300),(560,308),(700,305),(750,297),(760,325),(795,345),(760,378),(625,380),(590,385),(510,372),(475,390),(440,360),(330,370),(312,370)],(440,380),(320,350),(795,345))),
- 'cass': dict(
-  head=[[(345,90),(562,90),(562,262),(535,272),(512,268),(500,285),(475,303),(450,312),(425,300),(405,285),(372,285),(366,240),(362,205),(345,200)],
-        [(340,85),(590,85),(590,180),(562,190),(562,262),(590,285),(650,310),(690,350),(690,425),(640,425),(628,362),(595,330),(555,290),(530,272),(512,275),(500,290),(478,305),(450,314),(425,300),(408,288),(395,300),(372,300),(366,285),(366,215),(340,180)]],
-  chin=(448,311), torso=[(372,300),(510,280),(575,310),(600,440),(605,590),(565,625),(470,610),(355,600),(335,580),(345,500),(372,440)],
-  hide=[(330,400),(440,403),(490,365),(530,335),(610,330),(610,480),(540,505),(440,522),(330,490)], jacket=(560,580),
-  thighR=([(340,605),(440,620),(445,680),(410,730),(390,790),(288,790),(290,720),(300,670),(320,620)],(375,620),(335,775)),
-  shinR=([(288,765),(395,765),(385,800),(365,840),(375,880),(375,935),(330,945),(280,965),(220,960),(218,930),(270,890),(285,840),(300,820),(290,790)],(340,770),962),
-  thighL=([(440,620),(560,615),(600,650),(605,720),(612,770),(520,790),(485,740),(445,680)],(510,630),(565,775)),
-  shinL=([(508,765),(612,755),(618,780),(608,850),(635,865),(638,910),(658,950),(655,985),(610,993),(570,985),(558,940),(555,870),(560,850),(520,810)],(565,770),990),
-  arm=([(530,340),(590,345),(600,430),(540,480),(470,510),(455,480),(500,400)],(560,370),(495,480)), fore=([(495,480),(470,515),(350,480),(345,450),(268,405),(275,395),(325,370),(360,410),(440,408),(500,430)],(485,470),(315,405)), side=1,
-  gun=([(118,290),(150,230),(190,203),(230,215),(285,270),(340,290),(362,350),(350,400),(290,410),(290,515),(250,518),(200,480),(195,410),(178,400),(180,375),(150,380),(120,365)],(270,455),(350,370),(170,280))),
- 'chs': dict(
-  head=[[(330,65),(525,65),(525,230),(500,245),(487,262),(462,282),(430,291),(400,283),(380,262),(372,248),(355,235),(330,170)],
-        [(325,75),(555,75),(555,262),(520,262),(503,262),(487,265),(462,278),(428,288),(402,280),(385,265),(375,288),(358,280),(350,220),(325,190)]],
-  chin=(428,289), torso=[(355,285),(385,262),(512,255),(540,300),(540,480),(535,640),(318,635),(318,330)],
-  hide=[(250,405),(300,400),(385,440),(395,410),(420,410),(480,445),(640,550),(600,690),(440,645),(330,632),(280,560),(320,500)], jacket=(330,440),
-  thighR=([(318,630),(425,640),(425,690),(410,750),(405,800),(305,805),(298,720),(305,650)],(370,645),(340,795)),
-  shinR=([(305,790),(408,790),(412,830),(395,880),(402,920),(402,975),(340,985),(280,1000),(242,992),(242,965),(300,920),(310,870),(310,830)],(350,795),995),
-  thighL=([(425,640),(560,645),(568,720),(560,800),(485,810),(450,740),(425,690)],(495,650),(520,795)),
-  shinL=([(478,790),(565,780),(592,850),(590,900),(600,940),(625,985),(622,1025),(560,1030),(525,1000),(515,960),(510,890),(492,870),(485,830)],(525,795),1027),
-  arm=([(320,330),(290,345),(245,410),(225,480),(235,510),(285,480),(320,400)],(310,350),(250,488)), fore=([(225,480),(275,455),(290,495),(350,505),(385,545),(345,585),(300,570),(240,520)],(250,485),(345,548)), side=-1,
-  gun=([(258,445),(265,415),(300,410),(345,440),(395,450),(400,418),(415,420),(420,450),(480,475),(560,515),(630,550),(635,600),(680,630),(735,695),(690,678),(645,650),(600,640),(595,678),(560,668),(470,610),(450,580),(420,585),(390,610),(360,615),(330,620),(295,595),(300,570),(345,590),(380,555),(345,490),(270,485)],(350,545),(280,440),(735,695))),
+# Body landmarks. Pairs are (distance from the centre line, y): s shoulder seam, a armpit, w jacket hem.
+# crotch, knee, sole are heights. arm: shoulder, elbow, fingertips of the arm on the right of the front view.
+L = {
+ 'ccs-m': dict(f=167, b=862, chin=297, s=(56, 318), a=(66, 395), w=(70, 447), crotch=490, knee=553, sole=684, arm=[(238, 335), (258, 400), (268, 492)]),
+ 'ccs-f': dict(f=188, b=913, chin=303, s=(52, 330), a=(60, 395), w=(66, 442), crotch=480, knee=548, sole=677, arm=[(248, 345), (268, 400), (282, 488)],
+    hair=[[(232, 262), (292, 262), (292, 318), (262, 335), (240, 300)]]),
+ 'coe-m': dict(f=240, b=963, chin=272, s=(74, 306), a=(60, 372), w=(62, 420), crotch=470, knee=545, sole=688, arm=[(312, 320), (332, 385), (322, 490)]),
+ 'coe-f': dict(f=160, b=839, chin=277, s=(72, 312), a=(50, 372), w=(54, 422), crotch=478, knee=548, sole=692, reach=73, arm=[(222, 325), (244, 385), (256, 488)]),
+ 'csm-m': dict(f=152, b=905, chin=290, s=(48, 305), a=(50, 380), w=(50, 405), wb=445, crotch=510, knee=550, sole=672, legs='old'),
+ 'csm-f': dict(f=163, b=890, chin=336, s=(45, 350), a=(45, 415), w=(46, 432), wb=475, crotch=530, knee=570, sole=675, legs='old', bob=0),
+ 'ceba-m': dict(f=162, b=830, chin=285, s=(60, 300), a=(58, 365), w=(52, 435), crotch=488, knee=552, sole=703, arm=[(228, 310), (248, 380), (258, 495)]),
+ 'ceba-f': dict(f=186, b=868, chin=272, s=(50, 295), a=(48, 350), w=(50, 402), crotch=462, knee=535, sole=681, arm=[(240, 305), (262, 370), (280, 478)], bob=10),
+ 'ced-m': dict(f=179, b=895, chin=270, s=(56, 290), a=(54, 370), w=(54, 434), crotch=482, knee=553, sole=703, reach=72, skip=[(234, 380), (330, 380), (330, 470), (290, 470), (250, 461), (234, 461)], back_arm=[(965, 305), (980, 375), (985, 497)]),
+ 'ced-f': dict(f=174, b=882, chin=272, s=(50, 290), a=(48, 365), w=(52, 427), crotch=475, knee=550, sole=701, reach=68, skip=[(223, 380), (330, 380), (330, 470), (290, 470), (244, 457), (223, 457)], back_arm=[(946, 300), (962, 370), (970, 490)],
+    hair=[[(90, 232), (142, 232), (142, 285), (100, 312)]]),
+ 'cass-m': dict(f=202, b=915, chin=262, s=(62, 300), a=(62, 390), w=(66, 446), crotch=490, knee=555, sole=705, arm=[(275, 305), (298, 385), (300, 495)]),
+ 'cass-f': dict(f=201, b=874, chin=262, s=(55, 300), a=(60, 385), w=(62, 436), crotch=485, knee=550, sole=701, arms_from='cass-m',
+    hair=[[(95, 268), (150, 232), (152, 258), (118, 326), (95, 326)], [(307, 268), (252, 232), (250, 258), (284, 326), (307, 326)]]),
+ 'chs-m': dict(f=148, b=846, chin=248, s=(50, 285), a=(56, 360), w=(62, 452), crotch=490, knee=553, sole=698, back_arm=[(915, 300), (930, 375), (940, 490)],
+    hide=[(60, 312), (110, 325), (150, 330), (190, 350), (290, 440), (300, 475), (180, 458), (120, 425), (60, 405)]),
+ 'chs-f': dict(f=156, b=859, chin=252, s=(48, 285), a=(50, 360), w=(56, 442), crotch=480, knee=545, sole=690, arms_from='chs-m', legs_from='chs-m',
+    hide=[(60, 318), (95, 312), (150, 345), (200, 365), (300, 440), (300, 468), (190, 447), (130, 428), (85, 404), (55, 385)]),
 }
+# Things worn on the back, cut from the back view: (bone, outline)
+GEAR = {
+ 'coe-m': [('pack', [(918, 292), (1010, 292), (1018, 345), (1010, 397), (916, 397), (912, 345)])],
+ 'csm-m': [('pack', [(806, 262), (830, 245), (858, 255), (862, 275), (905, 285), (935, 305), (925, 390), (942, 385), (945, 415), (905, 428), (880, 415), (815, 425), (808, 380), (806, 300)]),
+           ('skirt', [(848, 395), (958, 395), (998, 520), (985, 558), (905, 542), (889, 490), (868, 538), (812, 532), (835, 470)])],
+ 'csm-f': [('pack', [(803, 325), (830, 308), (855, 318), (858, 335), (905, 350), (918, 370), (912, 420), (920, 450), (900, 468), (880, 450), (835, 455), (808, 445)]),
+           ('skirt', [(835, 440), (945, 440), (974, 545), (962, 562), (890, 554), (869, 515), (850, 550), (801, 545), (820, 500)])],
+ 'ced-m': [('cape', [(865, 270), (880, 285), (862, 330), (858, 463), (755, 433), (790, 370), (800, 310), (830, 275)])],
+ 'ced-f': [('cape', [(848, 285), (850, 350), (850, 461), (746, 429), (780, 370), (795, 310), (825, 285)])],
+ 'chs-m': [('pack', [(815, 262), (830, 235), (862, 228), (892, 240), (893, 290), (885, 300), (888, 350), (895, 375), (885, 408), (855, 412), (845, 400), (818, 390)])],
+ 'chs-f': [('pack', [(826, 270), (822, 240), (850, 231), (882, 250), (890, 280), (886, 370), (906, 385), (895, 406), (830, 406), (817, 385), (835, 370)])],
+}
+# Weapons from the sheets' weapon panels: sheet, outline, grip, stock end, muzzle, length in world units
+GUN = {
+ 'ccs': ('ccs-m', [(1046, 376), (1186, 376), (1186, 432), (1096, 436), (1090, 468), (1046, 468)], (1067, 440), (1060, 405), (1180, 402), .66),
+ 'coe': ('coe-f', [(1003, 418), (1060, 390), (1095, 393), (1108, 375), (1145, 355), (1298, 360), (1298, 450), (1262, 508), (1160, 512), (1150, 472), (1095, 442)], (1238, 475), (1285, 410), (1005, 419), 1.3),
+ 'csm': ('csm-f', [(1078, 386), (1298, 386), (1298, 512), (1078, 512)], (1092, 440), (1100, 445), (1290, 468), 1.15),
+ 'ceba': ('ceba-f', [(1044, 392), (1292, 392), (1292, 511), (1200, 511), (1190, 482), (1044, 482)], (1236, 480), (1285, 430), (1050, 425), 1.15),
+ 'ced': ('ced-f', [(1042, 418), (1299, 418), (1299, 510), (1042, 510)], (1106, 488), (1050, 465), (1295, 460), 1.5),
+ 'cass': ('cass-m', [(1104, 372), (1290, 372), (1290, 512), (1104, 512)], (1252, 485), (1285, 422), (1110, 432), .98),
+ 'chs': ('chs-f', [(1024, 382), (1306, 382), (1306, 486), (1024, 486)], (1094, 462), (1030, 425), (1300, 421), 1.3),
+}
+# CSM's cannon hides arms and thighs on the sheet, so those come from the first painting.
+CSM_LIMBS = dict(
+    thighR=([(298,655),(360,690),(392,730),(385,800),(290,800),(295,730)], (338,665), (325,790)),
+    shinR=([(288,780),(385,780),(380,820),(358,855),(362,880),(368,945),(330,955),(280,972),(220,965),(220,940),(270,890),(278,860),(300,850),(290,820)], (330,785), 970),
+    shinL=([(490,780),(570,780),(580,830),(577,865),(600,875),(605,920),(638,960),(636,992),(590,998),(545,980),(522,960),(525,870),(520,850),(490,820)], (530,785), 995),
+    arm=([(330,360),(300,380),(245,460),(245,485),(290,498),(325,470),(335,400)], (325,385), (272,480)),
+    fore=([(248,470),(320,480),(340,560),(310,590),(275,570),(250,520)], (278,472), (312,565)),
+)
 
 def poly_mask(shape, poly):
     m = np.zeros(shape[:2], np.uint8)
-    cv2.fillPoly(m, [np.array(poly, np.int32)], 255)
+    cv2.fillPoly(m, [np.array(poly, np.float32).round().astype(np.int32)], 255)
     return m
 
 def biggest(m):
@@ -107,8 +86,17 @@ def bleed(rgb, mask):
     i = distance_transform_edt(mask < 128, return_distances=False, return_indices=True)
     return rgb[i[0], i[1]]
 
-def inflate(mask, zmax):
+def inflate(mask, zmax, ends=(0, 0)):
     """Height of a membrane held at the outline and pushed up from below."""
+    top, bot = ends; H = mask.shape[0]
+    if top or bot:  # carry the outline past the cut so the solid does not pinch shut there
+        rows = np.nonzero(mask.max(1))[0]; a, b = rows[0] + 6, rows[-1] - 6; e = 60
+        body = mask[(a if top else 0):(b if bot else H)]
+        big = np.vstack(([np.repeat(mask[a:a + 1], e + a, 0)] if top else []) + [body] + ([np.repeat(mask[b:b + 1], e + H - b, 0)] if bot else []))
+        off = e if top else 0; h = inflate(big, zmax)[off:off + H]
+        # then round the cut end off into a dome, which keeps a bent joint closed
+        y = np.arange(H); d = np.minimum(y - rows[0] if top else 1e9, rows[-1] - y if bot else 1e9); c = min(26, len(rows) * .22)
+        return h * np.sqrt(1 - (1 - np.clip(d / c, 0, 1)) ** 2)[:, None]
     k = min(1, 90 / max(mask.shape)); small = cv2.resize(mask, None, fx=k, fy=k, interpolation=cv2.INTER_AREA) > 127
     small = np.pad(small, 1); idx = -np.ones(small.shape, int); ys, xs = np.nonzero(small); n = len(ys); idx[ys, xs] = np.arange(n)
     r, c = [], []
@@ -122,12 +110,12 @@ def inflate(mask, zmax):
 
 class Rig:
     def __init__(s): s.parts = []
-    def add(s, bone, rgb, mask, M, zmax, res=0.7, step=15, back=None, zshift=None, plane='xy'):
+    def add(s, bone, rgb, mask, M, zmax, res=0.7, step=15, back=None, zshift=None, plane='xy', ends=(0, 0)):
         """M maps painting pixels to (x, y) in bone space."""
         ys, xs = np.nonzero(mask); x0, y0, x1, y1 = xs.min() - 2, ys.min() - 2, xs.max() + 3, ys.max() + 3
         x0, y0 = max(0, x0), max(0, y0)
         crop, m = bleed(rgb, mask)[y0:y1, x0:x1], mask[y0:y1, x0:x1]
-        z = inflate(m, zmax)
+        z = inflate(m, zmax, ends)
         cs, _ = cv2.findContours(m, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE); c = max(cs, key=len)
         c = cv2.approxPolyDP(c, 1.3, True)[:, 0].astype(float)
         ring = []
@@ -135,7 +123,7 @@ class Rig:
             q = max(1, int(np.hypot(*(b - a)) // step)); ring += [a + (b - a) * t / q for t in range(q)]
         ring = np.array(ring); d = cv2.distanceTransform(m, cv2.DIST_L2, 5)
         inner = [(x + (step / 2 if (j % 2) else 0), y) for j, y in enumerate(np.arange(step / 2, m.shape[0], step * .87)) for x in np.arange(step / 2, m.shape[1], step)]
-        inner = [p for p in inner if p[0] < m.shape[1] and d[int(p[1]), int(p[0])] > step * .42]
+        inner = [p for p in inner if p[0] < m.shape[1] and p[1] < m.shape[0] and d[int(p[1]), int(p[0])] > step * .42]
         # a second ring just inside the outline keeps the rim round
         P = np.vstack([ring, np.array(inner).reshape(-1, 2)]); tri = Delaunay(P).simplices
         g = P[tri].mean(1).astype(int); tri = tri[m[g[:, 1], g[:, 0]] > 127]
@@ -181,72 +169,127 @@ class Rig:
         cv2.imwrite(path + '.webp', atlas, [cv2.IMWRITE_WEBP_QUALITY, 88])
         return len(V), len(I), round(k, 2)
 
-def place(px, at=(0, 0), sx=U, sy=U): return np.array([[sx, 0, at[0] - sx * px[0]], [0, -sy, at[1] + sy * px[1]]])
-def along(p0, p1, length, width=U, flip=1):
-    """Rotates a limb so p0 sits on the joint and p1 hangs `length` below it."""
-    d = np.subtract(p1, p0).astype(float); L = np.hypot(*d); d /= L; n = np.array([-d[1], d[0]]) * -1
-    k = length / L
-    if n[0] < 0: n = -n
-    A = np.array([n * width * flip, -d * k]); return np.c_[A, -A @ np.array(p0, float)]
+def place(px, at, sx, sy):
+    """Painting point px lands on `at` (bone space); sx < 0 for things seen from behind."""
+    return np.array([[sx, 0, at[0] - sx * px[0]], [0, -sy, at[1] + sy * px[1]]])
 
-def build(cid, female, files):
-    h = H[cid]; rig = Rig()
-    def load(f):
-        im = cv2.imread(f, cv2.IMREAD_UNCHANGED); return im[:, :, :3], ((im[:, :, 3] > 215) * 255).astype(np.uint8)
-    body, balpha = load(files[0]); own, oalpha = load(files[1] if female else files[0])
-    ero = lambda m: cv2.erode(m, np.ones((3, 3), np.uint8))
-    cut = lambda poly, a: ero(biggest(cv2.bitwise_and(poly_mask(a.shape, poly), a)))
+def along(p0, p1, length, width, flip=1):
+    """Rotates a limb so p0 sits on the joint and p1 hangs `length` below it."""
+    d = np.subtract(p1, p0).astype(float); n = np.hypot(*d); d /= n; across = np.array([d[1], -d[0]])
+    if across[0] < 0: across = -across
+    A = np.array([across * width * flip, -d * length / n]); return np.c_[A, -A @ np.array(p0, float)]
+
+def figure_mask(im, name):
+    """Everything on the page that is not connected to the light background."""
+    f = im.astype(int); mn, mx = f.min(2), f.max(2); yy = np.arange(im.shape[0])[:, None]
+    bg = (mn > 178) & (mx - mn < 40) | (yy > 640) & (mn > 120) & (mx - mn < 24)
+    if name == 'coe-m': bg |= (yy > 645) & (mn > 75) & (mx - mn < 16)
+    if name == 'chs-f': bg |= (yy > 650) & (mn > 95) & (mx > 225)
+    if name.startswith('cass'): bg |= (f[:, :, 1] > 225) & (f[:, :, 0] > 175) & (f[:, :, 2] > 160)
+    _, lab = cv2.connectedComponents(bg.astype(np.uint8), connectivity=4)
+    page = np.bincount(lab[110:700, 20:1040][bg[110:700, 20:1040]]).argmax(); out = lab == page
+    if name == 'chs-f':  # the gap between white trousers is closed off by the floor ring
+        for x, y in ((160, 600), (853, 600)): out |= lab == np.bincount(lab[y - 8:y + 8, x - 6:x + 6][bg[y - 8:y + 8, x - 6:x + 6]]).argmax()
+    return np.where(out, 0, 255).astype(np.uint8)
+
+def panel_mask(im, poly):
+    f = im.astype(int); bg = ((f.min(2) > 185) & (f.max(2) - f.min(2) < 32)).astype(np.uint8); area = poly_mask(im.shape, poly); bg[area == 0] = 0
+    _, lab, st, _ = cv2.connectedComponentsWithStats(bg, connectivity=4)
+    out = np.isin(lab, 1 + np.nonzero(st[1:, 4] > 260)[0]); return np.where(out, 0, area).astype(np.uint8)
+
+_sheets = {}
+def sheet(name):
+    if name not in _sheets:
+        im = cv2.imread(f'assets/sheets/{name}.jpg'); up = lambda i, how: cv2.resize(i, None, fx=X2, fy=X2, interpolation=how)
+        m = cv2.GaussianBlur(up(figure_mask(im, name), cv2.INTER_CUBIC), (0, 0), 1.2)
+        _sheets[name] = up(im, cv2.INTER_LANCZOS4), cv2.erode(((m > 170) * 255).astype(np.uint8), np.ones((3, 3), np.uint8))
+    return _sheets[name]
+
+def cut(mask, poly): return biggest(cv2.bitwise_and(mask, poly_mask(mask.shape, np.array(poly) * X2)))
+
+def wrap(img, bm, fm, mirror=True):
+    """Redraws the back view inside the front view's outline, row by row, mirrored to match."""
+    def spans(m):
+        ys = np.nonzero(m.max(1))[0]; y = np.arange(ys[0], ys[-1] + 1); a = m[y] > 0
+        l, r = a.argmax(1).astype(float), (a.shape[1] - 1 - a[:, ::-1].argmax(1)).astype(float); return y, gaussian_filter1d(l, 7), gaussian_filter1d(r, 7)
+    fy, fl, fr = spans(fm); by, bl, br = spans(bm); src = bleed(img, bm); H, W = fm.shape
+    t = np.clip((np.arange(H) - fy[0]) / (len(fy) - 1), 0, 1); q = t * (len(by) - 1); rows = np.arange(len(by)); i = np.clip(np.arange(H) - fy[0], 0, len(fy) - 1)
+    l, r = np.interp(q, rows, bl), np.interp(q, rows, br); u = np.clip((np.arange(W)[None] - fl[i][:, None]) / np.maximum(fr[i] - fl[i], 1)[:, None], .05, .95)
+    x = (r[:, None] - u * (r - l)[:, None]) if mirror else (l[:, None] + u * (r - l)[:, None])
+    return cv2.remap(src, x.astype(np.float32), np.repeat((q + by[0])[:, None], W, 1).astype(np.float32), cv2.INTER_LINEAR)
+
+def scaled(M): return np.c_[M[:, :2] / X2, M[:, 2]]  # sheet pixels -> working pixels
+
+def build(name):
+    cid, female = name[:-2], name[-1] == 'f'; l = L[name]; img, mask = sheet(name); rig = Rig(); F, B, chin = l['f'], l['b'], l['chin']
+    (sx, sy), (ax, ay), (wx, wy) = l['s'], l['a'], l['w']; wb = l.get('wb', wy)
+    sym = lambda c, pts: [(c + x, y) for x, y in pts] + [(c - x, y) for x, y in pts[::-1]]
     # head
-    hp = h['head'][female]; img, a = own.copy(), oalpha.copy()
-    if 'fill' in h:  # part of the cheek is hidden behind the rifle scope
-        f = poly_mask(a.shape, h['fill']); x0 = h['fill'][0][0]
-        for y in range(h['fill'][0][1], h['fill'][2][1]): img[y, x0:x0 + 60] = img[y, x0 - 3]
-        a = cv2.bitwise_or(a, f)
-    m = cut(hp, a); ys, _ = np.nonzero(m); top, chin = ys.min(), h['chin'][1]
-    # the back of the head is the painted hair, stretched down over the face
-    hair = bleed(img, m); H0, W0 = img.shape[:2]
-    yy, xx = np.mgrid[0:H0, 0:W0].astype(np.float32); cut_y = top + (chin - top) * .36
-    ymap = np.where(yy < top + 12, yy, top + 12 + (yy - top - 12) * (cut_y - top - 12) / (chin + 20 - top)).astype(np.float32)
-    back = cv2.remap(hair, xx, ymap, cv2.INTER_LINEAR)
-    lum = back.max(2).astype(np.float32); med = np.median(back[m > 0][lum[m > 0] < 95], axis=0) if (lum[m > 0] < 95).any() else np.array([25, 22, 28])
-    keep = (lum < 105)[..., None]; back = np.where(keep, back, med * (.8 + .4 * (lum[..., None] / 255))).astype(np.uint8)
-    rig.add('head', img, m, place((h['chin'][0], chin), (0, -.03)), .4, res=1, step=17, back=back)
+    bob = l.get('bob'); jaw = [(74, 100), (74, chin + bob), (32, chin - 8), (14, chin + 1)] if bob is not None else [(62, 100), (62, chin - 30), (40, chin - 18), (16, chin + 1)]
+    area = poly_mask(mask.shape, np.array(sym(F, jaw)) * X2)
+    for h in l.get('hair', []): area = cv2.bitwise_or(area, poly_mask(mask.shape, np.array(h) * X2))
+    fm = biggest(cv2.erode(cv2.bitwise_and(mask, area), np.ones((9, 9), np.uint8))); nape = chin + (bob if bob is not None else -10)
+    bm = cut(mask, sym(B, [(74 if bob is not None else 62, 100), (74 if bob is not None else 62, nape), (0, nape)]))
+    if l.get('hair'):  # only the skull is wrapped; loose hair keeps its own painting
+        skull = cut(mask, sym(F, jaw)); back = wrap(img, bm, skull); loose = cv2.bitwise_and(fm, 255 - cv2.dilate(skull, np.ones((9, 9), np.uint8))); back[loose > 0] = img[loose > 0]
+    else: back = wrap(img, bm, fm)
+    rig.add('head', img, fm, scaled(place((F, chin), (0, -.03), .0066, .0066)), .42, res=1, step=17, back=back)
     # torso
-    tm = cv2.bitwise_and(poly_mask(oalpha.shape, h['torso']), oalpha); tm = cv2.bitwise_and(tm, 255 - cv2.erode(poly_mask(oalpha.shape, h['head'][female]), np.ones((9, 9), np.uint8)))
-    timg = own.copy()
-    if h['hide']:
-        hm = poly_mask(oalpha.shape, h['hide']); tm = cv2.bitwise_or(tm, cv2.bitwise_and(hm, poly_mask(oalpha.shape, h['torso'])))
-        outside = cv2.bitwise_and(255 - tm, 255); timg = bleed(timg, cv2.bitwise_and(tm, 255 - hm)); timg = cv2.inpaint(timg, hm, 9, cv2.INPAINT_TELEA)
-        soft = cv2.GaussianBlur(timg, (0, 0), 7); timg = np.where(hm[..., None] > 0, soft, timg)
-    tm = ero(biggest(tm)); ys, xs = np.nonzero(tm); jx, jy = h['jacket']
-    col = own[jy - 12:jy + 12, jx - 12:jx + 12].reshape(-1, 3); col = np.median(col, axis=0)
-    shade = 1.12 - .35 * (np.arange(H0) - ys.min()).clip(0, 400)[:, None, None] / (ys.max() - ys.min())
-    tback = np.broadcast_to((col * shade), own.shape).clip(0, 255).astype(np.uint8)
-    cx, sy = (np.percentile(xs, 4) + np.percentile(xs, 96)) / 2, .9 / (ys.max() - chin)
-    width = U * min(1.12, .86 / U / (np.percentile(xs, 98) - np.percentile(xs, 2)))
-    rig.add('chest', timg, tm, place((cx, ys.max()), (0, -.2), width, sy), .3, res=.8, step=20, back=tback)
-    # legs
-    for s, x in (('R', -1), ('L', 1)):
-        src, flip = h['thigh' + s], 1
-        if src == 'mirror': src, flip = h['thighR'], -1
-        p, a0, a1 = src; rig.add('thigh' + s, body, cut(p, balpha), along(a0, a1, .42, U * 1.05, flip), .19, res=.55, step=20)
-        p, a0, sole = h['shin' + s]
-        # shoes are painted turned outward; push them forward so they also read from the side
-        rig.add('shin' + s, body, cut(p, balpha), place(a0, (0, .02), U, .53 / (sole - a0[1])), .17, res=.65, step=18, zshift=lambda q: np.clip((-q[:, 1] - .28) * .6, 0, .12))
-    # one clean arm serves both sides
-    for s, sd in (('R', -1), ('L', 1)):
-        f = 1 if h['side'] == sd else -1
-        for bone, key, z, w in (('arm', 'arm', .155, 1.0), ('fore', 'fore', .15, .95)):
-            p, a0, a1 = h[key]; rig.add(bone + s, body, cut(p, balpha), along(a0, a1, .42, U * w, f), z, res=.55, step=18)
-    # weapon, seen from the side in every painting
-    p, grip, b0, b1 = h['gun']; d = np.subtract(b1, b0).astype(float); d /= np.hypot(*d); up = np.array([d[1], -d[0]]); up = up if up[1] < 0 else -up
-    A = np.array([d * U, up * U]); M = np.c_[A, -A @ np.array(grip, float)]
-    for b in (['gunR', 'gunL'] if h.get('dual') else ['gunR']): rig.add(b, body, cut(p, balpha), M, .14, res=.8, step=18, plane='zy')
-    return rig.write(f'client/public/assets/rig-{cid}-{"f" if female else "m"}')
+    neck = [(12, chin), (38, chin - 14)]
+    fm = cut(mask, sym(F, neck + [(sx, sy), (ax, ay), (wx, wy)])); bm = cut(mask, sym(B, [(38, chin - 10), (sx, sy), (ax, ay), (wx, wb)])); front = img.copy()
+    if 'hide' in l:  # the rifle covers the scrubs; paint plain cloth and the blue placket behind it
+        hm = cv2.bitwise_and(poly_mask(mask.shape, np.array(l['hide']) * X2), poly_mask(mask.shape, np.array(sym(F, [(sx, sy), (ax, ay), (wx, wy)])) * X2)); fm = cv2.bitwise_or(fm, hm)
+        xs = np.abs(np.arange(mask.shape[1]) / X2 - F); cloth = np.array([238, 232, 226]) * (1 - .16 * np.clip(xs / 60, 0, 1) ** 2)[:, None]; cloth[xs < 3] = (196, 138, 52)
+        front[hm > 0] = np.broadcast_to(cloth[None], front.shape)[hm > 0]; soft = cv2.GaussianBlur(front, (0, 0), 2); edge = cv2.morphologyEx(hm, cv2.MORPH_GRADIENT, np.ones((7, 7), np.uint8)); front[edge > 0] = soft[edge > 0]
+    ty = .92 / (wy - chin); rig.add('chest', front, fm, scaled(place((F, wy), (0, -.2), .0058, ty)), .3, res=.8, step=20, back=wrap(img, bm, fm), ends=(0, 1))
+    # hips and legs
+    if l.get('legs') == 'old':
+        src = cv2.imread(glob.glob('assets/characters/6.3_*Controller.png')[0], cv2.IMREAD_UNCHANGED); im, a = src[:, :, :3], ((src[:, :, 3] > 215) * 255).astype(np.uint8)
+        piece = lambda p: biggest(cv2.bitwise_and(poly_mask(a.shape, p), a)); c = CSM_LIMBS
+        for s, sd in (('R', -1), ('L', 1)):
+            p, a0, a1 = c['thighR']; rig.add('thigh' + s, im, piece(p), along(a0, a1, .42, .0036, -sd), .17, res=.55, step=20, ends=(1, 1))
+            p, a0, sole = c['shin' + s]; rig.add('shin' + s, im, piece(p), place(a0, (0, .02), .0034, .53 / (sole - a0[1])), .16, res=.65, step=18, zshift=shoe, ends=(1, 0))
+            for bone, z in (('arm', .15), ('fore', .14)):
+                p, a0, a1 = c[bone]; rig.add(bone + s, im, piece(p), along(a0, a1, .42, .0034, -sd), z, res=.55, step=18, ends=(bone == 'fore', bone == 'arm'))
+    else:
+        if 'legs_from' in l:
+            l = L[l['legs_from']]; img, mask = sheet(L[name]['legs_from']); F, B, (wx, wy) = l['f'], l['b'], l['w']; wb = wy
+        if 'skip' in l: mask = cv2.bitwise_and(mask, 255 - poly_mask(mask.shape, np.array(l['skip']) * X2))  # hanging cape
+        crotch, knee, sole = l['crotch'], l['knee'], l['sole']
+        fm = cut(mask, sym(F, [(60, wy - 4), (60, crotch - 18), (20, crotch + 2)])); bm = cut(mask, sym(B, [(60, wb - 4), (60, crotch - 18), (20, crotch + 2)]))
+        rig.add('hips', img, fm, scaled(place((F, wy), (0, .06), .0056, .0047)), .25, res=.6, step=20, back=wrap(img, bm, fm), ends=(1, 1))
+        for bone, top, bottom, reach in (('thigh', wy + 8, knee + 15, l.get('reach', 78)), ('shin', knee - 18, sole + 4, 112)):
+            box = [(2, top), (reach, top), (reach, bottom), (2, bottom)]
+            fm, bm = cut(mask, [(F + x, y) for x, y in box]), cut(mask, [(B - x, y) for x, y in box]); back = wrap(img, bm, fm)
+            for s, sd in (('R', -1), ('L', 1)):
+                if bone == 'thigh': rig.add('thighL' if sd > 0 else 'thighR', img, fm, scaled(along((F + 35, wy + 30), (F + 42, knee), .42, .0056, sd)), .18, res=.55, step=20, back=back, ends=(1, 1))
+                else: rig.add('shin' + s, img, fm, scaled(place((F + 42, knee), (0, .02), .0054, .53 / (sole - knee)) * np.array([[sd], [1]])), .17, res=.65, step=18, back=back, zshift=shoe, ends=(1, 0))
+        # arms: one clean arm, seen from both sides when the sheet shows it
+        n = L[name].get('arms_from', name); a = L[n]; im, mk = sheet(n); C = a['f'] if 'arm' in a else a['b']; p0, el, tip = a.get('arm') or a['back_arm']; (sx, sy), (ax, ay), _ = a['s'], a['a'], a['w']
+        hand = tuple(np.add(tip, np.subtract(el, tip) * .16))
+        for bone, poly, q0, q1, z in (
+            ('arm', [(ax - 12, el[1] - 20), (sx - 20, sy - 14), (sx + 60, sy - 12), (sx + 80, el[1] + 14), (ax, el[1] + 14)], p0, el, .155),
+            ('fore', [(ax, el[1] - 15), (sx + 82, el[1] - 15), (sx + 90, tip[1] + 3), (80, tip[1] + 3), (80, el[1] + 45), (ax + 6, el[1] + 30)], el, hand, .14)):
+            fm = cut(mk, [(C + x, y) for x, y in poly]); back = wrap(im, cut(mk, [(a['b'] - x, y) for x, y in poly]), fm) if 'arm' in a else None
+            for s, sd in (('R', -1), ('L', 1)): rig.add(bone + s, im, fm, scaled(along(q0, q1, .42, .0056, sd)), z, res=.6, step=17, back=back, ends=(1, bone == 'arm'))
+    l = L[name]; img, mask = sheet(name); B, wb = l['b'], l.get('wb', l['w'][1])
+    # back gear, seen from behind
+    for kind, poly in GEAR.get(name, []):
+        m = cut(mask, poly); by = .92 / (wb - chin); base = -.2
+        if kind == 'pack': rig.add('chest', img, m, scaled(place((B, wb), (0, base), -.0058, by)), .17, res=.8, step=17, zshift=lambda q: np.full(len(q), -.37))
+        if kind == 'cape': rig.add('back', img, m, scaled(place((B, wb), (0, base - .55), -.0062, by * 1.08)), .05, res=.7, step=20, zshift=lambda q: np.full(len(q), -.09))
+        if kind == 'skirt': rig.add('hips', img, m, scaled(place((B, wb), (0, base + .2), -.0058, .0052)), .04, res=.7, step=17, zshift=lambda q: -.27 + q[:, 0] ** 2 * .9)
+    # weapon, seen from the side
+    src, poly, grip, b0, b1, length = GUN[cid]; im = cv2.imread(f'assets/sheets/{src}.jpg'); m = biggest(panel_mask(im, poly))
+    im = cv2.resize(im, None, fx=X2, fy=X2, interpolation=cv2.INTER_LANCZOS4); m = ((cv2.GaussianBlur(cv2.resize(m, None, fx=X2, fy=X2, interpolation=cv2.INTER_CUBIC), (0, 0), 1.2) > 150) * 255).astype(np.uint8)
+    d = np.subtract(b1, b0).astype(float); n = np.hypot(*d); d /= n; up = np.array([d[1], -d[0]]); up = up if up[1] < 0 else -up
+    A = np.array([d, up]) * length / n; M = scaled(np.c_[A, -A @ np.array(grip, float)])
+    for b in (['gunR', 'gunL'] if cid == 'ccs' else ['gunR']): rig.add(b, im, biggest(m), M, .11, res=.8, step=17, plane='zy')
+    return rig.write(f'client/public/assets/rig-{name}')
+
+def shoe(q): return np.clip((-q[:, 1] - .28) * .6, 0, .12)  # push shoes forward so they read from the side
 
 if __name__ == '__main__':
     os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
-    for i, cid in enumerate(H):
-        if len(sys.argv) > 1 and cid not in sys.argv[1:]: continue
-        files = sorted(glob.glob(f'assets/characters/6.{i + 1}_*.png'), key=lambda f: 'Female' in f)
-        for female in (0, 1): print(cid, 'fm'[1 - female], *build(cid, female, files))
+    for name in L:
+        if len(sys.argv) < 2 or name[:-2] in sys.argv[1:]: print(name, *build(name))

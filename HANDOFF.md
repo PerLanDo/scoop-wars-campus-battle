@@ -49,7 +49,9 @@ This project is the final requirement for **ITE 183 — Web Systems and Technolo
 ### Built on branch `claude/nifty-lamport-s8a36b`
 - [x] **WebGL2 engine (Three.js + Vite)** in `client/`.
 - [x] **Authoritative multiplayer server (Express + Socket.IO)** in `server/`: room codes, invite links, ready/host flow, chat, bots, reconnecting.
-- [x] **Asset optimization:** `npm run assets` turns the 53 MB masters into 1.6 MB of WebP in `client/public/assets/` (committed).
+- [x] **Asset optimization:** `npm run assets` turns the masters into small WebP files in `client/public/assets/` (committed).
+- [x] **14 animated 3D fighters** (male and female per college), cut from the design sheets in `assets/sheets/` by `scripts/cut-heroes.py`. The lobby picker is looks only and never affects the rules.
+- [x] **3D arena, buildings, HUD, lobby stage and podium.**
 - [x] **Splash, menu, lobby, HUD, touch + desktop controls, podium, procedural sound.**
 - [x] **Automated checks:** `npm test`, plus a two-browser match (laptop + emulated phone) covering refresh/rejoin and return to lobby.
 
@@ -65,7 +67,11 @@ This project is the final requirement for **ITE 183 — Web Systems and Technolo
 - One fighter per college, so 7 players per room. Late joiners take over a bot.
 - Rooms live in server memory: run a single instance, and restarting the server ends all matches.
 - The prototype's Shop was a mock-up with no function, so it was left out. Lobby stats come from the real weapon numbers.
-- Heroes and buildings are the painted art on camera-facing planes in the 3D scene; domes, scenery, shots and effects are real geometry.
+- Each fighter is one skinned mesh (about 5,900 triangles, one 512 px texture). `cut-heroes.py` cuts the sheet's front and back views into body parts and inflates them; body landmarks per character are in its `L` table. `Hero.ts` computes all movement in code, so there are no animation files.
+- `BONES` in `cut-heroes.py` must stay in the same order as `SKELETON` in `Hero.ts`.
+- Tune fighters with `npx vite client` and `/lab.html` (`?i=0..6`, `&f` for female, `&back`, `view=game`, `zoom=`).
+- CSM's arms and legs come from the first painting because the cannon hides them on the sheet. The cloth behind the CHS rifle is painted in.
+- Buildings, domes, scenery, shots and effects are real geometry.
 - `glow` colors in `shared/colleges.ts` are brightened from the brand primaries so all 7 stay distinct in battle.
 
 ---
@@ -100,9 +106,12 @@ server/bot.ts               Bot behavior
 client/src/main.ts          Screen routing and render loop
 client/src/stage.ts         16:9 stage scaling
 client/src/ui/              Menus, lobby, podium (screens.ts), battle overlay (hud.ts)
-client/src/game/            Engine, CampusScene, Entities, Effects, Input, Battle (prediction + events)
+client/src/game/            Engine, CampusScene, Buildings, Hero (fighter + animation), looks (weapon holds),
+                            Showcase (lobby and podium stage), Entities, Effects, Input, Battle (prediction + events)
+client/lab.html             Fighter pose viewer, development only
 test/simulation.test.ts     Rule tests
 scripts/optimize-assets.mjs Master art to WebP
+scripts/cut-heroes.py       Design sheets to animated 3D fighters
 ```
 
 ---

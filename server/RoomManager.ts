@@ -3,7 +3,7 @@ import type { Server, Socket } from 'socket.io';
 import { COLLEGES } from '../shared/colleges.ts';
 import type { ClientToServer, Hello, Phase, Reply, ServerToClient } from '../shared/protocol.ts';
 import { DT, MATCH_SECONDS, type Command } from '../shared/world.ts';
-import { GameSimulation } from './GameSimulation.ts';
+import { GameSimulation, type Entry } from './GameSimulation.ts';
 
 type IO = Server<ClientToServer, ServerToClient>;
 type Sock = Socket<ClientToServer, ServerToClient>;
@@ -14,7 +14,7 @@ const LOBBY_GRACE_MS = 20_000; // how long a dropped player keeps their lobby se
 const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // no 0/O or 1/I/L
 
 interface Player {
-  slot: number; token: string; name: string; college: number; ready: boolean;
+  slot: number; token: string; name: string; college: number; female: boolean; ready: boolean;
   sock: Sock | null; dropTimer?: NodeJS.Timeout;
 }
 
@@ -39,7 +39,7 @@ export class Room {
       p.sock!.emit('room', {
         code: this.code, phase: this.phase, bots: this.bots, you: p.slot,
         players: this.players.map((q) => ({
-          slot: q.slot, name: q.name, college: q.college, ready: q.ready, host: q === this.host, connected: !!q.sock,
+          slot: q.slot, name: q.name, college: q.college, female: q.female, ready: q.ready, host: q === this.host, connected: !!q.sock,
         })),
       });
     }
@@ -58,7 +58,7 @@ export class Room {
         ? (this.sim!.fighters.find((f) => f.bot && !this.players.some((q) => q.college === f.i))?.i ?? -1)
         : this.freeCollege();
       if (college < 0) return active ? 'That match already started. Try again in a minute.' : 'That room is full (7 players).';
-      p = { slot: this.nextSlot++, token: hello.token, name: cleanName(hello.name), college, ready: false, sock };
+      p = { slot: this.nextSlot++, token: hello.token, name: cleanName(hello.name), college, female: active && this.sim!.fighter(college)!.female, ready: false, sock };
       this.players.push(p);
     }
     this.sim?.setControl(p.college, false, p.name);
@@ -83,6 +83,7 @@ export class Room {
     p.college = i;
     this.sync();
   }
+  setCharacter(p: Player, female: boolean) { if (this.phase === 'lobby' && !p.ready) { p.female = female; this.sync(); } }
   setReady(p: Player, v: boolean) { if (this.phase === 'lobby') { p.ready = v; this.sync(); } }
   setBots(p: Player, v: boolean) { if (this.phase === 'lobby' && p === this.host) { this.bots = v; this.sync(); } }
 
@@ -93,9 +94,9 @@ export class Room {
     if (!this.bots && this.connected.length < 2) { p.sock?.emit('toast', 'Turn on AI bots or wait for another player.'); return; }
     for (const q of this.players) if (!q.sock) { clearTimeout(q.dropTimer); this.remove(q); }
 
-    this.sim = new GameSimulation(COLLEGES.flatMap((c, i): { college: number; name: string; bot: boolean }[] => {
+    this.sim = new GameSimulation(COLLEGES.flatMap((c, i): Entry[] => {
       const q = this.players.find((x) => x.college === i);
-      return q ? [{ college: i, name: q.name, bot: false }] : this.bots ? [{ college: i, name: `${c.id} Bot`, bot: true }] : [];
+      return q ? [{ college: i, name: q.name, bot: false, female: q.female }] : this.bots ? [{ college: i, name: `${c.id} Bot`, bot: true, female: Math.random() < 0.5 }] : [];
     }), Math.random, SECONDS);
     this.acc = 0;
     this.phase = 'countdown';
@@ -197,6 +198,7 @@ export class RoomManager {
     sock.on('leave', () => leave(true));
     sock.on('disconnect', () => leave(false));
     sock.on('college', (i) => act((r, p) => r.setCollege(p, i)));
+    sock.on('character', (v) => act((r, p) => r.setCharacter(p, v === true)));
     sock.on('ready', (v) => act((r, p) => r.setReady(p, v === true)));
     sock.on('bots', (v) => act((r, p) => r.setBots(p, v === true)));
     sock.on('start', () => act((r, p) => r.start(p)));

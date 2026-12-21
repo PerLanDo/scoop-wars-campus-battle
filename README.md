@@ -43,6 +43,7 @@ Phones on the same Wi-Fi can join at `http://<your-laptop-ip>:3000`. For develop
 | `npm test` | Tests the game rules, including full bot matches |
 | `npm run typecheck` | Checks types across client, server and shared code |
 | `npm run assets` | Rebuilds the small WebP art from the masters in `assets/` |
+| `python3 scripts/cut-heroes.py` | Rebuilds the 14 animated fighters from `assets/sheets/` (needs `numpy scipy opencv-python-headless`) |
 | `MATCH_SECONDS=30 npm start` | Runs short matches for testing |
 
 ## How it works
@@ -56,7 +57,7 @@ flowchart LR
   C --> R
 ```
 
-* **WebGL2:** `client/src/game/` renders a Three.js scene with a custom shader for the territory domes, instanced particles and automatic resolution scaling for slower phones.
+* **WebGL2:** `client/src/game/` renders a Three.js scene with a custom shader for the territory domes, instanced particles, 14 jointed 3D fighters animated in code, and automatic resolution scaling for slower phones.
 * **Real-time multiplayer:** `server/` runs every match over Socket.IO WebSockets. Browsers only send inputs; the server decides movement, hits, Scoops and scores.
 * **Shared rules:** `shared/` holds the colleges, map and movement code used by both sides.
 * **Drop-outs:** a bot takes over a disconnected player, who gets their fighter back on reconnecting.

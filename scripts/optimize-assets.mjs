@@ -24,12 +24,7 @@ await emit(await find('brand', '4.1'), 'logo', { size: 760, trim: true });
 await emit(await find('brand', '4.2'), 'icon', { size: 192 });
 await emit(await find('brand', '4.3'), 'splash', { size: 1344, quality: 76 });
 await emit(await find('emblems', '5.1'), 'crest-silahis', { size: 192, trim: true });
-await emit(await find('territories', '7.8'), 'tower', { size: 640, trim: true });
 for (const [i, id] of IDS.entries()) {
   await emit(await find('emblems', `5.${i + 2}`), `crest-${id}`, { size: 192, trim: true });
-  await emit(await find('characters', `6.${i + 1}`), `hero-${id}`, { height: 640, trim: true });
-  await emit(await find('territories', `7.${i + 1}`), `base-${id}`, { size: 512, trim: true });
 }
-const pickups = await find('environment', '8.2');
-await emit(pickups, 'scoop', { size: 160, extract: { left: 40, top: 264, width: 228, height: 228 } });
-await emit(pickups, 'trophy', { size: 200, extract: { left: 1092, top: 252, width: 212, height: 264 } });
+await emit(await find('environment', '8.2'), 'scoop', { size: 160, extract: { left: 40, top: 264, width: 228, height: 228 } });

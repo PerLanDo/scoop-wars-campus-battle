@@ -5,6 +5,7 @@ export type Phase = 'lobby' | 'countdown' | 'playing' | 'podium';
 
 export interface PlayerInfo {
   slot: number; name: string; college: number;
+  female: boolean; // which of the college's two characters; looks only
   ready: boolean; host: boolean; connected: boolean;
 }
 export interface RoomInfo {
@@ -13,7 +14,7 @@ export interface RoomInfo {
 
 export interface FighterSnap {
   i: number; // college index
-  n: string; bot: boolean;
+  n: string; bot: boolean; female: boolean;
   x: number; z: number; ax: number; az: number;
   hp: number; ult: number;
   carry: boolean; slow: boolean; stun: boolean; shield: boolean; boost: boolean;
@@ -53,6 +54,7 @@ export interface ClientToServer {
   join: (h: Hello, cb: (r: Reply) => void) => void;
   leave: () => void;
   college: (i: number) => void;
+  character: (female: boolean) => void;
   ready: (v: boolean) => void;
   bots: (v: boolean) => void;
   start: () => void;

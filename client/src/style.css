@@ -77,6 +77,10 @@ dd b { display: block; }
 .hero { position: relative; display: flex; justify-content: center; align-items: flex-end; min-height: 0; }
 /* marks where the 3D fighter stands */
 .hero i { position: absolute; bottom: 14px; width: 10px; height: 10px; }
+.who { position: absolute; top: 4px; display: flex; gap: 4px; padding: 3px; background: #06101fb0; border-radius: 10px; }
+.who button { min-width: 84px; min-height: 36px; font: 700 17px 'Barlow Condensed'; color: #dbe7f7; background: none; border: 0; border-radius: 8px; cursor: pointer; }
+.who .on { color: #0a1a33; background: #fff; }
+.who button:disabled:not(.on) { opacity: .45; cursor: default; }
 .stat { display: grid; grid-template-columns: 1fr auto; font-size: 17px; margin-bottom: 9px; }
 .stat i { grid-column: 1 / -1; height: 8px; margin-top: 3px; border-radius: 4px; background: linear-gradient(90deg, var(--trim) calc(var(--v) * 100%), #1c3350 0); }
 .cards { display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px; }

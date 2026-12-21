@@ -17,13 +17,15 @@ const DOME_HEAL_PER_SEC = 550;
 const SHIELD_DAMAGE = 0.35;
 
 export interface Fighter extends MoveState {
-  i: number; name: string; bot: boolean; brain: BotBrain;
+  i: number; name: string; bot: boolean; female: boolean; brain: BotBrain;
   ax: number; az: number;
   hp: number; ult: number; carry: boolean;
   fireCd: number; slowT: number; stunT: number; shieldT: number; boostT: number; respawnT: number;
   score: number; pubs: number; kos: number; deaths: number;
   queue: Command[]; budget: number; ack: number; last: Command | null; silentT: number;
 }
+/** Who fills a seat. `female` picks the character art and never affects the rules. */
+export interface Entry { college: number; name: string; bot: boolean; female?: boolean }
 export interface Scoop extends Vec { id: number }
 interface Shot extends Vec {
   id: number; owner: number; type: ShotType; dmg: number; vx: number; vz: number; life: number; hit: Set<number>;
@@ -44,11 +46,11 @@ export class GameSimulation {
   private nextId = 1;
   private leader = -1;
 
-  constructor(entries: { college: number; name: string; bot: boolean }[], private rand: () => number = Math.random, private seconds = MATCH_SECONDS) {
+  constructor(entries: Entry[], private rand: () => number = Math.random, private seconds = MATCH_SECONDS) {
     for (const e of entries) {
       const s = SPAWNS[e.college], d = Math.hypot(s.x, s.z);
       this.fighters.push({
-        i: e.college, name: e.name, bot: e.bot, brain: newBrain(), x: s.x, z: s.z, ax: -s.x / d, az: -s.z / d,
+        i: e.college, name: e.name, bot: e.bot, female: e.female === true, brain: newBrain(), x: s.x, z: s.z, ax: -s.x / d, az: -s.z / d,
         dashT: 0, dashCd: 0, dashX: 0, dashZ: 0, hp: MAX_HP, ult: 30, carry: false,
         fireCd: 0, slowT: 0, stunT: 0, shieldT: 0, boostT: 0, respawnT: 0,
         score: 0, pubs: 0, kos: 0, deaths: 0, queue: [], budget: 0, ack: 0, last: null, silentT: 0,
@@ -326,7 +328,7 @@ export class GameSimulation {
       t: Math.round(this.time), phase: this.phase, left: r2(this.left), ev,
       s: this.scoops.map((s) => [s.id, r2(s.x), r2(s.z)]),
       f: this.fighters.map((f): FighterSnap => ({
-        i: f.i, n: f.name, bot: f.bot, x: r2(f.x), z: r2(f.z), ax: r2(f.ax), az: r2(f.az),
+        i: f.i, n: f.name, bot: f.bot, female: f.female, x: r2(f.x), z: r2(f.z), ax: r2(f.ax), az: r2(f.az),
         hp: Math.round(f.hp), ult: Math.floor(f.ult), carry: f.carry,
         slow: f.slowT > 0, stun: f.stunT > 0, shield: f.shieldT > 0, boost: f.boostT > 0,
         dead: r2(Math.max(0, f.respawnT)), score: f.score, pubs: f.pubs, kos: f.kos, deaths: f.deaths,

@@ -112,7 +112,11 @@ export function showLobby(room: RoomInfo) {
             <dt>Special issue</dt><dd><b>${c.ultName}</b>${c.ultDesc}</dd>
           </dl>
         </div>
-        <div class="hero" role="img" aria-label="${c.id} ${c.role}"><i></i></div>
+        <div class="hero" role="img" aria-label="${c.id} ${c.role}"><i></i>
+          <div class="who" role="group" aria-label="Character">
+            ${[false, true].map((f) => `<button data-f="${f ? 1 : ''}" class="${f === you.female ? 'on' : ''}" aria-pressed="${f === you.female}" ${you.ready ? 'disabled' : ''}>${f ? 'Female' : 'Male'}</button>`).join('')}
+          </div>
+        </div>
         <div class="panel weapon">
           <h2>${c.weapon}</h2>
           <p class="full">${WEAPON_NOTE[c.shot]}</p>
@@ -153,6 +157,9 @@ export function showLobby(room: RoomInfo) {
   if (bots) bots.onchange = () => socket.emit('bots', bots.checked);
   ui.querySelectorAll<HTMLButtonElement>('.cards button').forEach((b) => {
     b.onclick = () => { sfx.tap(); socket.emit('college', Number(b.dataset.i)); };
+  });
+  ui.querySelectorAll<HTMLButtonElement>('.who button').forEach((b) => {
+    b.onclick = () => { sfx.tap(); socket.emit('character', !!b.dataset.f); };
   });
   // The lobby re-renders whenever anyone changes something; keep an open drawer open.
   if (drawerOpen === 'chat') openChat();

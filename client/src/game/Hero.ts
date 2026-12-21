@@ -6,7 +6,7 @@ import { COLLEGES } from '../../../shared/colleges';
 /** Skeleton: parent and bind position. The model faces +z, so its right hand is on -x. */
 const SKELETON = {
   hips: [null, 0, 0.98, 0], chest: ['hips', 0, 0.2, 0], head: ['chest', 0, 0.7, 0], eyes: ['head', 0, 0.44, 0], // order matches BONES in scripts/cut-heroes.py
-  armR: ['chest', -0.45, 0.5, 0], foreR: ['armR', 0, -0.42, 0], armL: ['chest', 0.45, 0.5, 0], foreL: ['armL', 0, -0.42, 0],
+  armR: ['chest', -0.39, 0.48, 0], foreR: ['armR', 0, -0.42, 0], armL: ['chest', 0.39, 0.48, 0], foreL: ['armL', 0, -0.42, 0],
   thighR: ['hips', -0.18, -0.08, 0], shinR: ['thighR', 0, -0.4, 0], thighL: ['hips', 0.18, -0.08, 0], shinL: ['thighL', 0, -0.4, 0],
   gunR: ['chest', 0, 0, 0], gunL: ['chest', 0, 0, 0], back: ['chest', 0, 0.55, -0.24],
 } as const;
@@ -31,8 +31,8 @@ interface Rig { geo: THREE.BufferGeometry; map: THREE.Texture }
 const cache = new Map<string, Promise<Rig>>();
 
 /**
- * Loads a fighter cut from its painting (see scripts/cut-heroes.py) and adds the sculpted back
- * details the painting cannot show. Shared by every instance.
+ * Loads a fighter cut from its design sheet (see scripts/cut-heroes.py) and fills the joints
+ * between the painted parts. Shared by every instance.
  * Texture x below zero marks sculpted parts: -1 is shaded vertex color, -2 glows.
  */
 export function rig(i: number, female: boolean) {
@@ -60,9 +60,8 @@ function assemble(buf: ArrayBuffer, look: Look) {
   const tri = new Uint16Array(buf, 8 + n * 10, count), bone = new Uint8Array(buf, 8 + n * 10 + count * 2, n);
   const on = (b: BoneName) => kit.on(NAMES.indexOf(b), bones[b].matrixWorld);
   // Joints the cut-outs leave open: waist and neck.
-  on('hips').add(ball(0.3, 12), look.pants, [0, 0, 0], [0, 0, 0], [1.05, 0.72, 0.72]);
+  on('hips').add(ball(0.3, 12), look.pants, [0, -0.05, -0.03], [0, 0, 0], [0.85, 0.75, 0.5]);
   on('chest').add(cyl(0.13, 0.17, 0.3, 10), '#b9744a', [0, 0.62, 0]);
-  look.extras(on);
   const more = [kit.geometry('solid'), kit.geometry('glow')], total = more.reduce((t, g) => t + (g?.attributes.position.count ?? 0), n);
   const pos = new Float32Array(total * 3), nor = new Float32Array(total * 3), tex = new Float32Array(total * 2), col = new Float32Array(total * 3).fill(1);
   const skin = new Uint16Array(total * 4), weight = new Float32Array(total * 4), index = Array.from(tri), v = new THREE.Vector3();
@@ -237,7 +236,7 @@ export class Hero {
     const [hx, hy, hz] = look.hold, sway = s * 0.05 * run, up = raise * 0.5 + this.win * 0.55;
     const pull = this.recoil * this.recoil * look.kick;
     const place = (g: THREE.Bone, side: number, kick: number) => {
-      g.position.set(hx * side + sway * 0.4, hy + Math.abs(c) * 0.04 * run + up + breath * 0.012, hz - kick * 0.28 - up * 0.25);
+      g.position.set(hx * side + sway * 0.4 - side * this.win * Math.max(0, 0.62 + hx), hy + Math.abs(c) * 0.04 * run + up + breath * 0.012, hz - kick * 0.28 - up * 0.25);
       g.rotation.set(-kick * 0.35 - raise * 0.9 - this.win * 1.1 + this.stun * 0.5 + this.dash * 0.2, 0, side * raise * 0.2);
     };
     place(b.gunR, 1, pull);

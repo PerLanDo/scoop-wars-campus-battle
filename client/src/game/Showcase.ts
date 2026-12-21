@@ -49,18 +49,18 @@ export class Showcase {
     this.camera.updateProjectionMatrix();
   }
 
-  lobby(college: number) { this.show(`lobby${college}`, [[college, '.lobby .hero i']], false); }
-  podium(top: number[]) { this.show(`podium${top}`, top.map((c, k) => [c, `.stand .p${k + 1} figcaption`]), true); }
+  lobby(college: number, female: boolean) { this.show(`lobby${college}${female}`, [[college, female, '.lobby .hero i']], false); }
+  podium(top: { i: number; female: boolean }[]) { this.show(`podium${top.map((f) => f.i)}`, top.map((f, k) => [f.i, f.female, `.stand .p${k + 1} figcaption`]), true); }
 
-  private show(key: string, list: [number, string][], win: boolean) {
+  private show(key: string, list: [number, boolean, string][], win: boolean) {
     if (key === this.key && this.active) return;
     this.key = key;
     for (const c of this.cast) { this.scene.remove(c.hero.group, c.stand); c.hero.dispose(); }
     this.confetti.visible = win;
     this.glow.material.color.set(COLLEGES[list[0][0]].glow);
     this.next = 1.6;
-    this.cast = list.map(([i, spot]) => {
-      const hero = new Hero(i, false, win ? 0.86 : 1.02), stand = new THREE.Group(), c = COLLEGES[i];
+    this.cast = list.map(([i, female, spot]) => {
+      const hero = new Hero(i, female, win ? 0.86 : 1.02), stand = new THREE.Group(), c = COLLEGES[i];
       if (!win) stand.add(new Kit().add(cyl(1.35, 1.55, 0.3, 6), c.color, [0, -0.17, 0]).glow(cyl(1.4, 1.4, 0.05, 6), c.glow, [0, -0.03, 0]).add(cyl(1.28, 1.28, 0.06, 6), '#14233c', [0, -0.02, 0]).mesh());
       hero.face(0); hero.revive();
       this.scene.add(hero.group, stand);
