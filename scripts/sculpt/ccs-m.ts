@@ -40,11 +40,12 @@ const faceArt: Decal = {
   <path d="M151.6 277.2 Q167 281.8 183.6 273.8 Q179.8 283.2 166.5 283.4 Q156.4 283 151.6 277.2Z" fill="#fdfdfe"/>
   <path d="M148.6 275 Q150 276.4 152 276.8 Q168 280.6 184.6 272.6 L186.2 271.2" stroke="#3b1614" stroke-width="1.5" fill="none" stroke-linecap="round"/>`,
 };
-add(face, SKIN, 'head', { step: 1.4, rough: 0.62, err: 0.22, decals: [faceArt] });
+const neck = loft([[268, CX, 23, 608, 664], [288, CX, 20, 610, 661], [304, CX, 21.5, 606, 660], [328, CX, 27, 604, 659]], 4);
+const headMesh = blend(5, face, neck);
+add(headMesh, SKIN, (_x, y) => ['chest', 'head', smooth(322, 296, y)], { step: 1.4, rough: 0.62, err: 0.22, decals: [faceArt] });
 const fz = (x: number, y: number) => frontZ(face, x, y);
 const brow = (pts: [number, number, number][]) => strand(pts.map(([x, y, r]) => [x, y, fz(x, y) - 0.8, r]));
 pair(brow([[174, 235.5, 2], [181, 232, 3.3], [190, 227, 3.4], [197.5, 224.6, 2.7], [204.5, 230, 0.6]]), '#1f1a1b', () => 'head', { step: 1, rough: 0.9 });
-add(loft([[284, CX, 20, 612, 656], [300, CX, 21, 606, 656], [326, CX, 27, 604, 657]]), '#c27f50', 'head', { step: 2 });
 
 // Hair: a cap hugging the skull, then separate locks read off the front and side views.
 const hairline: F = (x, y, z) => {
