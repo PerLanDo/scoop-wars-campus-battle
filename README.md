@@ -22,6 +22,10 @@ An in-browser **WebGL2 multiplayer 3D campus territory shooter** inspired by MSU
 
 ---
 
+## Play it online
+
+**https://scoop-wars.onrender.com** (the first load can take about a minute while the free server wakes up)
+
 ## Play it locally
 
 Needs Node.js 20 or newer.

@@ -54,7 +54,8 @@ This project is the final requirement for **ITE 183 — Web Systems and Technolo
 - [x] **Automated checks:** `npm test`, plus a two-browser match (laptop + emulated phone) covering refresh/rejoin and return to lobby.
 
 ### Still To Do
-- [ ] **Merge to `main`, then deploy** with `render.yaml` (needs the owner's Render account). Add the live URL here and in `README.md`.
+- [x] **Deployed:** https://scoop-wars.onrender.com (Render service `scoop-wars`, free plan, Singapore). It auto-deploys on every push to `claude/nifty-lamport-s8a36b`, which ends running matches; put `[skip render]` in a commit message to avoid that.
+- [ ] **Merge to `main`**, then switch the Render service's branch to `main`.
 - [ ] **Playtest on real phones over mobile data.** Only emulated phones have been tested; frame rate and latency on real hardware are unknown.
 - [ ] **Balance with real players.** Bots favor CHS and CSM; tune numbers in `shared/colleges.ts`.
 - [ ] **Record the group demo video** and submit on MOLE.
