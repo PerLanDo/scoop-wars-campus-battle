@@ -1,3 +1,4 @@
+import { existsSync, readFileSync } from 'node:fs';
 import sharp from 'sharp';
 import type { Decal } from './mesh.ts';
 
@@ -14,6 +15,8 @@ export interface SheetPaint {
   fade?: number;
   /** For sheets whose side view faces left: the axisZ to mirror about. */
   flip?: number;
+  /** Front view only: take the pixels from the sharper face in assets/faces (docs/FACE_UPGRADE.md) wherever it covers the part. */
+  hd?: boolean;
 }
 type Pt = [number, number];
 
@@ -75,7 +78,21 @@ export async function renderSheet(d: Decal, w: number, h: number): Promise<Buffe
   }
   const k = w / (z1 - z0), big = sharp(px, { raw: { width: cw, height: ch, channels: 4 } }).resize(Math.round(cw * k), Math.round(ch * k), { kernel: 'lanczos3', fit: 'fill' });
   const cut = sharp(await big.png().toBuffer()).extract({ left: Math.round(M * k), top: Math.round(M * k), width: w, height: h });
-  return (p.flip === undefined ? cut : cut.flop()).png().toBuffer();
+  const low = (p.flip === undefined ? cut : cut.flop()).png();
+  if (!p.hd) return low.toBuffer();
+  // Sharper face: its pixels replace the sheet's inside the outline, with a soft seam, and the sheet's own outline and fade stay.
+  const file = `assets/faces/${p.name}.jpg`, box = existsSync(file) && (JSON.parse(readFileSync('assets/faces/boxes.json', 'utf8')) as Record<string, number[]>)[p.name];
+  if (!box) throw new Error(`${p.name}: no sharper face in assets/faces`);
+  const n = Math.round((box[2] - box[0]) * k), hi = await sharp(file).resize(n, n, { kernel: 'lanczos3' }).removeAlpha().raw().toBuffer();
+  const px2 = await sharp(await low.toBuffer()).ensureAlpha().raw().toBuffer();
+  const near = (x: number, y: number) => { const X = Math.min(cw - 1, Math.max(0, x)), Y = Math.min(ch - 1, Math.max(0, y)); return keep[Y * cw + X]; };
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const X = Math.round((z0 - box[0]) * k) + x, Y = Math.round((y0 - box[1]) * k) + y; if (X < 0 || Y < 0 || X >= n || Y >= n) continue;
+    const u = x / k + M - 0.5, v = y / k + M - 0.5, a = Math.floor(u), b = Math.floor(v), fu = u - a, fv = v - b;
+    const t = (near(a, b) * (1 - fu) + near(a + 1, b) * fu) * (1 - fv) + (near(a, b + 1) * (1 - fu) + near(a + 1, b + 1) * fu) * fv;
+    for (let c = 0; c < 3; c++) px2[(y * w + x) * 4 + c] += t * (hi[(Y * n + X) * 3 + c] - px2[(y * w + x) * 4 + c]);
+  }
+  return sharp(px2, { raw: { width: w, height: h, channels: 4 } }).png().toBuffer();
 }
 
 /** Paints a part from its sheet. `rect` is [x0, y0, x1, y1], in part coordinates for side views (z). */
