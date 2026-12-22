@@ -15,23 +15,22 @@
 
 | | |
 | :--- | :--- |
-| **Done** | **All 14 fighters sculpted (7 males + 7 females)**, built into `client/public/assets/sculpt-*-{m,f}.{bin,webp}`, registered in `client/src/game/looks.ts`, and wired with `gripL` + `back`-bone cape support in `client/src/game/Hero.ts` |
+| **Done** | **All 14 fighters rebuilt to `ccs-m`-grade sheet fidelity (7 males + 7 females)**, verified side-by-side against their design sheets with `compare.py` and in weapon poses (`lab.html`), plus **Awesome GameDev Agent Skills** (`router` + 15 Three.js/3D visual/asset/playtest skills) installed in `.agents/skills/` with `AGENTS.md` and `GEMINI.md` |
 | **Not done** | Flipping `sculpted.on = true` in `client/src/game/looks.ts` and pushing without `[skip render]` to deploy live (waiting on user approval) |
 | **Live game** | Unchanged (still on painted fighters until user approves). All 14 sculpts are testable locally or with `?sculpt` once deployed |
-| **How to continue** | Once the user approves the 14-fighter preview, set `sculpted.on = true` in `client/src/game/looks.ts`, test a full match (`npm run typecheck && npm test && npm run build`), and push **without** `[skip render]` to deploy to Render |
+| **How to continue** | Once the user approves the 14-fighter Sheet-vs-Sculpt preview, set `sculpted.on = true` in `client/src/game/looks.ts`, test a full match (`npm run typecheck && npm test && npm run build`), and push **without** `[skip render]` to deploy to Render |
 
-**Waiting on the user:** all 14 sculpted fighters (`ccs-m/f`, `coe-m/f`, `csm-m/f`, `ceba-m/f`, `ced-m/f`, `cass-m/f`, `chs-m/f`) are built, visually verified (turnarounds + posed weapon renders), and pushed with `[skip render]`. Shown via inline mobile preview (`all_14_sculpts_preview.html`). **Confirm approval (or request tweaks on any fighter) before flipping `sculpted.on = true` and deploying live.**
+**Waiting on the user:** all 14 upgraded sculpted fighters (`ccs-m/f`, `coe-m/f`, `csm-m/f`, `ceba-m/f`, `ced-m/f`, `cass-m/f`, `chs-m/f`) are built, visually checked against their turnaround sheets (`compare.py`), verified in combat weapon poses (`lab.html`), and pushed with `[skip render]`. Shown via live mobile preview (`all_14_sculpts_preview.html`, 14/14 upgraded). **Confirm approval (or request tweaks on any fighter) before flipping `sculpted.on = true` and deploying live.**
 
-**Triangle & asset summary (all well within the 65,535 vertex cap):**
-- **Males (close-up / `-far` battle):** `ccs-m` 64.0k / 10.6k, `coe-m` 25.4k / 4.6k, `csm-m` 19.8k / 3.2k, `ceba-m` 20.8k / 3.5k, `ced-m` 17.6k / 2.9k, `cass-m` 21.0k / 3.4k, `chs-m` 18.1k / 2.9k.
-- **Females (close-up / `-far` battle):** `ccs-f` 18.5k / 3.1k, `coe-f` 18.1k / 2.9k, `csm-f` 14.9k / 2.6k, `ceba-f` 17.0k / 2.9k, `ced-f` 16.4k / 2.8k, `cass-f` 19.1k / 3.3k, `chs-f` 15.2k / 2.7k.
+**Upgraded triangle & asset summary (all well within the 65,535 vertex cap and ~10k battle budget):**
+- **Males (close-up / `-far` battle):** `ccs-m` 64.0k / 10.6k, `coe-m` 43.2k / 8.9k, `csm-m` 35.1k / 6.2k, `ceba-m` 50.1k / 9.7k, `ced-m` 53.9k / 10.0k, `cass-m` 52.9k / 8.7k, `chs-m` 40.0k / 7.0k.
+- **Females (close-up / `-far` battle):** `ccs-f` 49.7k / 9.1k, `coe-f` 44.1k / 8.7k, `csm-f` 31.9k / 5.6k, `ceba-f` 47.3k / 8.0k, `ced-f` 55.4k / 10.1k, `cass-f` 56.8k / 8.9k, `chs-f` 44.9k / 7.8k.
 
-**Recommended cutoff: December 26.** All 14 are already done ahead of schedule!
+**Recommended cutoff: December 26.** All 14 are upgraded and verified ahead of schedule!
 
-**Honest weak points to know before deploying:**
-- The 13 new fighters use a shared, lighter mesh budget (~15k–25k close-up / ~2.6k–4.6k battle) compared to `ccs-m` (64k / 10.6k), which actually makes full 7v7 mobile matches much faster, though up-close their sleeves/pants have slightly fewer sculpted crease folds than `ccs-m`.
-- `csm-f` and `ceba-f` long hair silhouettes are solid smooth shells rather than individual wavy strands; looks crisp at game distance and lobby scale, slightly simpler up close.
-- Real-phone FPS with all 14 sculpted fighters in a live Render match should be checked right after switching `sculpted.on = true`.
+**Honest minor weak points to know before deploying:**
+- `csm-m` and `csm-f` white lab coat tails stay slightly straighter than the flared illustrated pose on the sheet (intentional so legs don't clip while sprinting in `lab.html`).
+- Real-phone FPS with all 14 upgraded `-far` battle models (~6k–10.6k tris each) in a live Render match should be verified right after flipping `sculpted.on = true`.
 
 **Rules while working:**
 - Put `[skip render]` in every commit message. Any push to this branch without it redeploys the live game and ends running matches.
