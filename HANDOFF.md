@@ -47,7 +47,7 @@
 
 ---
 
-## 0b. Look, Lobby and Loading Update (December 22, waiting for approval to go live)
+## 0b. Look, Lobby and Loading Update (December 22, approved and live)
 
 - **Loading:** `npm run build` also writes Brotli copies (`scripts/compress.mjs`, served by `server/files.ts`). Art links carry `?v=<hash>` and are cached for good. `preloadFighters` fetches all 14 battle models from the title screen on; the close-up replaces the battle model shortly after. On a 4 Mbps, 120 ms link a pick took 3.2 to 4.3 s before and 0.5 to 0.6 s after.
 - **Lobby:** seats and college cards are one row. Picks show at once and the server confirms them. **Card art comes from Gemini:** see `docs/CARD_ART.md`. All 14 are in; `scripts/cards.mjs` adds or replaces one.
@@ -108,9 +108,10 @@ This project is the final requirement for **ITE 183 — Web Systems and Technolo
 ### Still To Do
 - [x] **Deployed:** https://scoop-wars.onrender.com (Render service `scoop-wars`, free plan, Singapore). It auto-deploys on every push to `claude/nifty-lamport-s8a36b`, which ends running matches; put `[skip render]` in a commit message to avoid that.
 - [x] **Sculpted fighters:** all 14 are live, see section 0.
-- [ ] **Look, lobby and loading update:** approval pending, see section 0b.
+- [x] **Look, lobby and loading update:** live, see section 0b.
 - [x] **Card art:** 14 Gemini pictures from the user, see `docs/CARD_ART.md`.
-- [ ] **Merge to `main`**, then switch the Render service's branch to `main`.
+- [x] **Merged to `main`** on December 22.
+- [ ] **Switch the Render service's branch to `main`.** It still deploys from `claude/nifty-lamport-s8a36b`.
 - [ ] **Playtest on real phones over mobile data.** Only emulated phones have been tested; frame rate and latency on real hardware are unknown.
 - [ ] **Balance with real players.** Bots favor CHS and CSM; tune numbers in `shared/colleges.ts`.
 - [ ] **Record the group demo video** and submit on MOLE.
