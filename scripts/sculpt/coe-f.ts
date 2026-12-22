@@ -305,7 +305,7 @@ const SCALE = 0.0055, B = makeBuilder(CX, BACK, AZ), HAIR = '#2b2523', SKIN = '#
   const face = blend(5, cut(cut(skull, ell([HC - 17, 234, 673], [9.5, 6.5, 6]), 5), ell([HC + 17, 234, 673], [9.5, 6.5, 6]), 5),
     cap([HC, 232, 665], [HC, 245, 669.5], 1.8, 2.8), ell([HC, 247.5, 670], [4.6, 3.4, 4.6]), ell([HC, 258, 665.5], [9, 4, 4]), ell([HC, 270, 660], [7, 4.5, 5]));
   const head = connectNeck(face, neckRings(HC, AZ, 250, 308, { rx: 15.5, flare: 9.5, backOff: 14, frontOff: 23, female: true }), 4.8);
-  add(head, SKIN, (_x, y) => ['chest', 'head', smooth(304, 272, y)], { step: 1, rough: 0.6, err: 0.16, errLo: 1.1, decals: [front([126, 204, 196, 280], { hd: true, min: 0.5, scale: 9, trim: 1.8, fade: 2, clip: [[[133, 212], [148, 208], [165, 204], [176, 208], [189, 214], [188, 234], [183.5, 244], [180, 255], [174, 264.5], [167, 270], [160, 272], [152, 270], [145.5, 264.5], [141.5, 256], [138.5, 245], [134, 234]]] }), jawShade(HC, 274, 15)] });
+  add(head, SKIN, (_x, y) => ['chest', 'head', smooth(304, 272, y)], { step: 1, rough: 0.6, err: 0.16, errLo: 1.1, decals: [front([126, 204, 196, 280], { hd: true, min: 0.5, scale: 9, trim: 1.0, fade: 1.5, clip: [[[131, 210], [148, 205], [165, 202], [178, 205], [191, 212], [190, 234], [183.5, 244], [180, 255], [174, 264.5], [167, 270], [160, 272], [152, 270], [145.5, 264.5], [141.5, 256], [138.5, 245], [131.5, 234]]] }), jawShade(HC, 274, 15)] });
   const ear = refinedEar([HC + 31.5, 239.5, 621], { rx: 4.4, ry: 10.5, rz: 7.6, female: true });
   const earArt = [side([618, 224, 642, 252], { scale: 5, clip: [[[624, 236], [629, 228], [635, 231], [636, 238], [631, 247], [626, 246]]] })];
   add(ear, SKIN, 'head', { step: 0.95, rough: 0.62, err: 0.14, errLo: 1.3, decals: earArt });

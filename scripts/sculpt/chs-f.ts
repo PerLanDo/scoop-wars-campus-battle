@@ -1,7 +1,8 @@
+import sharp from 'sharp';
 import { band, blend, both, bump, cap, cut, ell, frontZ, inflate, leaf, lerp, loft, rbox, slab, smooth, strand, union, type F, type Ring, type Solid } from './sdf.ts';
 import type { Decal, Part, Sculpt } from './mesh.ts';
 import { connectNeck, jawShade, makeBuilder, refinedEar } from './parts.ts';
-import { brushes } from './sheet.ts';
+import { brushes, renderSheet } from './sheet.ts';
 import { armArt, clothArt, flankArt, kneeArt, sleeveArt, addBadge, addBoots, addCollar, addHand, addPack, addRifle, addScope, art, BLUR, C, line, mirrorX, soft, strapDecal } from './chs-m.ts';
 
 // Measured with tools/trace.py and tools/grid.py; the gear builders are shared with chs-m.
@@ -11,15 +12,43 @@ const B = makeBuilder(CX, BACK, AZ), { add, pair, x0 } = B, { front, side, back 
 const SKIN = '#dd9b70', HAIR = '#3a302e', BELT = '#3a4358', PATCH = '#3b6c94';
 const armW = B.armW(292, 364), legW = B.legW(466, 542), pantsW = B.pantsW(466, 542);
 
-// ---------------------------------------------------------------- head. The drawn face is turned a little, so its paint moves 4.5 pixels to the middle.
-const FS = 4.2, skull = loft([[178, CX, 20, 592, 642], [194, CX, 26, 584, 654, 2.5], [208, CX, 26.8, 583, 654.5, 2.8], [220, CX, 26.8, 586, 652.5, 2.9], [231, CX, 26, 592, 652.5, 2.7], [240, CX, 23, 602, 652, 2.5], [248, CX, 17.5, 616, 650.5], [254, CX, 11, 628, 648], [258, CX, 5, 636, 644]], 4);
-const face = blend(5, cut(cut(skull, ell([CX - 16, 220, 658.5], [9.5, 6.5, 6]), 5), ell([CX + 13.5, 219, 658.5], [9.5, 6.5, 6]), 5),
-  cap([CX - 2, 219, 650], [CX - 2, 229, 654], 1.8, 2.6), ell([CX - 2, 231.5, 654.2], [4.6, 3.2, 4.2]), ell([CX - 1, 242, 650.5], [8.5, 3, 4]), ell([CX - 1, 252, 645], [6.5, 4, 5]));
-const faceClip: Pt[] = [[127, 214], [130, 209], [140, 208], [146, 206], [154, 199], [161, 189], [165, 196], [171, 205], [176, 212], [177.5, 222], [175, 231], [171, 239], [165, 246], [158.5, 252], [152, 255], [146.5, 252], [141, 246], [136.5, 238], [133, 229], [129.5, 222]];
-const FW = 0.965, FX0 = 151.8, faceTo = (x: number) => FX0 + FS + (x - FX0) * FW;
+// ---------------------------------------------------------------- head: symmetric sculpted features + de-turned HD face so both eyes, brows and mouth align cleanly on CX.
+const skull = loft([[178, CX, 20, 592, 642], [194, CX, 26, 584, 654, 2.5], [208, CX, 26.8, 583, 654.5, 2.8], [220, CX, 26.8, 586, 652.5, 2.9], [231, CX, 26, 592, 652.5, 2.7], [240, CX, 23, 602, 652, 2.5], [248, CX, 17.5, 616, 650.5], [254, CX, 11, 628, 648], [258, CX, 5, 636, 644]], 4);
+const face = blend(5, cut(cut(skull, ell([CX - 14.2, 221.5, 658.5], [9.5, 6.5, 6]), 5), ell([CX + 14.2, 221.5, 658.5], [9.5, 6.5, 6]), 5),
+  cap([CX, 220, 650], [CX, 231, 654], 1.8, 2.6), ell([CX, 233.5, 654.2], [4.6, 3.2, 4.2]), ell([CX, 244, 650.5], [8.5, 3, 4]), ell([CX, 253, 645], [6.5, 4, 5]));
+const faceClip: Pt[] = [[124, 214], [126, 205.5], [134, 203.5], [143, 202.5], [148, 200], [154, 195], [161, 186], [166, 193], [172, 202], [177.5, 211], [178.5, 222], [176, 232], [171.5, 240], [165.5, 247], [159, 253], [152, 256], [146, 253], [140.5, 246.5], [136, 238.5], [132, 229.5], [128, 222]];
+/** Straightens chs-f's slightly 3/4-turned HD face: de-foreshortens the narrower left side and levels the ~4.5° eye tilt so both eyes, eyebrows, nose and mouth sit symmetrically on CX. */
+async function straightenFace(d: Decal): Promise<Decal> {
+  const k = d.scale ?? 9, [sx0, sy0, sx1, sy1] = d.rect, W = Math.round((sx1 - sx0) * k), H = Math.round((sy1 - sy0) * k);
+  const srcPng = await renderSheet(d, W, H), { data: src } = await sharp(srcPng).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  const dstRect: Decal['rect'] = [CX - 31, sy0, CX + 31, sy1], dst = Buffer.alloc(W * H * 4);
+  const dstKnots = [-31, -25, -14.2, 0, 14.2, 25, 31], srcKnots = [120.5, 127.5, 136.5, 148.5, 164.0, 175.0, 181.5];
+  const mapX = (u: number) => {
+    let i = 0; while (i < dstKnots.length - 2 && u > dstKnots[i + 1]) i++;
+    const t = Math.max(0, Math.min(1, (u - dstKnots[i]) / (dstKnots[i + 1] - dstKnots[i])));
+    return lerp(srcKnots[i], srcKnots[i + 1], t);
+  };
+  for (let py = 0; py < H; py++) {
+    const dy = sy0 + (py + 0.5) / k;
+    for (let px = 0; px < W; px++) {
+      const u = dstRect[0] + (px + 0.5) / k - CX, sx = mapX(u), sy = dy + (sx - 148.5) * -0.091;
+      const fx = (sx - sx0) * k - 0.5, fy = (sy - sy0) * k - 0.5;
+      const ix = Math.floor(fx), iy = Math.floor(fy), tx = fx - ix, ty = fy - iy;
+      const oi = (py * W + px) * 4;
+      if (ix < 0 || iy < 0 || ix >= W - 1 || iy >= H - 1) { dst[oi + 3] = 0; continue; }
+      const i00 = (iy * W + ix) * 4, i10 = i00 + 4, i01 = i00 + W * 4, i11 = i01 + 4;
+      for (let c = 0; c < 4; c++) {
+        const top = src[i00 + c] * (1 - tx) + src[i10 + c] * tx, bot = src[i01 + c] * (1 - tx) + src[i11 + c] * tx;
+        dst[oi + c] = Math.round(top * (1 - ty) + bot * ty);
+      }
+    }
+  }
+  const png = await sharp(dst, { raw: { width: W, height: H, channels: 4 } }).png().toBuffer();
+  return { ...d, sheet: undefined, rect: dstRect, svg: `<image x="${dstRect[0]}" y="${dstRect[1]}" width="${dstRect[2] - dstRect[0]}" height="${dstRect[3] - dstRect[1]}" preserveAspectRatio="none" href="data:image/png;base64,${png.toString('base64')}"/>` };
+}
 const neck: Ring[] = [[234, CX, 15.5, 602, 631], [252, CX, 14.5, 599, 631], [269, CX, 20.5, 593, 641], [288, CX, 24, 593, 646]];
-add(connectNeck(face, neck, 4.8), SKIN, (_x, y) => ['chest', 'head', smooth(284, 254, y)], { step: 1.05, rough: 0.62, err: 0.16, errLo: 1.2, decals: [{ ...(await art(front([120, 184, 182, 260], { hd: true, min: 0.5, scale: 9, trim: 1.3, fade: 3.5, clip: [faceClip] }), { to: [faceTo(120), 184, faceTo(182), 260] })) }, jawShade(CX, 256, 15)] });
-pair(refinedEar([CX + 33, 223, 611], { rx: 4.9, ry: 10.6, rz: 7.6, female: true }), SKIN, () => 'head', { step: 0.95, rough: 0.62, err: 0.14, errLo: 1.3, decals: [side([600, 210, 622, 236], { min: 2.3, trim: 2, scale: 4, clip: [[[605, 217], [610, 212.5], [616, 216], [616, 225], [613, 232], [608, 231], [604, 224]]] })] });
+add(connectNeck(face, neck, 4.8), SKIN, (_x, y) => ['chest', 'head', smooth(284, 254, y)], { step: 1.05, rough: 0.62, err: 0.16, errLo: 1.2, decals: [await straightenFace(front([120, 184, 182, 260], { hd: true, min: 0.5, scale: 9, trim: 0.9, fade: 1.5, clip: [faceClip] })), jawShade(CX, 256, 15)] });
+pair(refinedEar([CX + 33, 223, 611], { rx: 4.9, ry: 10.6, rz: 7.6, female: true }), SKIN, () => 'head', { step: 0.95, rough: 0.62, err: 0.14, errLo: 1.3, decals: [side([600, 210, 622, 236], { min: 2.3, trim: 2.8, fade: 2, scale: 4, clip: [[[605, 217], [610, 212.5], [616, 216], [616, 225], [613, 232], [608, 231], [604, 224]]] })] });
 
 // ---------------------------------------------------------------- hair: smooth cap gathered in a low bun, side-swept fringe, loose locks before the ears
 const hairFront = front([106, 160, 202, 262], { hd: true, trim: 2, scale: 6, clip: [[[121, 196], [128, 186], [140, 176], [155, 171], [166, 175], [178, 180], [186, 190], [190, 206], [184, 216], [184, 240], [181, 250], [178, 236], [179, 220], [172, 204], [162, 187], [158, 188], [153, 197], [141, 206], [130, 209], [126, 216], [126, 234], [129, 254], [120, 246], [120, 216]]] });
