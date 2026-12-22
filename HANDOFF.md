@@ -15,33 +15,31 @@
 
 | | |
 | :--- | :--- |
-| **Done** | All 14 fighters are sculpted, load in the game and complete a full match with `?sculpt`. Game skills are installed (see section 6) |
-| **Not done** | Quality fixes below, then the user's approval, then switching sculpts on |
+| **Status** | **Paused by the user on December 22**, partway through a rebuild of every fighter |
+| **Done** | 13 of 14 are rebuilt from their own sheet: measured shapes plus paint projected from the sheet, so each has its own face. All 14 build and load in the viewer |
+| **Not done** | `csm-f` (still the old model), the polish list below, pose checks, the user's approval, then switching sculpts on |
 | **Live game** | Still the painted fighters |
-| **How to continue** | Fix the list below, show the user, then follow `docs/SCULPTING.md` section 8 |
+| **How to continue** | Read `docs/SCULPTING.md` section 0 and `docs/SCULPT_BRIEF.md` (the brief each parallel agent got, one agent per college). Work through the list, show the user, then follow `docs/SCULPTING.md` section 8 |
 
-**Independent review, December 22: do not switch these on yet.** CCS male is close to its sheet. The other 13 are recognizable but clearly simpler, and next to the painted fighters they lose more detail than they gain. The user has not approved them.
+**Only seen in the resting pose so far.** The work was stopped mid-round. After the rebuild nobody has checked all the poses in `lab.html`, the hands on the weapons, a full match, the phone view or the speed. `looks.ts` joints and grips changed for every fighter, so check those first.
 
-**Fix first (seen on several fighters):**
-- [ ] Knee pads and boot straps sink into the trousers and boots, leaving ragged, torn-looking patches (clear on `ced-m` and `chs-f`). Raise those parts off the surface below.
-- [ ] Boots and shoes are plain white shapes without the sheet's straps, panels and soles (CED, CASS, CEBA, CHS).
-- [ ] Necks are too long and shoulders too narrow, so heads look detached. The sheets show almost no neck.
-- [ ] Male hair is a few large, blunt clumps with the smooth cap showing between them.
+**Fix list:**
+- [ ] **csm-f:** rebuild from the sheet, starting from `csm-m.ts`. Chin-length bob with a purple streak, tapered coat, real lapels.
+- [ ] **csm-m:** too heavy, 15.6k battle and 66k close-up triangles (budget 10.5k and 60k). Eyes behind the glasses are too purple.
+- [ ] **ceba-m, ceba-f:** battle models 11.5k and 11.8k, slightly over. Neck paint shows dark collarbone smudges; `ceba-f` has pale patches in the hair, a dark band behind the neck and a scratch-like mark on the forehead; shoes look muddy.
+- [ ] **ced-m:** brown line down the cheek in 3/4 view, scraps on the sleeves, stiff cape, collar should fold out into two points.
+- [ ] **ced-f:** blurry white edge on the collar, ragged strap end beside it; the upper back should be navy.
+- [ ] **ccs-m, ccs-f:** heads are large next to the other colleges; compare them side by side with `lab.html?view=game&far`. `ccs-f` has a stray hair hook on top.
+- [ ] **coe-m, coe-f:** ears of `coe-m` stick out; check the rebuilt launcher in every pose.
+- [ ] **cass-m, cass-f:** headphone cups are very large from the front; compare with the sheet.
+- [ ] **chs-m, chs-f:** `chs-f` has brown scraps by the ear and hairline, and the bun is hard to see; clothes look plainer than the others.
+- [ ] **All:** left hand touches the weapon in every pose, then a full match (`match.cjs`), phone view (`phone.cjs`) and speed (`perf.cjs`).
 
-**Then per college:**
-- [ ] **COE:** the launcher is a plain orange tube. The sheet has a glowing pen nib, pipes and brass rings.
-- [ ] **CSM:** the cannon is a plain purple capsule and needs its open glowing barrel; the coat hangs straight; collar flaps are flat rectangles.
-- [ ] **CEBA:** the sunglasses are see-through and must be dark; the hair on `ceba-f` is straight and should be wavy.
-- [ ] **CSM, CED, CASS, CHS:** check that the left hand really touches the weapon in every `lab.html` pose.
-- [ ] **Lobby:** the celebration pose puts the head and weapon behind the Male/Female switch (seen on `ceba-f`).
-
-**Upgraded triangle & asset summary (all well within the 65,535 vertex cap and ~10k battle budget):**
-- **Males (close-up / `-far` battle):** `ccs-m` 64.0k / 10.6k, `coe-m` 43.2k / 8.9k, `csm-m` 35.1k / 6.2k, `ceba-m` 50.1k / 9.7k, `ced-m` 53.9k / 10.0k, `cass-m` 52.9k / 8.7k, `chs-m` 40.0k / 7.0k.
-- **Females (close-up / `-far` battle):** `ccs-f` 49.7k / 9.1k, `coe-f` 44.1k / 8.7k, `csm-f` 31.9k / 5.6k, `ceba-f` 47.3k / 8.0k, `ced-f` 55.4k / 10.1k, `cass-f` 56.8k / 8.9k, `chs-f` 44.9k / 7.8k.
+Fixed in the engine: the lobby switch and raised two-handed weapons no longer cover the face, and lenses keep their own color.
 
 **Recommended cutoff: December 26.** If the sculpts do not clearly beat the painted fighters by then, keep the painted ones and record the demo.
 
-**Speed:** no measurable difference here. Median frame work with a 6x slowed CPU was 13.1 and 14.7 ms with sculpts, 14.0 and 13.2 ms without; sculpts draw about 20% more triangles. This machine has no graphics card, so a real phone still has to confirm it. The seven male battle models download 1.8 MB, against 0.85 MB painted.
+**Speed (measured before the rebuild, repeat it):** no measurable difference here. Median frame work with a 6x slowed CPU was 13.1 and 14.7 ms with sculpts, 14.0 and 13.2 ms without; sculpts draw about 20% more triangles. This machine has no graphics card, so a real phone still has to confirm it. The seven male battle models download 1.8 MB, against 0.85 MB painted.
 
 **Rules while working:**
 - Put `[skip render]` in every commit message. Any push to this branch without it redeploys the live game and ends running matches.
@@ -102,7 +100,7 @@ This project is the final requirement for **ITE 183 — Web Systems and Technolo
 
 ### Still To Do
 - [x] **Deployed:** https://scoop-wars.onrender.com (Render service `scoop-wars`, free plan, Singapore). It auto-deploys on every push to `claude/nifty-lamport-s8a36b`, which ends running matches; put `[skip render]` in a commit message to avoid that.
-- [ ] **Sculpted fighters:** all 14 built, quality fixes and approval pending, see section 0.
+- [ ] **Sculpted fighters:** 13 of 14 rebuilt from their sheets, paused; `csm-f`, polish and approval pending, see section 0.
 - [ ] **Merge to `main`**, then switch the Render service's branch to `main`.
 - [ ] **Playtest on real phones over mobile data.** Only emulated phones have been tested; frame rate and latency on real hardware are unknown.
 - [ ] **Balance with real players.** Bots favor CHS and CSM; tune numbers in `shared/colleges.ts`.

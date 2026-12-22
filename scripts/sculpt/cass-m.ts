@@ -1,317 +1,237 @@
-import { band, blend, both, bump, cap, cut, discX, ell, frontZ, inflate, lerp, loft, rbox, smooth, strand, tilt, union, type F, type Solid, type V3 } from './sdf.ts';
+import { band, blend, both, bump, cap, cut, discX, ell, frontZ, inflate, leaf, lerp, loft, mirror, rbox, slab, smooth, strand, tilt, turnY, union, type F, type Ring, type Solid } from './sdf.ts';
 import type { Decal, Part, Sculpt } from './mesh.ts';
-import { addBoots, addHands, addHead, addPants, makeBuilder, makeHairHelpers, makeWeaponHelper } from './parts.ts';
+import { makeBuilder, makeWeaponHelper, type Builder } from './parts.ts';
+import { brushes } from './sheet.ts';
 
-const CX = 202, BACK = 915, AZ = 681, SOLE = 705, SCALE = 0.00508;
-const B = makeBuilder(CX, BACK, AZ, false);
-const { add, pair, x0 } = B;
+// Painted from the sheet and measured with tools/trace.py and tools/grid.py, like ced-m.ts. The functions with a Kit are shared with cass-f.ts,
+// because both CASS sheets draw the same headphones, sneakers, hands and megaphone, only moved.
+type Pt = [number, number];
+type Brush = ReturnType<typeof brushes>['front'];
+export interface Kit { B: Builder; front: Brush; side: Brush; back: Brush; cx: number; backCx: number; az: number; sole: number }
 
-const SKIN = '#dfa06d', HAIR = '#33241a', HAIR2 = '#4a3425', HAIR_DK = '#261a12';
-const GREEN = '#217a47', GREEN_DK = '#165632', GLOW = '#4ade80', GLOW_HI = '#bbf7d0';
-const CREAM = '#efede7', PANTS = '#2c2e32', DARK = '#23252a', STRAP = '#2d3036', METAL = '#a2aab5', NAVY = '#28457a';
+export const SKIN = '#cb8761', CREAM = '#e9e7da', GREEN = '#3f8159', GREEN_DK = '#2c5e44', GLOW = '#7dfb92', GLOW_HI = '#d3ffd8', PANTS = '#3a3a3a', DARK = '#2b2d2d', STRAP = '#4a4c4a', METAL = '#a9aeae', CHAR = '#484d4e';
+export const move = (p: Pt[], dx: number, dy: number): Pt[] => p.map(([x, y]) => [x + dx, y + dy]);
+export const flipX = (p: Pt[], cx: number): Pt[] => p.map(([x, y]) => [2 * cx - x, y]);
+/** Outline drawn in the side view, extruded across the body. */
+const sideSlab = (p: Pt[], lo: number, hi: number) => slab(p, 'x', lo, hi, 0.4);
 
-const armW = B.armW(308, 384);
-const legW = B.legW(488, 554);
-const pantsW = B.pantsW(488, 554);
+/** Rectangular buckle outline in the front view: center, half sizes, thickness. */
+export const frame = (x: number, y: number, w: number, h: number, t: number): F => (a, b) => { const q = (i: number, j: number) => Math.max(Math.abs(a - x) - i, Math.abs(b - y) - j); return Math.max(q(w, h), -q(w - t, h - t)); };
 
-/** Exact beveled frustum / megaphone cone along Z (requires z0 < z1). */
-const coneZ = (cx: number, cy: number, z0: number, z1: number, r0: number, r1: number, e = 1.5): Solid => {
-  const len = z1 - z0, dr = r1 - r0, inv = 1 / Math.hypot(len, dr), rMax = Math.max(r0, r1);
-  return {
+/** Headphones: `cup` is the cup's center (x offset, y, z), `arch` the band's ellipse [center y, half width, half height]. */
+export function headphones({ B, front, side, back, cx, backCx }: Kit, cup: [number, number, number], r: number, arch: [number, number, number], bandZ: (y: number) => number, bandY: number, ringR: [number, number]) {
+  const { pair, add } = B, [ox, cy, cz] = cup, X = cx + ox, lean = (s: Solid) => tilt(s, X, cy, 0.14);
+  const art = [side([cz - r - 4, cy - r - 6, cz + r + 8, cy + r + 4], { min: 1.3, scale: 5, glow: 0.22, clip: [Array.from({ length: 24 }, (_, k): Pt => [cz + (r - 2.4) * Math.cos(k * Math.PI / 12), cy + (r - 2.4) * Math.sin(k * Math.PI / 12)])] })];
+  const rim = [front([cx - ox - 16, cy - r - 4, cx - ox + 12, cy + r + 4], { min: 0.7, scale: 4, glow: 0.3, trim: 1.4, clip: [[[X + 1, cy - r + 1], [X + 9, cy - r + 3], [X + 13, cy - 4], [X + 11, cy + 9], [X + 4, cy + r], [X - 6, cy + r], [X - 2, cy + 4], [X, cy - 8]].map(([x, y]): Pt => [2 * cx - x, y])] }),
+    front([X - 12, cy - r - 4, X + 16, cy + r + 4], { min: 0.7, scale: 4, glow: 0.3, trim: 1.4, clip: [[[X + 1, cy - r + 1], [X + 9, cy - r + 3], [X + 13, cy - 4], [X + 11, cy + 9], [X + 4, cy + r], [X - 6, cy + r], [X - 2, cy + 4], [X, cy - 8]]] }),
+    back([backCx - ox - 16, cy - r - 4, backCx - ox + 12, cy + r + 4], { min: 0.7, scale: 4, glow: 0.3, trim: 1.4, clip: [[[X + 1, cy - r + 1], [X + 9, cy - r + 3], [X + 13, cy - 4], [X + 11, cy + 9], [X + 4, cy + r], [X - 6, cy + r], [X - 2, cy + 4], [X, cy - 8]].map(([x, y]): Pt => [backCx + cx - x, y])] }),
+    back([backCx + ox - 12, cy - r - 4, backCx + ox + 16, cy + r + 4], { min: 0.7, scale: 4, glow: 0.3, trim: 1.4, clip: [[[X + 1, cy - r + 1], [X + 9, cy - r + 3], [X + 13, cy - 4], [X + 11, cy + 9], [X + 4, cy + r], [X - 6, cy + r], [X - 2, cy + 4], [X, cy - 8]].map(([x, y]): Pt => [backCx + x - cx, y])] })];
+  pair(lean(cut(discX([X - 6, cy, cz + 2], r + 1.6, 6.5, 4.5), discX([X - 13, cy, cz + 2], r - 8, 5, 1))), DARK, () => 'head', { step: 1.1, rough: 0.8, errLo: 1.3 });
+  pair(lean(discX([X + 3.5, cy, cz], r, 8.5, 6)), GREEN, () => 'head', { step: 1, rough: 0.22, metal: 0.15, err: 0.2, errLo: 1.1, decals: [...art, ...rim] });
+  const ring = (a: number, t: number, out: number) => lean(cut(discX([X + 11, cy, cz], a + t, 2.6 + out, 0.5), discX([X + 11, cy, cz], a - t, 9, 0.1)));
+  pair(ring(ringR[0], 1.1, 0), GLOW, () => 'head', { step: 0.7, err: 0.1, glow: 0.95, rough: 0.3, errLo: 1.3 });
+  pair(ring(ringR[1], 1, 0), GLOW, () => 'head', { step: 0.7, err: 0.1, glow: 0.95, rough: 0.3, far: false });
+  pair(lean(discX([X + 11, cy, cz], 4.2, 2.7, 0.8)), GLOW_HI, () => 'head', { step: 0.7, err: 0.1, glow: 1, errLo: 1 });
+  // Yoke: stem, slider and the band.
+  pair(union(lean(rbox([X + 2, cy - r - 3, cz], [2.6, 6, 6.6], 1.4)), rbox([cx + arch[1] - 0.8, bandY + 6.5, cz], [3.6, 4, 7.8], 1.4), cap([cx + arch[1] - 1, bandY, cz], [cx + arch[1] + 0.5, cy - r, cz], 2.6)), METAL, () => 'head', { step: 1, rough: 0.32, metal: 0.5, errLo: 1.6, decals: [side([cz - 12, bandY - 2, cz + 12, cy - r + 4], { min: 1.2, scale: 4, trim: 1 })] });
+  const [ay, rx, ry] = arch, hoop: Solid = {
     f: (x, y, z) => {
-      const t = Math.max(0, Math.min(1, (z - z0) / len));
-      const side = (Math.hypot(x - cx, y - cy) - (r0 + dr * t)) * (len * inv);
-      const ends = Math.max(z0 - z, z - z1);
-      const a = side + e, b = ends + e;
-      return Math.min(Math.max(a, b), 0) + Math.hypot(Math.max(a, 0), Math.max(b, 0)) - e;
-    },
-    b: [cx - rMax - 1, cy - rMax - 1, z0 - 1, cx + rMax + 1, cy + rMax + 1, z1 + 1],
+      const u = (x - cx) / rx, v = (y - ay) / ry, k = Math.hypot(u, v), g = Math.hypot(u / rx, v / ry) || 1e-6, d = Math.abs((k * (k - 1)) / g) - 2.6 + 1.2, w = Math.max(Math.abs(z - bandZ(y)) - 9, y - bandY) + 1.2;
+      return Math.min(Math.max(d, w), 0) + Math.hypot(Math.max(d, 0), Math.max(w, 0)) - 1.2;
+    }, b: [cx - rx - 4, ay - ry - 4, cz - 14, cx + rx + 4, bandY + 1, cz + 30],
   };
-};
-
-// ---------------------------------------------------------------- head, tousled spiky hair & green sonic headphones
-const { ey } = addHead(B, {
-  cx: CX, axisZ: AZ, chinY: 262, neckBotY: 298, smile: 'open',
-  skin: SKIN, irisDark: '#261710', irisMid: '#593622', irisLight: '#8e6042', browColor: '#291c15',
-});
-
-const hairline: F = (x, y, z) => {
-  const u = x0(x), line = u < 24 ? 174 + (u / 24) * 5 : lerp(179, 208, smooth(24, 38, u));
-  return z > AZ + 8 ? Math.min((y - line) * 0.9, 40) : Math.max(y - lerp(244, 208, smooth(AZ - 28, AZ + 8, z)), -40);
-};
-const mane = both(loft([
-  [138, CX, 18, AZ - 24, AZ + 34], [150, CX, 36, AZ - 38, AZ + 50], [168, CX, 45, AZ - 46, AZ + 55],
-  [190, CX, 47, AZ - 48, AZ + 55], [212, CX, 45, AZ - 46, AZ + 52], [234, CX, 38, AZ - 38, AZ + 42],
-  [250, CX, 28, AZ - 28, AZ + 26],
-], 6), { f: hairline }, 5);
-const { lock, drape } = makeHairHelpers(CX, AZ, mane, [CX, 190, AZ]);
-const lk = lock(0.52, 1);
-
-// 16 fluffy tousled dark-brown spiky hair clumps matching cass-m.jpg
-const locksA: Solid[] = [
-  // Primary sweeping top-left crest spike
-  lk([CX + 8, 168, AZ + 42, 10], [CX - 16, 148, AZ + 32, 22], [CX - 36, 138, AZ + 16, 17], [CX - 50, 130, AZ + 4, 0]),
-  // Upper-right counter spike
-  lk([CX + 12, 170, AZ + 42, 10], [CX + 28, 154, AZ + 28, 17], [CX + 44, 148, AZ + 14, 13], [CX + 54, 142, AZ + 2, 0]),
-  // Tall center-back crown tuft
-  lk([CX, 160, AZ + 18, 12], [CX - 4, 142, AZ - 10, 21], [CX - 8, 142, AZ - 36, 15], [CX - 12, 150, AZ - 54, 0]),
-  // Left mid-side tousled spike above headphone
-  lk([CX - 20, 178, AZ + 38, 10], [CX - 42, 168, AZ + 24, 16], [CX - 56, 166, AZ + 10, 11], [CX - 64, 164, AZ - 2, 0]),
-  // Right mid-side tousled spike above headphone
-  lk([CX + 20, 178, AZ + 38, 10], [CX + 42, 172, AZ + 22, 15], [CX + 54, 172, AZ + 8, 10], [CX + 60, 176, AZ - 4, 0]),
-  // Center forehead swept bang
-  lk([CX + 6, 168, AZ + 48, 9], [CX - 6, 180, AZ + 53, 12], [CX - 12, 194, AZ + 52, 8], [CX - 14, 206, AZ + 48, 0]),
-  // Left temple fringe lock
-  lk([CX - 14, 176, AZ + 46, 9], [CX - 30, 186, AZ + 46, 12.5], [CX - 38, 200, AZ + 40, 8.5], [CX - 42, 214, AZ + 30, 0]),
-  // Rear-left swept crown spike
-  lk([CX - 10, 162, AZ + 10, 11], [CX - 28, 150, AZ - 14, 18], [CX - 40, 154, AZ - 36, 13], [CX - 48, 164, AZ - 50, 0]),
-];
-const locksB: Solid[] = [
-  // Tallest central upward-swept peak
-  lk([CX + 4, 164, AZ + 38, 10.5], [CX - 2, 142, AZ + 20, 21], [CX - 6, 126, AZ + 2, 16], [CX - 10, 118, AZ - 14, 0]),
-  // Secondary upper-right peak
-  lk([CX + 10, 164, AZ + 36, 10], [CX + 20, 146, AZ + 16, 19], [CX + 28, 136, AZ - 6, 14], [CX + 34, 128, AZ - 22, 0]),
-  // Left lower tousled flair
-  lk([CX - 14, 174, AZ + 42, 10], [CX - 34, 176, AZ + 22, 17], [CX - 48, 184, AZ + 6, 12], [CX - 56, 192, AZ - 8, 0]),
-  // Right forehead swoop bang
-  lk([CX + 12, 170, AZ + 46, 9.5], [CX + 24, 180, AZ + 52, 12.5], [CX + 30, 194, AZ + 49, 8.5], [CX + 30, 208, AZ + 42, 0]),
-  // Front-left forehead wisp
-  lk([CX - 4, 170, AZ + 48, 8.5], [CX - 20, 180, AZ + 51, 11.5], [CX - 26, 194, AZ + 48, 7.5], [CX - 28, 206, AZ + 42, 0]),
-  // Rear-right swept crown spike
-  lk([CX + 12, 164, AZ + 8, 11], [CX + 28, 154, AZ - 14, 17], [CX + 38, 160, AZ - 34, 12], [CX + 44, 170, AZ - 48, 0]),
-  // High forward-left flip tuft
-  lk([CX + 2, 166, AZ + 44, 9.5], [CX - 18, 158, AZ + 42, 15], [CX - 34, 156, AZ + 32, 11], [CX - 46, 158, AZ + 20, 0]),
-  // Right side temple fringe lock
-  lk([CX + 18, 176, AZ + 44, 8.5], [CX + 34, 188, AZ + 42, 11.5], [CX + 40, 202, AZ + 34, 7.5], [CX + 42, 214, AZ + 24, 0]),
-];
-// 10+ back drapes layering smoothly down the back dome to the nape
-for (let k = 0; k < 10; k++) (k % 2 ? locksA : locksB).push(drape((k / 9 - 0.5) * 3.1, 158, 214 - (k % 3) * 4, 13, 0.8));
-for (let k = 0; k < 4; k++) (k % 2 ? locksB : locksA).push(drape(((k + 0.5) / 4 - 0.5) * 2.5, 148, 192 + (k % 2) * 5, 12.5, 2.4));
-
-add(inflate(mane, -1), HAIR_DK, 'head', { step: 1.55, rough: 0.8 });
-add(union(...locksA), HAIR, 'head', { step: 1.15, rough: 0.52 });
-add(union(...locksB), HAIR2, 'head', { step: 1.15, rough: 0.48 });
-
-// Detailed over-ear green sonic headphones
-const cupY = ey + 4;
-const cup = (x: number) => [x, cupY, AZ - 4] as V3;
-// Padded dark ear cushions + inner dark housing
-pair(discX(cup(CX + 42.5), 19.5, 6.2, 3.2), DARK, () => 'head', { step: 1.25, rough: 0.72 });
-pair(discX(cup(CX + 47.5), 18.2, 4.2, 2.2), '#33383f', () => 'head', { step: 1.2, rough: 0.42, metal: 0.35 });
-// Metallic green outer housing rings + bevel
-pair(discX(cup(CX + 50.8), 17.5, 3.8, 2), GREEN, () => 'head', { step: 1.1, rough: 0.32, metal: 0.38 });
-pair(cut(discX(cup(CX + 53), 16.5, 2.2, 0.9), discX(cup(CX + 54), 13.8, 8, 0.5)), METAL, () => 'head', { step: 0.95, rough: 0.3, metal: 0.5, errLo: 1 });
-// Dark speaker grille face + glowing bright-green outer & center LED rings
-pair(discX(cup(CX + 53.2), 13.8, 1.5, 0.6), DARK, () => 'head', { step: 1.05, rough: 0.45 });
-pair(cut(discX(cup(CX + 54.4), 13.2, 1.8, 0.6), discX(cup(CX + 56), 10.2, 8, 0.4)), GLOW, () => 'head', { step: 0.85, glow: 0.96, errLo: 0.9 });
-pair(cut(discX(cup(CX + 54.6), 7.2, 1.8, 0.5), discX(cup(CX + 56), 4.6, 8, 0.4)), GLOW, () => 'head', { step: 0.85, glow: 0.96, far: false });
-pair(discX(cup(CX + 54.8), 2.8, 1.6, 0.5), GLOW_HI, () => 'head', { step: 0.8, glow: 1, far: false });
-// Curved green headband arch + inner dark pad + metallic swivel yokes
-add(strand([[CX - 50, cupY - 14, AZ - 4, 4.6], [CX - 48, 174, AZ - 4, 5.4], [CX - 30, 150, AZ - 4, 5.8], [CX, 142, AZ - 4, 6.2], [CX + 30, 150, AZ - 4, 5.8], [CX + 48, 174, AZ - 4, 5.4], [CX + 50, cupY - 14, AZ - 4, 4.6]], 6), GREEN, 'head', { step: 1.25, rough: 0.36, metal: 0.32 });
-add(strand([[CX - 34, 154, AZ - 4, 4.4], [CX, 146, AZ - 4, 5], [CX + 34, 154, AZ - 4, 4.4]], 5), DARK, 'head', { step: 1.25, rough: 0.78 });
-pair(rbox([CX + 49.5, cupY - 18, AZ - 4], [4.2, 6.5, 5.2], 1.6), METAL, () => 'head', { step: 1, rough: 0.32, metal: 0.52, far: false });
-
-// ---------------------------------------------------------------- torso (green varsity jacket, cream hoodie + hood + drawstrings, Press ID, zipper, straps & back broadcast emblem)
-const innerFolds: F = (x, y, z) => 0.55 * Math.sin(y * 0.25 + Math.sin(x * 0.1 + z * 0.08) * 1.5) * smooth(315, 420, y);
-const inner = bump(loft([
-  [288, CX, 28, AZ - 24, AZ + 26], [320, CX, 46, AZ - 30, AZ + 34],
-  [386, CX, 48, AZ - 32, AZ + 36], [448, CX, 46, AZ - 30, AZ + 34],
-], 4), innerFolds, 1.5);
-add(inner, CREAM, 'chest', { step: 1.65, rough: 0.8 });
-
-// Cream hoodie drawstrings hanging from neckline
-for (const s of [-1, 1]) {
-  const pts: [number, number, number, number][] = [302, 318, 336, 354].map((y, idx) => {
-    const dx = CX + s * (11.5 - idx * 0.7);
-    return [dx, y, frontZ(inner, dx, y) + 1.4, 1.45] as [number, number, number, number];
-  });
-  add(strand(pts, 4), '#f6f5f0', 'chest', { step: 0.9, rough: 0.75, far: false });
-  const tip = pts[pts.length - 1];
-  add(cap([tip[0], tip[1], tip[2]], [tip[0], tip[1] + 4.5, tip[2]], 1.6, 1.4), METAL, 'chest', { step: 0.85, rough: 0.35, metal: 0.45, far: false });
+  add(hoop, GREEN, 'head', { step: 1.1, rough: 0.4, errLo: 1.1 });
 }
 
-// Navy Press ID lanyard + silver clip + 3D Press ID badge card with front decal
-for (const s of [-1, 1]) {
-  const lPts: [number, number, number, number][] = [298, 316, 336, 354, 362].map((y, idx) => {
-    const lx = CX + s * lerp(15.5, 1.5, idx / 4);
-    return [lx, y, frontZ(inner, lx, y) + 1.8, 1.7] as [number, number, number, number];
-  });
-  add(strand(lPts, 4), NAVY, 'chest', { step: 0.95, rough: 0.68, errLo: 1.4 });
+/** High-top sneakers. (dx, dy, dz) moves them from where the male sheet has them. */
+export function sneakers({ B, front, side, back, cx, backCx }: Kit, dx: number, dy: number, dz: number) {
+  const FX = cx + 54 + dx, Z = 668 + dz, Y = (y: number) => y + dy, toe = (s: Solid) => turnY(s, FX, Z, 0.33), sp = (p: Pt[]) => move(p, dz, dy);
+  const fo = cx - 202 + dx, L: Pt[] = [[239, 637], [251, 636], [255, 627], [272, 624], [281, 632], [284, 655], [298, 672], [304, 688], [302, 700], [270, 702], [252, 690], [239, 680]];
+  const bk: Pt[] = [[950, 643], [985, 640], [988, 655], [1002, 670], [1008, 684], [1000, 692], [985, 701], [950, 700], [949, 684], [952, 660]];
+  const Lf = move(L, fo, dy), Lb = move(bk, backCx - 915 + dx, dy), rect = (p: Pt[], m = 5): Decal['rect'] => [Math.min(...p.map((q) => q[0])) - m, Math.min(...p.map((q) => q[1])) - m, Math.max(...p.map((q) => q[0])) + m, Math.max(...p.map((q) => q[1])) + m];
+  const outline = sp([[648, 642], [677, 642], [684, 626], [697, 626], [699, 648], [712, 665], [730, 672], [744, 685], [744, 694], [728, 700], [690, 701], [672, 697], [642, 696], [639, 686], [644, 664], [647, 648]]);
+  const art = (g?: number) => [front(rect(Lf), { min: 2, scale: 3, clip: [Lf], ...(g && { glow: g }) }), front(rect(flipX(Lf, cx)), { min: 2, scale: 3, clip: [flipX(Lf, cx)], ...(g && { glow: g }) }),
+    back(rect(Lb), { min: 1.9, scale: 3, clip: [Lb], ...(g && { glow: g }) }), back(rect(flipX(Lb, backCx)), { min: 1.9, scale: 3, clip: [flipX(Lb, backCx)], ...(g && { glow: g }) }),
+    side(rect(outline), { inner: true, min: 0, scale: 3, clip: [outline], ...(g && { glow: g }) })];
+  const up = art(), low = art(0.35).slice(2);
+  const ring = (y: number, hw: number, z0: number, z1: number, p = 2.6): Ring => [Y(y), FX, hw, z0 + dz, z1 + dz, p];
+  /** Region given as drawn in the side view, before the shoe is turned. */
+  const drawn = (f: F): F => (x, y, z) => f(x, y, Z + (z - Z) * 0.946 - (x - FX) * 0.324);
+  const upper = blend(5, loft([ring(634, 18.5, 647, 690), ring(646, 18.5, 645, 696), ring(656, 19, 644, 704), ring(664, 20, 643, 716), ring(671, 22, 642, 731), ring(679, 24, 641, 741), ring(690, 24.5, 640, 744)], 3), ell([FX + 1, Y(684), 716 + dz], [23.5, 14, 26]));
+  const boot = (s: Solid, c: string, o: Partial<Part> = {}) => B.pair(toe(s), c, (k) => `shin${k}`, { step: 1.2, rough: 0.55, err: 0.22, errLo: 1.7, decals: up, ...o });
+  boot(both(cut(upper, ell([FX, Y(630), 667 + dz], [14.5, 14, 17]), 2), { f: (_x, y) => y - Y(690) }), CREAM);
+  // Sole: heel block and front rocker, wider than the upper, with glowing pads in the paint.
+  const plan = (x: number, z: number) => { const t = smooth(655 + dz, 712 + dz, z), c = Math.max(660 + dz, Math.min(720 + dz, z)); return Math.hypot((x - FX - t) * (23 / lerp(21, 26.5, t)), z - c) - 24.5; };
+  boot({ f: (x, y, z) => { const zz = z - dz, top = zz < 672 ? lerp(676, 682, smooth(640, 672, zz)) : lerp(685, 679, smooth(700, 742, zz)), bot = 703 - 13 * smooth(716, 750, zz) ** 1.4 - 6 * smooth(652, 634, zz) - 3 * smooth(662, 675, zz) * smooth(692, 678, zz), a = plan(x, z) + 2, b = Math.max(Y(top) - y, y - Y(bot)) + 2; return (Math.min(Math.max(a, b), 0) + Math.hypot(Math.max(a, 0), Math.max(b, 0)) - 2) * 0.9; }, b: [FX - 27, Y(675), 634 + dz, FX + 29, Y(704), 747 + dz] }, GREEN, { decals: low, rough: 0.5, errLo: 1.6 });
+  // Tongue, instep straps, ankle lamp, heel cup and heel loop.
+  boot(both(rbox([FX, Y(638), 691 + dz], [14, 15, 6], 4), { f: (_x, y, z) => (z - dz - 698) - (y - Y(640)) * 0.25 }, 1), CREAM, { step: 1.1, decals: art().slice(0, 2).map((d) => ({ ...d, min: 0.9 })) });
+  for (const p of [[[680, 658], [698, 645], [707, 655], [689, 668]], [[695, 672], [712, 656], [722, 665], [706, 677]]] as Pt[][]) boot(band(upper, 2.2, drawn(sideSlab(sp(p), FX - 60, FX + 60).f)), GREEN, { step: 1, errLo: 1 });
+  boot(band(upper, 2.4, (x, y, z) => Math.max(drawn((_x, yy, zz) => Math.hypot(yy - Y(655), zz - 664 - dz) - 8.4)(x, y, z), 6 - Math.abs(x - FX))), GREEN, { step: 0.9, errLo: 1, decals: [side([652 + dz, Y(643), 676 + dz, Y(667)], { inner: true, min: 0.6, scale: 4, glow: 0.5, clip: [sp(Array.from({ length: 16 }, (_, k): Pt => [664 + 8.6 * Math.cos(k * Math.PI / 8), 655 + 8.6 * Math.sin(k * Math.PI / 8)]))] })] });
+  boot(strand([[FX, Y(648), 646 + dz, 3], [FX, Y(636), 642 + dz, 3], [FX, Y(631), 645 + dz, 2.8], [FX, Y(637), 650 + dz, 2.6]], 4), GREEN, { decals: undefined, far: true, errLo: 1.6 });
+  B.pair(loft([[Y(612), FX + 1, 13.5, 654 + dz, 686 + dz], [Y(644), FX + 1, 13, 654 + dz, 686 + dz]], 2), SKIN, (s) => `shin${s}`, { step: 1.5, rough: 0.65 });
 }
-const badgeZ = frontZ(inner, CX, 378) + 2.4;
-add(rbox([CX, 362.5, badgeZ], [3.6, 3.2, 2.2], 0.9), METAL, 'chest', { step: 0.85, rough: 0.3, metal: 0.55, far: false });
-const badgeArt: Decal = {
-  view: 'front', rect: [CX - 12, 363, CX + 12, 396], scale: 6,
-  svg: `<rect x="${CX - 10}" y="365" width="20" height="29" rx="2.5" fill="#f8fafc" stroke="${NAVY}" stroke-width="2.2"/>
-    <rect x="${CX - 8.5}" y="366.5" width="17" height="4.5" rx="1" fill="${NAVY}"/>
-    <rect x="${CX - 6.5}" y="373" width="13" height="10.5" rx="1.4" fill="#dbeafe" stroke="#93c5fd" stroke-width="0.9"/>
-    <circle cx="${CX}" cy="376.8" r="2.4" fill="#64748b"/>
-    <path d="M${CX - 4.2} 383.2 Q${CX} 379.4 ${CX + 4.2} 383.2Z" fill="#64748b"/>
-    <line x1="${CX - 6}" y1="387.5" x2="${CX + 6}" y2="387.5" stroke="#475569" stroke-width="1.6" stroke-linecap="round"/>
-    <line x1="${CX - 4.5}" y1="391" x2="${CX + 4.5}" y2="391" stroke="#94a3b8" stroke-width="1.3" stroke-linecap="round"/>`,
-};
-add(rbox([CX, 379.5, badgeZ], [10.4, 14.5, 1.8], 1.1), '#f4f7fb', 'chest', { step: 0.95, rough: 0.42, decals: [badgeArt] });
 
-// Sculpted cream hoodie hood draped on upper back & wrapping neck collar
-const hoodNeck = cut(
-  loft([[282, CX, 38, AZ - 34, AZ + 29], [296, CX, 43, AZ - 40, AZ + 30], [312, CX, 41, AZ - 38, AZ + 26]], 3),
-  ell([CX, 286, AZ + 7], [26, 28, 28]), 3,
-);
-const hoodBack = loft([
-  [276, CX, 32, AZ - 52, AZ - 16], [292, CX, 43, AZ - 60, AZ - 20],
-  [310, CX, 40, AZ - 56, AZ - 24], [324, CX, 28, AZ - 46, AZ - 26],
-], 5);
-const hoodCrease: F = (x, y, z) =>
-  -1.4 * Math.exp(-(((x - CX) / 8) ** 2)) * smooth(AZ - 34, AZ - 52, z) +
-  0.85 * Math.sin(y * 0.24 + x * 0.08) * smooth(282, 318, y);
-add(bump(blend(6, hoodNeck, hoodBack), hoodCrease, 2), CREAM, 'chest', { step: 1.45, rough: 0.78 });
+/** Bare relaxed hand hanging from the cuff at (x, y) with its middle at z. */
+export function hands({ B }: Kit, x: number, y: number, z: number, color = SKIN) {
+  const o = { step: 1, rough: 0.62, err: 0.2, errLo: 1.4 }, w = (s: 'L' | 'R') => `fore${s}` as const;
+  B.pair(blend(4, loft([[y - 6, x, 10.5, z - 15, z + 10], [y + 6, x + 0.5, 11.5, z - 16, z + 14], [y + 18, x, 10.5, z - 15, z + 16], [y + 26, x - 1, 8.5, z - 14, z + 15]], 3), cap([x - 7, y + 6, z + 10], [x - 11, y + 17, z + 16], 5, 4.6),
+    ...[-10.5, -3, 4.5, 11.5].map((d, k) => strand([[x + 2, y + 21, z + d, 4.6], [x + 1.5, y + 32 - (k === 0 ? 2 : 0), z + d + 1, k === 0 ? 4.2 : 4.6], [x - 3, y + 39 - (k === 0 ? 3 : 0), z + d + 2, 4.2], [x - 9, y + 38 - (k === 0 ? 3 : 0), z + d + 2, 3.8], [x - 10, y + 32, z + d + 1, 3.4]], 3)),
+    strand([[x - 7, y + 12, z + 13, 5.2], [x - 9, y + 23, z + 17, 4.6], [x - 7, y + 33, z + 17, 3.8]], 3)), color, w, o);
+}
 
-// Large glowing green broadcast-wave emblem decal on jacket back
-const backRing: Decal = {
-  view: 'back', rect: [BACK - 50, 328, BACK + 50, 424], glow: true, scale: 5,
-  svg: `<g fill="none" stroke-linecap="round">
-    <circle cx="${BACK}" cy="376" r="8" fill="${GLOW}"/>
-    <circle cx="${BACK}" cy="376" r="4.5" fill="${GLOW_HI}"/>
-    <g stroke="${GLOW}" stroke-width="5.2">
-      <path d="M${BACK - 16} 361 A21 21 0 0 0 ${BACK - 16} 391 M${BACK + 16} 361 A21 21 0 0 1 ${BACK + 16} 391"/>
-      <path d="M${BACK - 26} 351 A33 33 0 0 0 ${BACK - 26} 401 M${BACK + 26} 351 A33 33 0 0 1 ${BACK + 26} 401"/>
-      <path d="M${BACK - 36} 342 A45 45 0 0 0 ${BACK - 36} 410 M${BACK + 36} 342 A45 45 0 0 1 ${BACK + 36} 410"/>
-    </g>
-    <g stroke="${GLOW_HI}" stroke-width="1.9" opacity=".85">
-      <path d="M${BACK - 16} 361 A21 21 0 0 0 ${BACK - 16} 391 M${BACK + 16} 361 A21 21 0 0 1 ${BACK + 16} 391"/>
-      <path d="M${BACK - 26} 351 A33 33 0 0 0 ${BACK - 26} 401 M${BACK + 26} 351 A33 33 0 0 1 ${BACK + 26} 401"/>
-      <path d="M${BACK - 36} 342 A45 45 0 0 0 ${BACK - 36} 410 M${BACK + 36} 342 A45 45 0 0 1 ${BACK + 36} 410"/>
-    </g>
-  </g>`,
-};
-
-// Green varsity jacket shell with cloth bump folds
-const folds: F = (x, y, z) => 0.9 * Math.sin(y * 0.22 + Math.sin(x * 0.07 + z * 0.05) * 2) * smooth(316, 420, y);
-const jacket = loft([
-  [288, CX, 32, AZ - 32, AZ + 26], [306, CX, 56, AZ - 38, AZ + 36], [350, CX, 58, AZ - 40, AZ + 40],
-  [404, CX, 60, AZ - 42, AZ + 44], [434, CX, 57, AZ - 39, AZ + 41],
-], 5);
-const open: F = (x, y, z) => Math.max(x0(x) - lerp(22, 18.5, smooth(294, 336, y)), AZ + 8 - z);
-const shell = bump(cut(jacket, { f: open }, 2), folds);
-add(cut(shell, { f: inflate(jacket, -5).f }, 1), GREEN, 'chest', { step: 1.6, rough: 0.58, err: 0.34, decals: [backRing] });
-
-// Cream ribbed hem with vertical rib grooves & thin green top seam
-const hem = loft([[430, CX, 58, AZ - 39, AZ + 42], [448, CX, 55, AZ - 37, AZ + 40]], 2);
-const hemAt = (a: number, b: number): F => (x, y, z) => Math.max(a - y, y - b, open(x, y, z) < 0 ? 5 : -5);
-const hemRib: F = (x, _y, z) => 0.6 * Math.sin(Math.atan2(x - CX, z - AZ) * 38);
-add(bump(both(cut(hem, inflate(hem, -5)), { f: hemAt(430, 448) }, 0.8), hemRib, 1), CREAM, 'chest', { step: 1.35, rough: 0.82 });
-add(band(hem, 0.9, hemAt(430, 434), 2), GREEN_DK, 'chest', { step: 1.25, rough: 0.68, errLo: 0.9 });
-
-// Silver zipper rails + teeth decals + pull tab + slanted cream pockets hugging shell
-for (const s of [-1, 1]) {
-  const zx = CX + s * 20;
-  const teeth: Decal = {
-    view: 'front', rect: [zx - 6, 298, zx + 6, 450], scale: 4,
-    svg: Array.from({ length: 36 }, (_, k) => `<rect x="${zx - 5}" y="${300 + k * 4.1}" width="10" height="1.8" fill="#34363d"/>`).join(''),
+/** Sonic Megaphone Blaster, measured on the male WEAPON panel (which shows it from the front left, so lengths come from the hanging one). */
+export function megaphone({ B, cx, sole, az }: Kit, size = 0.78) {
+  const W = makeWeaponHelper(cx, sole, az, 1255, 472, size, true), { gz, gy, plate } = W, k = size, C = gy(422);
+  /** Round body along the barrel from panel x `a` (back) to `b` (front), radii in panel pixels. */
+  const turned = (rows: [u: number, r: number][], e = 1): Solid => {
+    const z = rows.map((q) => gz(q[0])), rr = rows.map((q) => q[1] * k), z0 = z[0], z1 = z[z.length - 1], R = Math.max(...rr);
+    return { f: (x, y, zz) => { let i = 0; while (i < z.length - 2 && zz > z[i + 1]) i++; const t = Math.max(0, Math.min(1, (zz - z[i]) / (z[i + 1] - z[i]))), sl = (rr[i + 1] - rr[i]) / (z[i + 1] - z[i]), a = (Math.hypot(x - cx, y - C) - lerp(rr[i], rr[i + 1], t)) / Math.hypot(1, sl) + e, b = Math.max(z0 - zz, zz - z1) + e; return Math.min(Math.max(a, b), 0) + Math.hypot(Math.max(a, 0), Math.max(b, 0)) - e; }, b: [cx - R - 1, C - R - 1, z0 - 1, cx + R + 1, C + R + 1, z1 + 1] };
   };
-  add(strand([300, 332, 368, 404, 432, 448].map((y) => [CX + s * lerp(21, 19, smooth(294, 336, y)), y, frontZ(y > 430 ? hem : jacket, CX + 22 * s, Math.min(y, 446)) - 0.6, 1.9] as [number, number, number, number])), '#ccd0d9', 'chest', { step: 0.95, rough: 0.35, metal: 0.35, errLo: 2.2, decals: [teeth] });
-  add(both(inflate(shell, 1.1), tilt(rbox([CX + s * 42, 400, AZ + 32], [3, 14.5, 36], 1.5), CX + s * 42, 400, s * -0.48), 0.6), CREAM, 'chest', { step: 1, rough: 0.62, errLo: 0.8 });
+  const horn: [number, number][] = [[1212, 21], [1200, 21.5], [1185, 24], [1168, 29], [1150, 36], [1138, 41]], bore: [number, number][] = [[1190, 13], [1168, 21], [1150, 29], [1130, 38], [1112, 40]];
+  const spk = (r: number, x: number, h: number, e = 0.8) => [1, -1].map((s) => discX([cx + s * x, gy(421), gz(1246)], r * k, h, e)), both2 = (f: (s: number) => Solid) => union(f(1), f(-1));
+  const HW = 21 * k, clip = (s: Solid) => s;
+  const list: [Solid, string, Partial<Part>?][] = [
+    [cut(turned(horn, 0.8), turned(bore, 0.2)), '#e4e4d8', { rough: 0.35, errLo: 1.2 }],
+    [cut(turned([[1150, 40], [1146, 45.5], [1124, 47], [1119, 45]], 1), turned(bore, 0.2)), GREEN, { rough: 0.35, metal: 0.15, errLo: 1.7 }],
+    [cut(turned([[1121, 43.5], [1116, 43.5]], 0.6), turned([[1130, 38.5], [1110, 38.5]], 0.1)), GLOW, { glow: 0.95, step: 0.9, errLo: 1.5 }],
+    [cut(turned([[1186, 17], [1168, 24], [1150, 32], [1128, 39.5]], 0.3), turned([[1183, 13], [1168, 19], [1150, 27], [1127, 37.5], [1110, 38]], 0.1)), CHAR, { rough: 0.7, errLo: 1.2 }],
+    [turned([[1188, 11], [1146, 11], [1142, 9]], 1), '#6d7673', { rough: 0.4, metal: 0.3 }],
+    [turned([[1143, 8], [1140, 8]], 0.4), '#87938e', { rough: 0.35, metal: 0.4, far: false }],
+    // Four clips over the rim.
+    [clip(union(...[[0, 1], [0, -1], [1, 0], [-1, 0]].map(([a, b]) => rbox([cx + a * 45 * k, C + b * 45 * k, (gz(1122) + gz(1158)) / 2], [(a ? 4 : 8) * k, (b ? 4 : 8) * k, (gz(1120) - gz(1160)) / 2], 1.2)))), METAL, { rough: 0.35, metal: 0.4, errLo: 1.8 }],
+    [turned([[1213, 23], [1204, 23.5], [1199, 23]], 0.8), '#b9beb9', { rough: 0.3, metal: 0.45 }],
+    // Body, rear cap, speakers, glowing conduits.
+    [both(plate([[1212, 397], [1218, 393], [1262, 392], [1272, 399], [1276, 412], [1275, 432], [1268, 446], [1258, 449], [1218, 450], [1212, 446]], HW, 4), { f: (x, y) => Math.hypot(Math.max(0, Math.abs(x - cx) - 8), Math.max(0, Math.abs(y - C) - 14)) - 11 }, 2), GREEN, { rough: 0.38, metal: 0.15, err: 0.2, errLo: 1 }],
+    [turned([[1288, 13], [1285, 16.5], [1274, 17]], 1.2), '#b4b8b8', { rough: 0.3, metal: 0.5 }],
+    [union(...spk(23.5, HW - 1, 2.6, 1).map((s, i) => cut(s, discX([cx + (i ? -1 : 1) * (HW + 6), gy(421), gz(1246)], 17.5 * k, 7, 0.2)))), '#b4b8b4', { rough: 0.3, metal: 0.45, step: 0.95, errLo: 1.3 }],
+    [union(...spk(18.5, HW - 1.2, 2.2, 0.5).map((s, i) => cut(s, discX([cx + (i ? -1 : 1) * (HW + 6), gy(421), gz(1246)], 15.8 * k, 7, 0.2)))), GLOW, { glow: 0.9, step: 0.8, errLo: 0.9 }],
+    [union(...spk(16.5, HW - 1.2, 1.8, 0.4)), '#2d2b29', { rough: 0.6 }],
+    [both2((s) => ell([cx + s * HW, gy(421), gz(1246)], [2.4, 5.5 * k, 5.5 * k])), '#4a4746', { rough: 0.3, metal: 0.3, step: 0.9 }],
+    [both2((s) => rbox([cx + s * 20.5 * k, gy(427), (gz(1187) + gz(1213)) / 2], [4 * k, 8.5 * k, (gz(1187) - gz(1213)) / 2], 1.6)), CHAR, { rough: 0.6, errLo: 1.2 }],
+    [both2((s) => cap([cx + s * 25 * k, gy(427), gz(1194)], [cx + s * 23 * k, gy(426), gz(1223)], 3.4 * k)), GLOW, { glow: 0.92, step: 0.9, errLo: 1.6 }],
+    // Lower emitter block with its curved tube.
+    [plate([[1176, 458], [1192, 450], [1205, 453], [1211, 468], [1203, 480], [1180, 479], [1174, 470]], 9 * k, 2), CHAR, { rough: 0.6 }],
+    [ell([cx, gy(467), gz(1174)], [6.5 * k, 6.5 * k, 3.5 * k]), GLOW, { glow: 0.9, step: 0.9, errLo: 1.1 }],
+    [both2((s) => strand([[cx + s * 9 * k, gy(467), gz(1194), 3.6 * k], [cx + s * 12 * k, gy(466), gz(1203), 3.6 * k], [cx + s * 13.5 * k, gy(460), gz(1211), 3.6 * k], [cx + s * 13 * k, gy(451), gz(1217), 3.4 * k]], 3)), GLOW, { glow: 0.9, step: 0.9, errLo: 1.7 }],
+    // Carry handle with its glowing front.
+    [cut(plate([[1194, 397], [1206, 379], [1246, 379], [1257, 397]], 7 * k, 1.8), plate([[1215, 393], [1218, 386], [1239, 386], [1243, 393]], 30, 0.8)), CHAR, { rough: 0.55, errLo: 1 }],
+    [plate([[1196.5, 396], [1204, 384], [1209, 384], [1204, 396]], 7.9 * k, 0.8), GLOW, { glow: 0.85, step: 0.9, errLo: 1 }],
+    // Pistol grip, trigger and the silver front handle for the left hand.
+    [plate([[1238, 448], [1258, 448], [1260, 462], [1271, 494], [1266, 501], [1246, 507], [1241, 494], [1244, 482]], 8.5 * k, 2.4), CHAR, { rough: 0.72 }],
+    [plate([[1225, 454], [1232, 454], [1232, 464], [1225, 465]], 3 * k, 0.8), GLOW, { glow: 0.7, step: 0.8, far: false }],
+    [plate([[1218, 466], [1242, 465], [1242, 470], [1220, 471]], 3.4 * k, 0.8), CHAR, { rough: 0.6, far: false }],
+    [union(plate([[1190, 478], [1207, 474], [1212, 483], [1202, 492]], 6.4 * k, 1.4), plate([[1238, 495], [1247, 495], [1249, 504], [1240, 506]], 6.4 * k, 1.2)), CHAR, { rough: 0.6 }],
+    [union(plate([[1201, 490], [1212, 482], [1221, 498], [1214, 506], [1208, 504]], 6 * k, 1.6), plate([[1212, 497], [1246, 494], [1247, 503], [1211, 507]], 6 * k, 1.6)), '#b9bbb6', { rough: 0.32, metal: 0.4, errLo: 1.1 }],
+  ];
+  for (const [s, c, o] of list) B.add(s, c, 'gunR', { step: 1.1, rough: 0.45, err: 0.24, errLo: 1.6, ...o });
 }
-add(rbox([CX + 20, 444, frontZ(hem, CX + 21, 444) + 1.6], [2.4, 5.5, 1.5], 0.8), METAL, 'chest', { step: 0.85, rough: 0.3, metal: 0.55, far: false });
 
-// Dark charcoal backpack/harness straps curving over both shoulders (leaving back emblem unobstructed)
-pair(band(jacket, 2.5, (x, y, z) => Math.max(Math.abs(x - (CX + 44)) - 5.8, 294 - y, y - 410, AZ - 16 - z), 2), STRAP, () => 'chest', { step: 1.25, rough: 0.72, errLo: 1.1 });
-pair(rbox([CX + 44, 336, frontZ(jacket, CX + 44, 336) + 2.5], [7, 4.2, 2.6], 1.1), METAL, () => 'chest', { step: 0.95, rough: 0.35, metal: 0.5, far: false });
-pair(rbox([CX + 44, 362, frontZ(jacket, CX + 44, 362) + 2.5], [7, 4.2, 2.6], 1.1), METAL, () => 'chest', { step: 0.95, rough: 0.35, metal: 0.5, far: false });
+// ================================================================ CASS male
+const CX = 202, BACK = 915, AZ = 681, SOLE = 703, SCALE = 0.00506;
+const B = makeBuilder(CX, BACK, AZ), { add, pair, x0 } = B, brush = brushes('cass-m', CX, AZ, BACK), { front, side, back } = brush;
+const K: Kit = { B, ...brush, cx: CX, backCx: BACK, az: AZ, sole: SOLE };
+const HAIR = '#3b2c25';
+const armW = B.armW(302, 372), legW = B.legW(478, 556), pantsW = B.pantsW(478, 556);
 
-// ---------------------------------------------------------------- arms, glowing shoulder patches, sleeve trim, ribbed cuffs & bare hands
-const sleeve = bump(loft([
-  [302, CX + 56, 15, AZ - 24, AZ + 16], [320, CX + 66, 21, AZ - 28, AZ + 18],
-  [358, CX + 76, 22, AZ - 28, AZ + 18], [398, CX + 82, 22, AZ - 26, AZ + 18], [432, CX + 85, 17.5, AZ - 22, AZ + 16],
-], 5), (x, y, z) => 1.0 * Math.sin(y * 0.3 + x * 0.1 + Math.sin(z * 0.12) * 1.5) * (smooth(358, 390, y) + 0.3));
-pair(sleeve, CREAM, armW, { step: 1.55, rough: 0.66 });
+// ---------------------------------------------------------------- head
+const skull = loft([[156, CX, 18, 670, 706], [170, CX, 34, 654, 728], [186, CX + 0.5, 36.5, 650, 735], [200, CX + 0.5, 34.5, 652, 736], [214, CX + 0.5, 33, 656, 734], [226, CX + 0.5, 31.5, 662, 733.5], [236, CX + 0.5, 29, 670, 733.5], [246, CX + 0.5, 23, 682, 732], [253, CX + 0.5, 16, 692, 729.5], [259.5, CX + 0.5, 7, 703, 725]], 4);
+const face = blend(5, cut(cut(skull, ell([CX - 18, 212, 740], [11, 7, 7]), 5), ell([CX + 18, 212, 740], [11, 7, 7]), 5),
+  cap([CX, 214, 731], [CX, 226, 736], 2.2, 3), ell([CX, 228.5, 736], [5.2, 4, 5.2]), ell([CX, 241, 730], [11, 5, 4.5]), ell([CX, 254, 723.5], [8, 5, 5.5]));
+add(face, SKIN, 'head', { step: 1.1, rough: 0.62, err: 0.16, errLo: 1.2, decals: [
+  front([164, 176, 242, 262], { min: 0.5, scale: 6, trim: 2, fade: 4, clip: [[[186, 178], [190, 197], [194, 197], [192, 181], [225, 179], [232, 188], [237, 200], [236, 218], [233, 232], [229, 242], [221, 251], [212, 258], [204, 260.5], [195, 259], [184, 251], [176, 242], [172, 230], [169, 214], [168, 200], [174, 190], [181, 182]]] })] });
+add(loft([[236, CX, 18.5, 664, 700], [256, CX, 20, 660, 702], [268, CX, 24, 656, 710], [282, CX, 27, 654, 716], [298, CX, 26, 654, 716]], 3), SKIN, (_x, y) => ['chest', 'head', smooth(276, 254, y)], { step: 1.4, rough: 0.65, decals: [front([174, 252, 230, 292], { min: 0.8, scale: 3, trim: 2, fade: 4, clip: [[[186, 262], [202, 266], [218, 262], [220, 270], [202, 288], [184, 270]]] })] });
 
-// Glowing green broadcast-ring circular patch decals on BOTH outer shoulders
-const patchArt: Decal = {
-  view: 'side', rect: [AZ - 22, 333, AZ + 12, 367], glow: true, scale: 6,
-  svg: `<g fill="none" stroke-linecap="round">
-    <circle cx="${AZ - 5}" cy="350" r="12.5" fill="${GREEN}" stroke="${GLOW}" stroke-width="2.1"/>
-    <circle cx="${AZ - 5}" cy="350" r="2.7" fill="${GLOW_HI}"/>
-    <path d="M${AZ - 10} 345.5 A6.5 6.5 0 0 0 ${AZ - 10} 354.5 M${AZ} 345.5 A6.5 6.5 0 0 1 ${AZ} 354.5" stroke="${GLOW}" stroke-width="2.1"/>
-    <path d="M${AZ - 13} 342.5 A10 10 0 0 0 ${AZ - 13} 357.5 M${AZ + 3} 342.5 A10 10 0 0 1 ${AZ + 3} 357.5" stroke="${GLOW_HI}" stroke-width="1.9"/>
-  </g>`,
-};
-pair(band(sleeve, 1.9, (x, y, z) => Math.max(Math.hypot(y - 350, z - (AZ - 5)) - 14.2, CX + 62 - x), 2), GREEN, armW, { step: 1.1, rough: 0.48, decals: [patchArt] });
-
-// Green mid-arm panel + dark vertical forearm trim stripe down outer sleeves
-pair(band(sleeve, 1.5, (x, y, z) => Math.max(Math.abs(y - 384) - 12, Math.abs(z - (AZ - 5)) - 9, CX + 68 - x), 2), GREEN, armW, { step: 1.25, rough: 0.58, errLo: 1.1 });
-pair(band(sleeve, 1.4, (x, y, z) => Math.max(394 - y, y - 428, Math.abs(z - (AZ - 5)) - 5.2, CX + 72 - x), 2), STRAP, armW, { step: 1.2, rough: 0.72, errLo: 1.1 });
-
-// Green ribbed wrist cuffs & bare hands
-const cuff = bump(loft([[424, CX + 85, 20, AZ - 24, AZ + 18], [442, CX + 85, 17.5, AZ - 22, AZ + 16]], 3), (x, _y, z) => 0.65 * Math.sin(Math.atan2(x - (CX + 85), z - (AZ - 3)) * 20), 1);
-pair(cuff, GREEN, (s) => `fore${s}`, { step: 1.3, rough: 0.72 });
-addHands(B, CX + 85, 440, AZ - 4, SKIN, SKIN, false);
-
-// ---------------------------------------------------------------- cargo pants, green thigh-harness straps, leg stripes & neon-sole sneakers
-const { legs } = addPants(B, {
-  hipY: 454, crotchY: 488, kneeY: 554, ankleY: 612, legX: CX + 34, legWBase: 26,
-  color: PANTS, pantsW, legW, beltColor: DARK, buckleColor: METAL,
-  cargoColor: '#25272b', cargoFlapColor: '#34373d',
-});
-
-// Green thigh-harness straps (horizontal wrap + front hip-to-thigh drop strap + buckles + dangling outer tab)
-const thighSlant = (y: number, k: number, h: number): F => (x, yy) => Math.max(Math.abs(yy - y - (CX + 34 - x) * k) - h, CX + 4 - x);
-pair(band(legs, 2.2, thighSlant(518, 0.14, 6.2)), GREEN, legW, { step: 1.35, rough: 0.58, errLo: 1.2 });
-pair(band(legs, 2.1, (x, y, z) => Math.max(Math.abs(x - (CX + 29) - (y - 472) * 0.1) - 4.8, 456 - y, y - 518, AZ - z)), GREEN, legW, { step: 1.3, rough: 0.58, errLo: 1.2 });
-for (const [bx, by] of [[CX + 29, 476], [CX + 33, 514]]) {
-  const bz = frontZ(legs, bx, by) + 2.5;
-  pair(tilt(cut(rbox([bx, by, bz], [6.6, 6.2, 2.2], 1.4), rbox([bx, by, bz], [4, 3.6, 8], 0.9)), bx, by, -0.1), METAL, legW, { step: 0.95, rough: 0.32, metal: 0.5, far: false });
-}
-// Vertical green outer leg stripe + cargo pouch clasp & dangling strap tail
-pair(band(legs, 1.4, (x, y, z) => Math.max(Math.abs(z - (AZ - 4)) - 4.2, CX + 40 - x, 466 - y, y - 610)), GREEN, legW, { step: 1.35, rough: 0.62, errLo: 1.2 });
-pair(rbox([CX + 66, 512, AZ - 4], [2.4, 5.5, 4.5], 1), METAL, (s) => `thigh${s}`, { step: 0.95, rough: 0.32, metal: 0.48, far: false });
-pair(strand([[CX + 62, 528, AZ - 4, 2.8], [CX + 65, 548, AZ - 4, 2.6], [CX + 68, 566, AZ - 3, 2.2]], 4), GREEN, (s) => `thigh${s}`, { step: 1.1, rough: 0.62, errLo: 1.4 });
-
-// White-and-green chunky sneakers with glowing neon-green soles
-addBoots(B, CX + 38, AZ - 6, 612, SOLE, CREAM, GREEN, '#d8dce3', '#4ade80', 'sneaker');
-
-// ---------------------------------------------------------------- weapon: Sonic Megaphone Blaster (gunR, two-handed)
-const W = makeWeaponHelper(CX, SOLE, AZ, 1252, 482, 0.82, true);
-const my = W.gy(428), zBack = W.gz(1212), zFront = W.gz(1130);
-const gun: [Solid, string, Partial<Part>?][] = [
-  // Hollow flared cream megaphone cone + acoustic dark inner funnel
-  [cut(coneZ(CX, my, zBack, zFront, 16, 33, 2), coneZ(CX, my, zBack + 14, zFront + 10, 8, 28, 1.5), 1.5), CREAM, { rough: 0.44 }],
-  [cut(coneZ(CX, my, zBack + 10, zFront - 3, 12, 27.5, 1.2), coneZ(CX, my, zBack + 14, zFront + 6, 7.5, 25.5, 1), 1), DARK, { rough: 0.6 }],
-  // Green flared outer rim collar + 4 rim clamp ribs
-  [cut(coneZ(CX, my, zFront - 9, zFront + 2.5, 32, 35.8, 2), coneZ(CX, my, zFront - 12, zFront + 6, 25.5, 29, 1), 1), GREEN, { rough: 0.36, metal: 0.28 }],
-  [rbox([CX, my - 33, zFront - 4], [4.5, 4, 9], 1.5), GREEN_DK, { rough: 0.4 }],
-  [rbox([CX, my + 33, zFront - 4], [4.5, 4, 9], 1.5), GREEN_DK, { rough: 0.4 }],
-  [rbox([CX - 33, my, zFront - 4], [4, 4.5, 9], 1.5), GREEN_DK, { rough: 0.4 }],
-  [rbox([CX + 33, my, zFront - 4], [4, 4.5, 9], 1.5), GREEN_DK, { rough: 0.4 }],
-  // Glowing neon-green inner emitter ring + central phase plug emitter
-  [cut(coneZ(CX, my, zFront - 13, zFront - 1, 23.5, 28.5, 1), coneZ(CX, my, zFront - 15, zFront + 3, 20, 24.5, 0.8), 0.6), GLOW, { glow: 0.98, rough: 0.14 }],
-  [coneZ(CX, my, zBack + 8, zFront - 16, 10, 6.5, 1.5), DARK, { rough: 0.42, metal: 0.3 }],
-  [coneZ(CX, my, zFront - 18, zFront - 13, 6.6, 4.4, 0.8), GLOW_HI, { glow: 0.98, rough: 0.12 }],
-  // Rear green & charcoal amplifier housing
-  [W.plate([[1208, 400], [1282, 400], [1286, 412], [1286, 448], [1278, 456], [1208, 456]], 16.5, 3.2), GREEN, { rough: 0.4, metal: 0.25 }],
-  [W.plate([[1214, 406], [1276, 406], [1280, 446], [1214, 446]], 17.2, 2.2), DARK, { rough: 0.65 }],
-  [W.plate([[1278, 410], [1292, 414], [1292, 444], [1278, 448]], 12.5, 2), METAL, { rough: 0.35, metal: 0.48 }],
-  // Circular side speaker woofer on both sides (green bezel + dark cone + glowing green ring + center dome)
-  [discX([CX, W.gy(428), W.gz(1248)], 18.5, 18.8, 2.2), GREEN, { rough: 0.36, metal: 0.32 }],
-  [discX([CX, W.gy(428), W.gz(1248)], 15.2, 19.6, 1.4), DARK, { rough: 0.48, metal: 0.25 }],
-  [cut(discX([CX, W.gy(428), W.gz(1248)], 13.8, 20.4, 0.8), discX([CX, W.gy(428), W.gz(1248)], 10.6, 26, 0.5)), GLOW, { glow: 0.94, rough: 0.15 }],
-  [discX([CX, W.gy(428), W.gz(1248)], 6.5, 20.6, 1.2), METAL, { rough: 0.32, metal: 0.52, far: false }],
-  // Glowing green side sonic conduits with metallic collars + curved lower energy pipe
-  [cap([CX + 18, my, W.gz(1224)], [CX + 18, my, W.gz(1176)], 3.8, 3.8), GLOW, { glow: 0.92, rough: 0.16 }],
-  [cap([CX - 18, my, W.gz(1224)], [CX - 18, my, W.gz(1176)], 3.8, 3.8), GLOW, { glow: 0.92, rough: 0.16 }],
-  [cap([CX + 18, my, W.gz(1226)], [CX + 18, my, W.gz(1218)], 5, 5), METAL, { rough: 0.35, metal: 0.5, far: false }],
-  [cap([CX - 18, my, W.gz(1226)], [CX - 18, my, W.gz(1218)], 5, 5), METAL, { rough: 0.35, metal: 0.5, far: false }],
-  [cap([CX + 18, my, W.gz(1182)], [CX + 18, my, W.gz(1174)], 5, 5), METAL, { rough: 0.35, metal: 0.5, far: false }],
-  [cap([CX - 18, my, W.gz(1182)], [CX - 18, my, W.gz(1174)], 5, 5), METAL, { rough: 0.35, metal: 0.5, far: false }],
-  [strand([[CX, W.gy(448), W.gz(1184), 3.4], [CX, W.gy(466), W.gz(1210), 3.4], [CX, W.gy(458), W.gz(1234), 3.2]], 4), GLOW, { glow: 0.9, rough: 0.18 }],
-  // Hollow top carry handle
-  [cut(W.plate([[1212, 378], [1274, 378], [1280, 402], [1206, 402]], 6.2, 2.2), W.plate([[1222, 386], [1264, 386], [1268, 399], [1218, 399]], 12, 1.4)), GREEN, { rough: 0.42 }],
-  [W.plate([[1222, 377], [1264, 377], [1264, 386], [1222, 386]], 7, 1.8), DARK, { rough: 0.72 }],
-  // Guarded trigger grip (dark pistol grip + metallic hollow D-guard + trigger)
-  [W.plate([[1240, 454], [1264, 454], [1272, 502], [1248, 505]], 7.5, 2.4), DARK, { rough: 0.72 }],
-  [cut(W.plate([[1198, 452], [1252, 452], [1260, 505], [1224, 506], [1192, 476]], 5.2, 2), W.plate([[1207, 460], [1244, 460], [1248, 496], [1228, 496], [1204, 473]], 12, 1.4)), METAL, { rough: 0.38, metal: 0.45 }],
-  [W.plate([[1232, 458], [1240, 458], [1235, 475], [1228, 474]], 2.2, 0.8), DARK, { rough: 0.55, far: false }],
+// ---------------------------------------------------------------- hair
+const hairArt = [
+  front([134, 128, 254, 206], { trim: 2.4, scale: 5, clip: [[[142, 183], [150, 176], [144, 161], [156, 163], [166, 152], [164, 138], [172, 146], [191, 143], [194, 134], [204, 143], [217, 142], [227, 151], [232, 164], [240, 176], [241, 190], [238, 198], [233, 188], [225, 178], [205, 180], [192, 178], [192, 195], [184, 187], [180, 181], [172, 190], [167, 200], [160, 190], [146, 189]]] }),
+  back([866, 128, 984, 244], { trim: 2.4, scale: 4, clip: [[[878, 180], [887, 166], [900, 158], [915, 156], [934, 159], [948, 168], [956, 182], [953, 198], [947, 220], [938, 238], [893, 238], [883, 220], [876, 196]], [[891, 151], [900, 143], [914, 144], [924, 135], [928, 144], [942, 146], [953, 140], [951, 153], [940, 151], [915, 146], [898, 150]], [[958, 163], [973, 161], [964, 178], [975, 186], [964, 189], [962, 176]]] }),
+  side([632, 132, 752, 246], { trim: 2.4, scale: 4, clip: [[[698, 153], [699, 137], [709, 147], [726, 152], [725, 143], [736, 158], [744, 170], [740, 181], [747, 190], [744, 197], [738, 184], [733, 181], [729, 197], [721, 183], [707, 191], [701, 199], [690, 192], [690, 172]], [[649, 153], [656, 158], [674, 152], [670, 166], [667, 194], [659, 206], [658, 219], [670, 240], [662, 230], [650, 206], [643, 202], [646, 192], [636, 184], [646, 180], [656, 164]]] }),
 ];
-for (const [s, c, o] of gun) add(s, c, 'gunR', { step: 1.2, rough: 0.45, err: 0.3, ...o });
+const hairline: F = (x, y, z) => { const u = x0(x); return z > 700 ? y - lerp(181, 198, smooth(20, 35, u)) : y - lerp(246, 206, smooth(668, 700, z)); };
+const capHair = both(loft([[149, CX, 16, 668, 712], [154, CX, 27, 660, 727], [164, CX, 37, 652, 739], [176, CX, 41, 646, 742.5], [188, CX, 41.5, 644, 740], [202, CX, 39, 647, 726], [214, CX, 35, 652, 712], [228, CX, 28.5, 660, 700], [240, CX, 21, 668, 690]], 4), { f: hairline }, 3);
+const lk = (...p: [number, number, number, number][]) => leaf(p, [CX, 205, 690], 0.55, 8, 1);
+const mop = union(capHair,
+  // top flicks: the two left ones, the crown and the right one
+  lk([196, 160, 730, 9], [182, 152, 720, 11], [170, 149, 706, 7], [164, 138, 694, 0]), lk([204, 158, 726, 9], [200, 149, 714, 10], [196, 145, 705, 6], [193, 134, 698, 0]), lk([212, 160, 734, 8], [220, 154, 733, 8], [220, 149, 730, 5], [216, 141, 725, 0]),
+  lk([188, 164, 734, 9], [169, 162, 722, 12], [156, 167, 706, 8], [144, 160, 692, 0]), lk([184, 172, 736, 9], [166, 176, 724, 12], [156, 184, 710, 8], [142, 183, 696, 0]),
+  // front sweep and the loose strand over the forehead
+  lk([206, 162, 737, 9], [192, 164, 742, 11], [184, 174, 740, 8], [191, 194, 737.5, 0]), lk([204, 160, 737, 9], [212, 164, 743, 11], [212, 174, 743, 8], [206, 182, 740, 0]), lk([210, 162, 736, 9], [225, 166, 735, 11], [234, 178, 727, 7], [238, 193, 716, 0]), lk([188, 166, 737, 8], [176, 176, 733, 9], [171, 186, 725, 6], [168, 200, 714, 0]), lk([214, 168, 740, 6], [216, 176, 745, 6], [214, 183, 747, 4], [211, 195, 743, 0]),
+  // back of the head
+  lk([204, 158, 680, 10], [206, 157, 668, 9], [206, 158, 660, 6], [207, 153, 649, 0]), lk([200, 164, 664, 12], [196, 174, 651, 11], [193, 182, 645, 7], [190, 185, 636, 0]), lk([210, 166, 662, 12], [214, 182, 648, 11], [216, 193, 645, 7], [217, 203, 642, 0]),
+  lk([190, 164, 666, 12], [180, 182, 653, 11], [176, 194, 650, 7], [172, 206, 650, 0]), lk([216, 164, 668, 12], [226, 182, 655, 11], [230, 193, 652, 7], [233, 205, 652, 0]), lk([202, 170, 656, 12], [203, 186, 645, 10], [203, 197, 644, 6], [203, 208, 648, 0]));
+add(mop, HAIR, 'head', { step: 1.1, rough: 0.55, err: 0.24, errLo: 1.9, decals: hairArt, guide: capHair });
+headphones(K, [42, 218, 677], 20, [187, 48, 38.5], (y) => 681 + (180 - y) * 0.3, 180, [14, 7.4]);
+
+// ---------------------------------------------------------------- hoodie, varsity jacket
+const torso = loft([[270, CX, 36, 654, 700], [276, CX, 60, 646, 712], [283, CX, 71, 640, 720], [296, CX, 71, 637, 725], [320, CX, 66, 635, 730], [345, CX, 64, 635, 733], [380, CX, 66, 633, 737], [405, CX, 69.5, 631, 740], [418, CX, 68, 634, 740], [426, CX, 65, 638, 738]], 4);
+const gapAt = (y: number) => (y < 300 ? lerp(25, 20.5, smooth(272, 300, y)) : lerp(20.5, 31, smooth(300, 440, y)));
+const inner = inflate(torso, -4), openV: F = (x, y, z) => (z > 690 ? y - (291 - x0(x) * 1.08) : -9);
+const bodyArt: Pt[][] = [[[182, 306], [187, 295], [202, 299], [217, 295], [222, 306], [231, 428], [172, 428]]], badge: Pt[] = [[190, 355], [214, 355], [215, 395], [189, 395]];
+add(cut(inner, { f: openV }, 1.5), CREAM, 'chest', { step: 1.4, rough: 0.8, err: 0.24, errLo: 2.2, decals: [front([168, 272, 236, 432], { min: 0.6, scale: 4, clip: bodyArt, hide: [badge] })] });
+const backArt = back([842, 268, 988, 428], { min: 0.8, scale: 3, clip: [[[846, 282], [868, 276], [884, 292], [900, 304], [915, 309], [930, 304], [948, 292], [962, 276], [986, 282], [978, 330], [976, 370], [982, 402], [976, 420], [854, 420], [848, 402], [854, 370], [852, 330]]] });
+add(both(cut(torso, inflate(torso, -7)), { f: (x, y, z) => (z > 690 ? gapAt(y) - x0(x) : -9) }, 0.8), GREEN_DK, 'chest', { step: 1.35, rough: 0.6, err: 0.24, errLo: 2, decals: [
+  front([128, 268, 276, 428], { min: 0.4, scale: 3, clip: [[[134, 284], [144, 275], [160, 280], [172, 292], [177, 302], [173, 360], [168, 426], [140, 420], [134, 404], [140, 380], [146, 360], [147, 340], [141, 320]], [[270, 284], [260, 275], [244, 280], [230, 292], [226, 302], [230, 360], [236, 426], [264, 420], [270, 404], [264, 380], [258, 360], [257, 340], [263, 320]]] }), backArt] });
+const zipArt = front([160, 256, 244, 446], { min: 0.5, scale: 4, trim: 0.6, clip: [[[160, 262], [173, 278], [182, 300], [179, 360], [173, 446], [166, 446], [171, 360], [176, 304], [166, 284], [152, 268]], [[244, 262], [231, 278], [222, 300], [225, 360], [229, 430], [236, 430], [232, 360], [227, 304], [238, 284], [252, 268]]] });
+add(band(torso, 0.8, (x, y, z) => Math.max(Math.abs(x0(x) - gapAt(y) - 2.4) - 2.3, 296 - y, 700 - z)), METAL, 'chest', { step: 0.95, rough: 0.4, metal: 0.3, errLo: 1.2, decals: [zipArt] });
+// Ribbed hem, zip pull and pockets.
+const hem = loft([[421, CX, 66, 637, 739], [443, CX, 64.5, 639, 737]], 2);
+add(hem, CREAM, 'chest', { step: 1.3, rough: 0.8, errLo: 1.1, decals: [front([132, 418, 272, 446], { min: 0.4, scale: 3, trim: 1.2, clip: [[[137, 424], [158, 428], [160, 419], [244, 419], [246, 428], [267, 424], [266, 438], [244, 443], [202, 443], [160, 443], [138, 438]]] }), back([846, 418, 984, 446], { min: 0.7, scale: 3, trim: 2, clip: [[[854, 423], [915, 428], [976, 423], [976, 437], [915, 443], [854, 437]]] })] });
+add(tilt(rbox([231.5, 446, frontZ(hem, 231.5, 440) - 0.6], [3.6, 12, 1.6], 1), 231.5, 446, -0.14), METAL, 'chest', { step: 0.9, rough: 0.3, metal: 0.5, errLo: 1.2, decals: [front([222, 430, 240, 460], { min: 1.5, scale: 5, clip: [[[226, 433], [232, 433], [236, 457], [229, 458]]] })] });
+// Badge on its lanyard, and the hood's cords.
+add(rbox([202, 375.5, frontZ(torso, 202, 375) - 2.5], [12.8, 19.6, 1.8], 1.2), '#4c7aa8', 'chest', { step: 1, rough: 0.35, errLo: 1.2, decals: [front([186, 353, 218, 398], { min: 1.6, scale: 7, trim: 1.4, clip: [[[190, 356], [214, 356], [214, 395], [190, 395]]] })] });
+add(rbox([202, 350, frontZ(torso, 202, 350) - 3], [3.4, 7, 2.4], 1), METAL, 'chest', { step: 0.9, rough: 0.35, metal: 0.4, far: false, decals: [front([196, 341, 208, 361], { min: 1.5, scale: 5, clip: [[[198, 343], [206, 343], [205, 359], [199, 359]]] })] });
+for (const s of [-1, 1]) add(strand([[CX + s * 13.5, 283, 721, 2], [CX + s * 13.4, 300, 724, 2.1], [CX + s * 13, 318, 727, 1.8], [CX + s * 12.6, 330, 729, 1.2]], 4), '#f1efe4', 'chest', { step: 0.9, rough: 0.75, errLo: 1.4 });
+
+// Hood: a hollow collar around the neck, high behind, and the rest hanging as a pouch down the back.
+const hoodRing = loft([[238, CX, 38, 642, 700], [246, CX, 48, 637, 700], [256, CX, 52, 632, 702], [268, CX, 57.5, 626, 704], [276, CX, 55, 626, 708], [286, CX, 42, 630, 714], [298, CX, 30, 636, 716]], 3);
+const hoodHole = loft([[228, CX, 37, 652, 718], [246, CX, 34, 655, 716], [262, CX, 27, 658, 722], [276, CX, 21, 660, 726], [290, CX, 7, 690, 730], [296, CX, 3, 700, 730]], 1);
+const hoodLip: F = (_x, y, z) => 241 + Math.max(0, z - 646) * 0.4 + Math.max(0, z - 700) * 0.35 - y;
+const pouch = both(loft([[246, CX, 44, 636, 672], [262, CX, 53, 627, 676], [278, CX, 58, 623, 676], [294, CX, 50, 626, 668], [308, CX, 36, 632, 660]], 6), slab([[146, 266], [152, 256], [156, 246], [175, 238], [229, 238], [248, 246], [252, 256], [259, 268], [252, 277], [236, 293], [218, 304], [202, 307.5], [186, 304], [168, 293], [153, 277]], 'z', 600, 690, 2), 4);
+const hoodArt = [
+  back([852, 234, 978, 312], { min: 0.5, scale: 3.5, fade: 8, clip: [[[862, 266], [869, 250], [892, 242], [915, 240], [938, 242], [961, 250], [969, 268], [952, 286], [934, 300], [915, 306], [896, 300], [878, 286]]] }),
+];
+const folds: F = (x, y, z) => (0.9 * Math.sin(y * 0.33 + Math.abs(x - CX) * 0.07) + 0.5 * Math.sin(y * 0.6 - x * 0.04)) * smooth(256, 268, y) * smooth(700, 660, z);
+add(bump(both(cut(blend(8, hoodRing, pouch), hoodHole, 3), { f: hoodLip }, 3), folds, 2), CREAM, 'chest', { step: 1.25, rough: 0.8, err: 0.24, errLo: 2, decals: hoodArt });
+// Jacket collar: folded open in front of the hood, meeting the zip.
+const colRing = loft([[256, CX, 55, 640, 733, 2.6], [268, CX, 53, 640, 733, 2.6], [282, CX, 46, 640, 731, 2.5], [302, CX, 38, 640, 731]], 1);
+add(both(cut(colRing, inflate(colRing, -3.2)), { f: (x, y, z) => Math.max(259 + Math.max(0, z - 698) * 0.42 - y, lerp(42, 20, smooth(258, 303, y)) - x0(x), 702 - z, y - 302) }, 1.4), GREEN, 'chest', { step: 1, rough: 0.6, errLo: 1.1 });
+pair(strand([275, 281, 287, 294, 300].map((y): [number, number, number, number] => { const x = CX + lerp(42, 20, smooth(258, 303, y)) + 1; return [x, y, frontZ(colRing, x, y) - 0.6, 1.7]; }), 2), METAL, () => 'chest', { step: 0.9, rough: 0.35, metal: 0.4, errLo: 1.2 });
+// Backpack straps run from the front up and over the shoulder.
+const strapArt = [front([134, 268, 270, 350], { min: 0.5, scale: 4, trim: 1.4, clip: [[[146, 274], [158, 274], [155, 300], [149, 344], [140, 340], [142, 300]], [[258, 274], [246, 274], [249, 300], [256, 344], [265, 340], [262, 300]]] })];
+pair(band(torso, 3, (x, y, z) => Math.max(Math.abs(x0(x) - lerp(51, 60, smooth(276, 344, y))) - lerp(8, 6, smooth(290, 344, y)), y - 344, 646 - z)), STRAP, () => 'chest', { step: 1.1, rough: 0.7, errLo: 1.6, decals: strapArt });
+pair(band(torso, 3.9, (x, y, z) => Math.max(frame(CX + 55, 302, 9, 6.8, 3)(x, y, z), 690 - z), 4), METAL, () => 'chest', { step: 0.95, rough: 0.35, metal: 0.45, errLo: 1.1 });
+
+// ---------------------------------------------------------------- arms
+const sleeve = bump(loft([[281, CX + 68, 8, 656, 684], [290, CX + 70, 14, 647, 692], [304, CX + 71, 18, 643, 697], [320, CX + 74, 20.5, 643, 698], [340, CX + 78.5, 21.8, 643, 696], [360, CX + 85, 23.5, 642, 693], [380, CX + 89.5, 24.5, 643, 695], [400, CX + 95, 26, 647, 700], [412, CX + 96.5, 25, 650, 700], [422, CX + 97, 21, 654, 697], [429, CX + 98, 14, 660, 692]], 4), (x, y, z) => 0.8 * Math.sin(y * 0.26 + x * 0.1 + Math.sin(z * 0.12) * 1.5) * smooth(350, 380, y));
+const disc: Pt[] = Array.from({ length: 28 }, (_, k): Pt => [669 + 19.6 * Math.cos(k * Math.PI / 14), 316.5 + 20 * Math.sin(k * Math.PI / 14)]);
+const slF: Pt[] = [[277, 292], [272, 304], [276, 325], [288, 338], [296, 344], [300, 364], [306, 384], [310, 404], [312, 416], [296, 424], [282, 420], [276, 400], [271, 376], [266, 356], [267, 330], [270, 306]];
+const slB: Pt[] = [[992, 292], [989, 310], [994, 326], [1004, 338], [1008, 346], [1014, 362], [1020, 384], [1026, 404], [1022, 418], [1008, 424], [994, 420], [988, 400], [980, 376], [978, 350], [980, 330], [986, 306]];
+pair(sleeve, CREAM, armW, { step: 1.4, rough: 0.7, err: 0.26, errLo: 2.1, decals: [
+  side([638, 278, 706, 434], { min: 1.75, scale: 3, hide: [disc], clip: [[[646, 304], [654, 292], [669, 287], [684, 292], [694, 306], [697, 330], [694, 346], [690, 360], [693, 380], [699, 402], [696, 418], [680, 424], [666, 430], [656, 420], [650, 402], [644, 380], [643, 340]]] }),
+  front([246, 280, 326, 432], { min: 0.3, clip: [slF] }), front([78, 280, 158, 432], { min: 0.3, mirror: true, clip: [slF] }), back([960, 280, 1038, 432], { min: 0.3, clip: [slB] }), back([792, 280, 870, 432], { min: 0.3, mirror: true, clip: [slB] })] });
+pair(band(sleeve, 1.3, (x, y, z) => Math.max(Math.hypot((z - 669) / 19.2, (y - 316.5) / 19.6) * 19.4 - 19.4, CX + 72 - x)), GREEN, armW, { step: 1, rough: 0.5, errLo: 0.8, decals: [side([644, 292, 694, 341], { min: 0, scale: 5, trim: 0.8, glow: 0.3, clip: [disc] })] });
+pair(loft([[417, CX + 98.5, 18, 660, 698], [424, CX + 99.5, 18.5, 662, 700], [440, CX + 99.5, 16.5, 665, 699]], 3), GREEN, (s) => `fore${s}`, { step: 1.2, rough: 0.75, errLo: 1.3, decals: [side([654, 412, 706, 446], { min: 1.6, scale: 3, clip: [[[666, 431], [694, 424], [698, 437], [671, 446]]] }), front([280, 414, 324, 446], { min: 0.6, scale: 3, clip: [[[287, 424], [316, 422], [316, 438], [288, 436]]] }), front([80, 414, 124, 446], { min: 0.6, scale: 3, mirror: true, clip: [[[287, 424], [316, 422], [316, 438], [288, 436]]] })] });
+hands(K, CX + 99, 440, 684);
+
+// ---------------------------------------------------------------- trousers
+const leg = loft([[456, CX + 33, 30, 644, 728], [480, CX + 34, 32.5, 651, 726], [500, CX + 34.5, 31, 652, 724], [520, CX + 38, 28.5, 653, 719], [540, CX + 43.5, 29.5, 650, 716], [553, CX + 45, 28.5, 649, 713], [563, CX + 47, 27.5, 645, 710], [577, CX + 50, 31, 641, 703], [590, CX + 51, 27, 644, 703], [600, CX + 50.5, 22.5, 647, 697], [607, CX + 53.5, 17.5, 651, 691], [621, CX + 54.5, 15.5, 653, 689]], 3);
+const seat = loft([[436, CX, 60, 643, 730], [452, CX, 62, 643, 729], [470, CX, 64, 647, 727], [484, CX, 57, 652, 724], [494, CX, 38, 660, 712]], 5);
+const legs = blend(6, seat, leg, mirror(leg, CX));
+add(legs, PANTS, pantsW, { step: 1.5, rough: 0.88, err: 0.32, errLo: 2.3, decals: [
+  front([118, 436, 288, 624], { min: 1, fade: 6, clip: [[[142, 446], [170, 448], [231, 448], [262, 446], [262, 470], [258, 500], [259, 526], [268, 550], [273, 578], [270, 594], [265, 604], [267, 618], [242, 618], [238, 604], [230, 596], [223, 578], [225, 556], [214, 510], [204, 484], [200, 484], [190, 510], [181, 556], [184, 578], [176, 596], [168, 604], [164, 618], [139, 618], [139, 604], [135, 594], [133, 578], [138, 550], [145, 526], [147, 500], [142, 470]]] }),
+  back([830, 436, 1000, 624], { min: 1, fade: 6, clip: [[[860, 446], [970, 446], [976, 466], [974, 520], [986, 552], [991, 577], [988, 596], [982, 606], [981, 618], [952, 618], [949, 606], [939, 596], [935, 578], [936, 556], [930, 540], [916, 488], [913, 488], [900, 540], [895, 560], [896, 580], [889, 598], [880, 606], [876, 618], [848, 618], [846, 606], [841, 594], [838, 577], [844, 552], [850, 520], [852, 466]]] }),
+  side([650, 548, 696, 610], { min: 1.2, fade: 7, clip: [[[664, 562], [684, 562], [680, 580], [684, 604], [658, 604], [655, 580]]] })] });
+// Thigh harness.
+const strapY = (x: number) => 514 - (x0(x) - 10) * 0.3;
+pair(band(legs, 2, (x, y) => Math.max(Math.abs(y - strapY(x)) - 6.2, CX + 5 - x)), GREEN, legW, { step: 1.2, rough: 0.65, errLo: 1 });
+add(band(legs, 2, (x, y, z) => Math.max(Math.abs(x - lerp(241, 247, smooth(446, 500, y))) - 5, 440 - y, y - 497, 690 - z)), GREEN, legW('L'), { step: 1.1, rough: 0.65, errLo: 1 });
+pair(band(legs, 3.4, (x, y, z) => Math.max(frame(CX + 46.5, 500, 8.2, 7.6, 2.8)(x + (y - 500) * 0.16, y - (x - CX - 46.5) * 0.16, z), 690 - z), 4), METAL, legW, { step: 0.95, rough: 0.35, metal: 0.45, errLo: 1.1 });
+// Cargo pockets with their hanging strap ends.
+pair(union(rbox([CX + 67, 502, 682], [9, 27, 17.5], 4), rbox([CX + 68.5, 489, 682], [10.2, 14, 18.6], 3)), '#343536', (s) => `thigh${s}`, { step: 1.2, rough: 0.85, errLo: 1.3 });
+pair(union(rbox([CX + 78, 500, 682], [2.4, 6, 4.6], 1), tilt(rbox([CX + 88.7, 549, 677], [3.6, 4.4, 5.8], 1), CX + 88.7, 549, -0.25)), METAL, (s) => `thigh${s}`, { step: 0.95, rough: 0.4, metal: 0.35, errLo: 1.2 });
+pair(slab([[279, 503], [283, 503], [287, 524], [293, 546], [288, 548], [282, 526]], 'z', 672, 682, 0.8), GREEN, (s) => `thigh${s}`, { step: 1, rough: 0.65, errLo: 1.1 });
+
+sneakers(K, 0, 0, 0);
+megaphone(K);
 
 export default { name: 'cass-m', cx: CX, backCx: BACK, sole: SOLE, axisZ: AZ, scale: SCALE, parts: B.parts } satisfies Sculpt;
