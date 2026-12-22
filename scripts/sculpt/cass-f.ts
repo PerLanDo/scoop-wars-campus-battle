@@ -1,6 +1,6 @@
-import { band, blend, both, bump, cap, cut, ell, frontZ, inflate, leaf, lerp, loft, mirror, rbox, slab, smooth, strand, tilt, union, type F, type Solid } from './sdf.ts';
+import { band, blend, both, bump, cap, cut, ell, frontZ, inflate, leaf, lerp, loft, mirror, rbox, slab, smooth, strand, tilt, union, type F, type Ring, type Solid } from './sdf.ts';
 import type { Sculpt, Weight } from './mesh.ts';
-import { makeBuilder } from './parts.ts';
+import { connectNeck, jawShade, makeBuilder } from './parts.ts';
 import { brushes } from './sheet.ts';
 import { CREAM, flipX, frame, GREEN, GREEN_DK, hands, headphones, megaphone, METAL, PANTS, SKIN, sneakers, STRAP, type Kit } from './cass-m.ts';
 
@@ -17,9 +17,10 @@ const circle = (x: number, y: number, rx: number, ry = rx): Pt[] => Array.from({
 const skull = loft([[168, CX, 18, 638, 682], [182, CX, 34, 622, 699], [196, CX, 34.5, 617, 703], [208, CX, 33.5, 619, 703], [218, CX, 32.5, 624, 700.5], [230, CX, 30.5, 632, 700], [240, CX, 27, 643, 699.5], [248, CX, 21.5, 652, 698], [255, CX, 14.5, 662, 696], [261, CX, 6.5, 673, 691]], 4);
 const face = blend(5, cut(cut(skull, ell([CX - 17.5, 217, 706], [11, 7.5, 7]), 5), ell([CX + 17.5, 217, 706], [11, 7.5, 7]), 5),
   cap([CX, 219, 697.5], [CX, 230, 701.5], 1.9, 2.6), ell([CX, 232, 702], [4.4, 3.5, 4.6]), ell([CX, 246, 696.5], [10, 5, 4.2]), ell([CX, 256.5, 690], [7, 4.5, 5]));
-add(face, SKIN, 'head', { step: 1.1, rough: 0.62, err: 0.16, errLo: 1.2, decals: [
-  front([164, 184, 238, 264], { hd: true, min: 0.5, scale: 9, trim: 1.4, fade: 3.5, clip: [[[168.5, 208], [173, 200], [180, 192], [184, 188], [187, 198], [192, 206], [198, 210], [207, 209], [208, 197], [214, 200], [222, 196], [229, 201], [233.5, 208], [234, 216], [232, 230], [228, 241], [220, 251], [210, 259], [201, 261.5], [192, 259], [182, 251], [174, 241], [170, 230], [168, 216]]] })] });
-add(loft([[238, CX, 14.5, 638, 670], [256, CX, 15.5, 636, 672], [270, CX, 20, 632, 681], [286, CX, 24, 630, 688], [300, CX, 23, 630, 688]], 3), SKIN, (_x, y) => ['chest', 'head', smooth(276, 256, y)], { step: 1.4, rough: 0.65 });
+const neck: Ring[] = [[238, CX, 16, 638, 672], [258, CX, 15, 636, 671], [278, CX, 19.5, 632, 682], [298, CX, 24, 630, 688]];
+add(connectNeck(face, neck, 4.8), SKIN, (_x, y) => ['chest', 'head', smooth(294, 257, y)], { step: 1.1, rough: 0.62, err: 0.16, errLo: 1.2, decals: [
+  front([164, 184, 238, 264], { hd: true, min: 0.5, scale: 9, trim: 1.4, fade: 3.5, clip: [[[168.5, 208], [173, 200], [180, 192], [184, 188], [187, 198], [192, 206], [198, 210], [207, 209], [208, 197], [214, 200], [222, 196], [229, 201], [233.5, 208], [234, 216], [232, 230], [228, 241], [220, 251], [210, 259], [201, 261.5], [192, 259], [182, 251], [174, 241], [170, 230], [168, 216]]] }),
+  jawShade(CX, 259, 15.5)] });
 
 // ---------------------------------------------------------------- hair: cap, fringe, strands beside the face, buns and braids
 const capHair = both(loft([[153.5, CX, 14, 642, 684], [157, CX, 21, 634, 691], [164, CX, 30.5, 626, 697], [173, CX, 38, 619, 703.5], [186, CX, 41, 614, 708.5], [198, CX, 41.5, 612, 709], [210, CX, 41, 613, 704], [220, CX, 38, 617, 690], [230, CX, 32, 624, 676], [240, CX, 24, 633, 664], [246, CX, 18, 640, 658]], 4),

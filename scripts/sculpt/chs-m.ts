@@ -1,7 +1,7 @@
 import sharp from 'sharp';
 import { band, blend, both, bump, cap, cut, discX, ell, frontZ, inflate, leaf, lerp, loft, rbox, slab, smooth, strand, turnY, union, type F, type Ring, type Solid } from './sdf.ts';
 import type { Decal, Part, Sculpt } from './mesh.ts';
-import { makeBuilder, makeWeaponHelper, type Builder } from './parts.ts';
+import { connectNeck, jawShade, makeBuilder, makeWeaponHelper, refinedEar, type Builder } from './parts.ts';
 import { brushes, paint, renderSheet, type SheetPaint } from './sheet.ts';
 
 // Shared by chs-m and chs-f: the medics wear the same gear, each cut to their own measured body.
@@ -207,17 +207,18 @@ export { cylY, cylZ, mirrorX };
 // Measured with tools/trace.py and tools/grid.py. The side view faces left, so z = 2 * AZ - sheet x.
 const CX = 148, BACK = 846, AZ = 616, SOLE = 698, SCALE = 0.0052;
 const B = makeBuilder(CX, BACK, AZ, true), { add, pair, x0 } = B, { front, side, back } = brushes('chs-m', CX, AZ, BACK, true);
-const SKIN = '#d2905f', SKIN_DK = '#c07f55', HAIR = '#2f2c2f';
+const SKIN = '#d2905f', HAIR = '#2f2c2f';
 const armW = B.armW(300, 376), legW = B.legW(476, 552), pantsW = B.pantsW(476, 552);
 
 // ---------------------------------------------------------------- head
 const skull = loft([[166, CX, 18, 604, 648], [182, CX, 25.5, 596, 657], [198, CX, 26.6, 593, 660], [210, CX, 26.8, 595, 659], [221, CX, 26.5, 600, 659.5], [231, CX, 24, 608, 659], [239, CX, 19, 620, 657.5], [246, CX, 13, 631, 655.5], [251.5, CX, 6, 640, 651]], 4);
 const face = blend(5, cut(cut(skull, ell([CX - 14.5, 208, 665], [9, 6, 6]), 5), ell([CX + 14, 208, 665], [9, 6, 6]), 5),
   cap([CX - 0.5, 207, 656.5], [CX - 0.5, 219, 661.5], 2, 3), ell([CX - 0.5, 222, 661.5], [5.2, 3.6, 4.6]), ell([CX, 232, 657.5], [9, 3, 4]), ell([CX - 0.5, 246, 651.5], [7.5, 4.5, 5]));
-add(face, SKIN, 'head', { step: 1.05, rough: 0.62, err: 0.16, errLo: 1.2, decals: [
-  front([118, 180, 180, 254], { hd: true, min: 0.5, scale: 9, trim: 1.8, fade: 2, clip: [[[124.5, 203], [127, 194], [132, 192], [136, 198], [141, 192], [146, 190], [149, 184], [166, 184], [168, 195], [172, 196], [173, 210], [171.5, 222], [168.5, 232], [163, 240.5], [156, 247], [149, 250.5], [142, 248], [134, 241], [128.5, 231], [125, 218]]] })] });
-pair(cut(ell([CX + 30.5, 216, 615], [6, 12, 7.5]), ell([CX + 37, 215, 616], [4, 7, 4]), 2), SKIN, () => 'head', { step: 1.05, rough: 0.62, decals: [side([606, 202, 626, 229], { min: 1.5, trim: 2.2, scale: 4, clip: [[[610, 207], [617, 204], [623, 208], [622, 217], [617, 225], [611, 226], [609, 217]]] })] });
-add(loft([[228, CX, 17.5, 603, 640], [246, CX, 18.5, 602, 640], [257, CX, 25.5, 596, 643], [264, CX, 27, 594, 646], [282, CX, 26, 598, 650]], 3), SKIN_DK, (_x, y) => ['chest', 'head', smooth(262, 240, y)], { step: 1.5, rough: 0.65 });
+const neck: Ring[] = [[228, CX, 18.5, 604, 641], [245, CX, 17.5, 602, 639], [262, CX, 23, 596, 644], [280, CX, 26.5, 596, 649]];
+add(connectNeck(face, neck, 4.8), SKIN, (_x, y) => ['chest', 'head', smooth(276, 247.5, y)], { step: 1.05, rough: 0.62, err: 0.16, errLo: 1.2, decals: [
+  front([118, 180, 180, 254], { hd: true, min: 0.5, scale: 9, trim: 1.8, fade: 2, clip: [[[124.5, 203], [127, 194], [132, 192], [136, 198], [141, 192], [146, 190], [149, 184], [166, 184], [168, 195], [172, 196], [173, 210], [171.5, 222], [168.5, 232], [163, 240.5], [156, 247], [149, 250.5], [142, 248], [134, 241], [128.5, 231], [125, 218]]] }),
+  jawShade(CX, 249.5, 17.5)] });
+pair(refinedEar([CX + 30.5, 216, 615], { rx: 5.5, ry: 11.6, rz: 7.4 }), SKIN, () => 'head', { step: 0.95, rough: 0.62, err: 0.14, errLo: 1.3, decals: [side([606, 202, 626, 229], { min: 1.5, trim: 2.2, scale: 4, clip: [[[610, 207], [617, 204], [623, 208], [622, 217], [617, 225], [611, 226], [609, 217]]] })] });
 
 // ---------------------------------------------------------------- hair
 const hairArt = [

@@ -33,6 +33,7 @@ export function showSplash(next: () => void) {
 
 // ---------------------------------------------------------------- menu
 export function showMenu(prefill = '') {
+  lastCalloutCollege = -1;
   ui.innerHTML = `
     <section class="splash menu" style="background-image:url(${asset('splash')})">
       <img class="logo small" src="${asset('logo')}" alt="Scoop Wars: Campus Battle" />
@@ -79,9 +80,13 @@ const STATS: [string, (c: College) => number, (c: College) => string][] = [
 ];
 
 export const chatLog: { name: string; college: number; text: string }[] = [];
+let lastCalloutCollege = -1;
+let heroDragged = false;
 
 export function showLobby(room: RoomInfo) {
   const you = me()!, c = COLLEGES[you.college];
+  const collegeChanged = you.college !== lastCalloutCollege;
+  lastCalloutCollege = you.college;
   const others = room.players.filter((p) => p !== you && p.connected);
   const readyCount = others.filter((p) => p.ready).length;
   const canStart = readyCount === others.length && (room.bots || others.length > 0);
@@ -109,6 +114,12 @@ export function showLobby(room: RoomInfo) {
           <div class="skill"><span>${ICON.special}</span><div><b>${c.ultName}</b>${c.ultDesc}</div></div>
         </div>
         <div class="hero" role="img" aria-label="${c.id} ${c.role}"><i></i><p class="wait">Loading fighter</p>
+          <div class="drag-hint${heroDragged ? ' faded' : ''}" aria-hidden="true">↻ Drag to rotate 360°</div>
+          <div class="hero-callout${collegeChanged ? ' enter' : ''}">
+            <div class="hc-top"><span class="hc-code">${c.id}</span><b class="hc-pub">${esc(c.pub)}</b></div>
+            <p class="hc-role">${esc(c.role)} · ${esc(c.weapon)}</p>
+            <p class="hc-ult">★ ${esc(c.ultName)}</p>
+          </div>
           <div class="who" role="group" aria-label="Character">
             ${[false, true].map((f) => `<button data-f="${f ? 1 : ''}" class="${f === you.female ? 'on' : ''}" aria-pressed="${f === you.female}" ${you.ready ? 'disabled' : ''}><img src="${face(you.college, f)}" alt="" />${f ? 'Female' : 'Male'}</button>`).join('')}
           </div>
@@ -142,8 +153,29 @@ export function showLobby(room: RoomInfo) {
     </section>`;
   if (focused) $(focused)?.focus({ preventScroll: true });
 
+  const heroEl = $('.lobby .hero');
+  if (heroEl) {
+    let dragStartX: number | null = null;
+    heroEl.addEventListener('pointerdown', (e) => {
+      if ((e.target as HTMLElement | null)?.closest('.who')) return;
+      dragStartX = e.clientX;
+      heroEl.classList.add('dragging');
+    });
+    const endDrag = () => { dragStartX = null; heroEl.classList.remove('dragging'); };
+    heroEl.addEventListener('pointermove', (e) => {
+      if (dragStartX === null) return;
+      if (Math.abs(e.clientX - dragStartX) > 8 && !heroDragged) {
+        heroDragged = true;
+        $('.drag-hint', heroEl)?.classList.add('faded');
+      }
+    });
+    heroEl.addEventListener('pointerup', endDrag);
+    heroEl.addEventListener('pointercancel', endDrag);
+    heroEl.addEventListener('pointerleave', endDrag);
+  }
+
   // Shown at once; the server's answer confirms it, or puts it back if someone else was faster.
-  const choose = (change: Partial<PlayerInfo>) => { sfx.tap(); Object.assign(you, change); document.dispatchEvent(new Event('room-changed')); };
+  const choose = (change: Partial<PlayerInfo>, playTap = true) => { if (playTap) sfx.tap(); Object.assign(you, change); document.dispatchEvent(new Event('room-changed')); };
   onTap('#leave', () => { leaveRoom(); chatLog.length = 0; showMenu(); });
   onTap('#copy', () => {
     const link = `${location.origin}/?room=${room.code}`;
@@ -153,14 +185,29 @@ export function showLobby(room: RoomInfo) {
   onTap('#chat', openChat);
   onTap('#help', openHelp);
   onTap('#start', () => socket.emit('start'));
-  onTap('#ready', () => socket.emit('ready', !you.ready));
+  const readyBtn = $('#ready');
+  if (readyBtn) {
+    readyBtn.onclick = () => {
+      const lockingIn = !you.ready;
+      if (lockingIn) {
+        window.dispatchEvent(new Event('lobby-lockin'));
+      } else {
+        sfx.tap();
+      }
+      socket.emit('ready', lockingIn);
+    };
+  }
   const bots = $<HTMLInputElement>('#bots');
   if (bots) bots.onchange = () => socket.emit('bots', bots.checked);
   ui.querySelectorAll<HTMLButtonElement>('.cards button').forEach((b) => {
-    b.onclick = () => { socket.emit('college', Number(b.dataset.i)); choose({ college: Number(b.dataset.i) }); };
+    b.onclick = () => {
+      const i = Number(b.dataset.i);
+      socket.emit('college', i);
+      choose({ college: i }, false);
+    };
   });
   ui.querySelectorAll<HTMLButtonElement>('.who button').forEach((b) => {
-    b.onclick = () => { socket.emit('character', !!b.dataset.f); choose({ female: !!b.dataset.f }); };
+    b.onclick = () => { socket.emit('character', !!b.dataset.f); choose({ female: !!b.dataset.f }, false); };
   });
   // The lobby re-renders whenever anyone changes something; keep an open drawer open.
   if (drawerOpen === 'chat') openChat();
@@ -237,6 +284,11 @@ export function showPodium(standings: FighterSnap[], room: RoomInfo) {
   const you = me();
   const [first] = standings, w = COLLEGES[first.i];
   const mostKos = [...standings].sort((a, b) => b.kos - a.kos)[0];
+  const rank = you ? standings.findIndex((f) => f.i === you.college) + 1 : 0;
+  const tier = rank === 1 ? 'victory' : rank >= 2 && rank <= 3 ? 'top3' : 'defeat';
+  const crestTitle = tier === 'victory' ? 'VICTORY!' : tier === 'top3' ? 'TOP 3 FINISH!' : 'DEFEAT';
+  const crestSub = tier === 'victory' ? 'CAMPUS CHAMPION · #1' : tier === 'top3' ? `RANK #${rank} ON THE PODIUM` : `RANK #${rank || standings.length} · RECLAIM THE SCOOP`;
+  const myCol = you ? COLLEGES[you.college] : w;
   const el = document.createElement('section');
   el.className = 'podium';
   el.setAttribute('style', vars(w));
@@ -253,6 +305,16 @@ export function showPodium(standings: FighterSnap[], room: RoomInfo) {
       </table>
     </div>
     <div class="winners">
+      <div class="podium-crest ${tier}" style="${vars(myCol)}">
+        <div class="podium-rays" aria-hidden="true"></div>
+        <div class="podium-badge"><img src="${crest(myCol)}" alt="" /></div>
+        <div class="podium-banner">
+          <i class="p-wing left" aria-hidden="true"></i>
+          <h2 class="podium-title">${crestTitle}</h2>
+          <i class="p-wing right" aria-hidden="true"></i>
+        </div>
+        <p class="podium-sub">${crestSub}</p>
+      </div>
       <div class="stand">
         ${[1, 0, 2].map((k) => (standings[k] ? `<figure class="p${k + 1}" style="${vars(COLLEGES[standings[k].i])}"><figcaption>${k + 1}<small>${COLLEGES[standings[k].i].id}</small></figcaption></figure>` : '')).join('')}
       </div>

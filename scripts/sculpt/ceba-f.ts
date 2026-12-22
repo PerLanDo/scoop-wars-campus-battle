@@ -1,6 +1,6 @@
-import { band, blend, both, bump, cap, cut, ell, inflate, leaf, lerp, loft, rbox, slab, smooth, strand, turnY, union, type F, type Solid } from './sdf.ts';
+import { band, blend, both, bump, cap, cut, ell, inflate, leaf, lerp, loft, rbox, slab, smooth, strand, turnY, union, type F, type Ring, type Solid } from './sdf.ts';
 import type { Part, Sculpt } from './mesh.ts';
-import { makeBuilder } from './parts.ts';
+import { connectNeck, jawShade, makeBuilder, refinedEar } from './parts.ts';
 import { brushes } from './sheet.ts';
 import { carbine, round } from './ceba-m.ts';
 
@@ -20,10 +20,11 @@ const face = blend(5, cut(cut(skull, ell([CX - 18, 219, 703], [11, 7, 8]), 5), e
   cap([CX, 221, 694.5], [CX, 233, 698], 2, 3.2), ell([CX, 236, 698], [5.6, 3.6, 4.4]), ell([CX, 248, 693.6], [8, 3.2, 3.4]), ell([CX, 259, 688], [6.4, 4.4, 4.2]));
 // Her glasses sit low: brows, lashes and the top of the eyes stay in the paint, everything from the rim down is left to the real glasses.
 const drawnGlasses: P[][] = [[[148, 220], [164, 219.5], [181, 221], [192, 221], [208, 219.5], [225, 220], [223, 227], [219, 234], [212, 237.5], [203, 237.5], [196, 233], [191, 223], [182, 223], [177, 233], [170, 237.5], [161, 237.5], [154, 234], [150, 227]]];
-add(face, SKIN, 'head', { step: 1.1, rough: 0.6, err: 0.16, errLo: 1.2, decals: [
-  front([148, 176, 226, 270], { hd: true, min: 0.5, scale: 9, trim: 1.8, fade: 2, hide: drawnGlasses, clip: [[[177, 186], [186, 182], [203, 182], [212, 188], [217, 197], [220, 208], [221, 217], [218, 228], [214, 239], [206, 250], [197, 258], [186, 263], [175, 258], [166, 250], [159, 239], [155, 228], [152, 217], [158, 209], [164, 202], [170, 200], [174, 193]]] })] });
-pair(cut(ell([CX + 38, 224, 639], [6, 13.4, 9]), ell([CX + 44.5, 223, 641], [4, 8, 5]), 2), SKIN, () => 'head', { step: 1.1, rough: 0.62, errLo: 1.6, decals: [side([627, 207, 652, 240], { min: 0.9, scale: 4, clip: [[[632, 222], [635, 213], [640, 211], [645, 217], [646, 228], [643, 235], [637, 233], [633, 228]]] })] });
-add(loft([[236, CX, 13, 630, 656], [250, CX, 15.5, 624, 662], [264, CX, 15.5, 622, 664], [276, CX, 18, 622, 666], [290, CX, 23, 622, 673], [302, CX, 24, 622, 678]], 3), SKIN, (_x, y) => ['chest', 'head', smooth(280, 260, y)], { step: 1.5, rough: 0.65 });
+const neck: Ring[] = [[244, CX, 16, 626, 664], [263, CX, 15, 622, 663], [282, CX, 19, 621, 669], [302, CX, 25, 621, 678]];
+add(connectNeck(face, neck, 4.8), SKIN, (_x, y) => ['chest', 'head', smooth(298, 262.5, y)], { step: 1.1, rough: 0.6, err: 0.16, errLo: 1.2, decals: [
+  front([148, 176, 226, 270], { hd: true, min: 0.5, scale: 9, trim: 1.8, fade: 2, hide: drawnGlasses, clip: [[[177, 186], [186, 182], [203, 182], [212, 188], [217, 197], [220, 208], [221, 217], [218, 228], [214, 239], [206, 250], [197, 258], [186, 263], [175, 258], [166, 250], [159, 239], [155, 228], [152, 217], [158, 209], [164, 202], [170, 200], [174, 193]]] }),
+  jawShade(CX, 264.5, 16)] });
+pair(refinedEar([CX + 38, 224, 639], { rx: 5.2, ry: 12.2, rz: 8.4, female: true }), SKIN, () => 'head', { step: 0.95, rough: 0.62, err: 0.14, errLo: 1.3, decals: [side([627, 207, 652, 240], { min: 0.9, scale: 4, clip: [[[632, 222], [635, 213], [640, 211], [645, 217], [646, 228], [643, 235], [637, 233], [633, 228]]] })] });
 
 // ---------------------------------------------------------------- long wavy hair: one volume with the face and ear cut free, then the drawn waves and flicks
 const hairArt = [

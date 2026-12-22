@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
-import { band, blend, both, bump, cap, cut, ell, frontZ, inflate, leaf, lerp, loft, rbox, slab, smooth, strand, turnY, union, type F, type Solid, type V3 } from './sdf.ts';
+import { band, blend, both, bump, cap, cut, ell, frontZ, inflate, leaf, lerp, loft, rbox, slab, smooth, strand, turnY, union, type F, type Ring, type Solid, type V3 } from './sdf.ts';
 import type { Bone, Decal, Part, Sculpt } from './mesh.ts';
-import { makeBuilder, makeWeaponHelper } from './parts.ts';
+import { connectNeck, jawShade, makeBuilder, makeWeaponHelper, refinedEar } from './parts.ts';
 import { brushes, paint } from './sheet.ts';
 
 // Sheet-painted fighter (docs/SCULPTING.md section 0). Every number is a pixel of assets/sheets/ced-f.jpg.
@@ -17,10 +17,11 @@ const armW = B.armW(304, 380), legW = B.legW(470, 550), pantsW = B.pantsW(470, 5
 const skull = loft([[186, CX, 18, 636, 676], [204, CX, 26, 626, 687], [220, CX, 27, 624, 690.5], [234, CX, 27, 627, 689.5], [244, CX, 26, 636, 688.5], [252, CX, 23.3, 644, 688], [259, CX, 19.5, 652, 687], [266, CX, 13.5, 660, 684.5], [271, CX, 8.5, 667, 682], [275, CX, 4, 672, 679]], 4);
 const face = blend(5, cut(cut(skull, ell([CX - 14.5, 238, 695], [9, 6, 6]), 5), ell([CX + 14.5, 238, 695], [9, 6, 6]), 5),
   cap([CX, 237, 686.5], [CX, 248, 690.5], 1.7, 2.6), ell([CX, 250.5, 690.5], [4.4, 3.2, 4.4]), ell([CX, 259.5, 686.5], [8, 2.6, 3.6]), ell([CX, 270, 679.5], [6, 4, 5]));
-add(face, SKIN, 'head', { step: 1.1, rough: 0.62, err: 0.16, errLo: 1.2, decals: [
-  front([143, 200, 205, 278], { hd: true, min: 0.5, scale: 9, trim: 1.8, fade: 2, clip: [[[173, 218], [181, 208], [187, 207], [192, 216], [196, 225], [199, 231], [200, 243], [198, 252], [193, 260], [187, 267], [180, 272.5], [174, 274], [167, 272], [160, 266], [154, 258], [149.5, 249], [148, 242], [147.5, 231], [150, 221], [160, 222], [164, 229.5], [168, 227]]] })] });
-pair(cut(ell([CX + 32, 241, 648], [5, 10, 7]), ell([CX + 37, 240, 649.5], [3.4, 6, 4]), 2), SKIN, () => 'head', { step: 1.1, rough: 0.62, decals: [side([639, 230, 657, 254], { min: 0.9, scale: 4, clip: [[[641, 236], [646, 232], [653, 235], [654, 241], [652, 251], [646, 248]]] })] });
-add(loft([[250, CX, 14, 638, 670], [264, CX, 14.5, 637, 671], [280, CX, 16, 635, 672]], 3), '#b97a5b', (_x, y) => ['chest', 'head', smooth(280, 262, y)], { step: 1.5, rough: 0.65 });
+const neck: Ring[] = [[251, CX, 15, 639, 671], [262, CX, 13.8, 637, 669], [273, CX, 14.8, 636, 670], [284, CX, 16.8, 635, 673]];
+add(connectNeck(face, neck, 4.8), SKIN, (_x, y) => ['chest', 'head', smooth(280, 271, y)], { step: 1.1, rough: 0.62, err: 0.16, errLo: 1.2, decals: [
+  front([143, 200, 205, 278], { hd: true, min: 0.5, scale: 9, trim: 1.8, fade: 2, clip: [[[173, 218], [181, 208], [187, 207], [192, 216], [196, 225], [199, 231], [200, 243], [198, 252], [193, 260], [187, 267], [180, 272.5], [174, 274], [167, 272], [160, 266], [154, 258], [149.5, 249], [148, 242], [147.5, 231], [150, 221], [160, 222], [164, 229.5], [168, 227]]] }),
+  jawShade(CX, 273, 14.5)] });
+pair(refinedEar([CX + 32, 241, 648], { rx: 4.8, ry: 9.8, rz: 6.8, female: true }), SKIN, () => 'head', { step: 0.95, rough: 0.62, err: 0.14, errLo: 1.3, decals: [side([639, 230, 657, 254], { min: 0.9, scale: 4, clip: [[[641, 236], [646, 232], [653, 235], [654, 241], [652, 251], [646, 248]]] })] });
 
 // ---------------------------------------------------------------- hair: pulled-back cap, side-swept fringe, a strand before each ear
 const hairline: F = (x, y, z) => { const u = x0(x); return z > 682 ? y - lerp(203, 222, smooth(8, 25, u)) : y - lerp(258, 229, smooth(640, 660, z)); };

@@ -1,6 +1,6 @@
 import { band, blend, both, bump, cap, cut, discX, ell, frontZ, inflate, leaf, lerp, loft, mirror, rbox, slab, smooth, strand, tilt, turnY, union, type F, type Ring, type Solid } from './sdf.ts';
 import type { Decal, Part, Sculpt } from './mesh.ts';
-import { makeBuilder, makeWeaponHelper, type Builder } from './parts.ts';
+import { connectNeck, jawShade, makeBuilder, makeWeaponHelper, type Builder } from './parts.ts';
 import { brushes } from './sheet.ts';
 
 // Painted from the sheet and measured with tools/trace.py and tools/grid.py, like ced-m.ts. The functions with a Kit are shared with cass-f.ts,
@@ -25,7 +25,7 @@ export function headphones({ B, front, side, back, cx, backCx }: Kit, cup: [numb
   const E = X + 2.5, shell: Pt[] = [[E + 1, cy - r + 1], [E + 9, cy - r + 3], [E + 13, cy - 4], [E + 11, cy + 9], [E + 4, cy + r], [E - 6, cy + r], [E - 2, cy + 4], [E, cy - 8]];
   const o = { min: 0.7, scale: 4, glow: 0.12, trim: 1.4 }, y0 = cy - r - 4, y1 = cy + r + 4, bx = backCx - cx;
   const rim = [front([cx - ox - 18, y0, cx - ox + 12, y1], { ...o, clip: [flipX(shell, cx)] }), front([X - 12, y0, X + 18, y1], { ...o, clip: [shell] }), back([backCx - ox - 18, y0, backCx - ox + 12, y1], { ...o, clip: [flipX(move(shell, bx, 0), backCx)] }), back([backCx + ox - 12, y0, backCx + ox + 18, y1], { ...o, clip: [move(shell, bx, 0)] })];
-  pair(lean(cut(discX([X - 6, cy, cz + 2], r + 1.6, 6.5, 4.5), discX([X - 13, cy, cz + 2], r - 8, 5, 1))), DARK, () => 'head', { step: 1.1, rough: 0.8, errLo: 1.3 });
+  pair(lean(discX([X - 9, cy, cz + 2], r + 1.4, 9.6, 4.5)), DARK, () => 'head', { step: 1.1, rough: 0.8, errLo: 1.3 });
   pair(lean(discX([X + 3.5, cy, cz], r, 8.5, 6)), GREEN, () => 'head', { step: 1, rough: 0.22, metal: 0.15, err: 0.2, errLo: 1.1, decals: [...art, ...rim] });
   const ring = (a: number, t: number, out: number) => lean(cut(discX([X + 11, cy, cz], a + t, 1.7 + out, 0.5), discX([X + 11, cy, cz], a - t, 9, 0.1)));
   pair(ring(ringR[0], 1.1, 0), GLOW, () => 'head', { step: 0.7, err: 0.1, glow: 0.95, rough: 0.3, errLo: 1.3 });
@@ -136,9 +136,10 @@ const armW = B.armW(302, 372), legW = B.legW(478, 556), pantsW = B.pantsW(478, 5
 const skull = loft([[156, CX, 18, 670, 706], [170, CX, 34, 654, 728], [186, CX + 0.5, 36.5, 650, 735], [200, CX + 0.5, 34.5, 652, 736], [214, CX + 0.5, 33, 656, 734], [226, CX + 0.5, 31.5, 662, 733.5], [236, CX + 0.5, 29, 670, 733.5], [246, CX + 0.5, 23, 682, 732], [253, CX + 0.5, 16, 692, 729.5], [259.5, CX + 0.5, 7, 703, 725]], 4);
 const face = blend(5, cut(cut(skull, ell([CX - 18, 212, 740], [11, 7, 7]), 5), ell([CX + 18, 212, 740], [11, 7, 7]), 5),
   cap([CX, 214, 731], [CX, 226, 736], 2.2, 3), ell([CX, 228.5, 736], [5.2, 4, 5.2]), ell([CX, 241, 730], [11, 5, 4.5]), ell([CX, 254, 723.5], [8, 5, 5.5]));
-add(face, SKIN, 'head', { step: 1.1, rough: 0.62, err: 0.16, errLo: 1.2, decals: [
-  front([164, 176, 242, 262], { hd: true, min: 0.5, scale: 9, trim: 2, fade: 4, clip: [[[186, 178], [190, 197], [194, 197], [192, 181], [225, 179], [232, 188], [237, 200], [236, 218], [233, 232], [229, 242], [221, 251], [212, 258], [204, 260.5], [195, 259], [184, 251], [176, 242], [172, 230], [169, 214], [168, 200], [174, 190], [181, 182]]] })] });
-add(loft([[236, CX, 18.5, 664, 700], [256, CX, 20, 660, 702], [268, CX, 24, 656, 710], [282, CX, 27, 654, 716], [298, CX, 26, 654, 716]], 3), SKIN, (_x, y) => ['chest', 'head', smooth(276, 254, y)], { step: 1.4, rough: 0.65, decals: [front([174, 252, 230, 292], { min: 0.8, scale: 3, trim: 2, fade: 4, clip: [[[186, 262], [202, 266], [218, 262], [220, 270], [202, 288], [184, 270]]] })] });
+const neck: Ring[] = [[236, CX, 20, 664, 702], [256, CX, 18.8, 660, 700], [276, CX, 22.5, 656, 710], [296, CX, 27, 654, 716]];
+add(connectNeck(face, neck, 4.8), SKIN, (_x, y) => ['chest', 'head', smooth(292, 255.5, y)], { step: 1.1, rough: 0.62, err: 0.16, errLo: 1.2, decals: [
+  front([164, 176, 242, 262], { hd: true, min: 0.5, scale: 9, trim: 2, fade: 4, clip: [[[186, 178], [190, 197], [194, 197], [192, 181], [225, 179], [232, 188], [237, 200], [236, 218], [233, 232], [229, 242], [221, 251], [212, 258], [204, 260.5], [195, 259], [184, 251], [176, 242], [172, 230], [169, 214], [168, 200], [174, 190], [181, 182]]] }),
+  jawShade(CX, 257.5, 19)] });
 
 // ---------------------------------------------------------------- hair
 const hairArt = [

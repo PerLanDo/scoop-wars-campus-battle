@@ -1,6 +1,7 @@
 import { blend, both, cap, cut, ell, leaf, lerp, loft, smooth, union, type F } from './sdf.ts';
 import type { Bone, Decal, Sculpt } from './mesh.ts';
 import { brushes } from './sheet.ts';
+import { connectNeck } from './parts.ts';
 import { collector, flipped, headgear, jawShade, outfit, toned } from './ccs-m.ts';
 
 // CCS female: her own head, hair and paint; jacket, trousers, shoes and blasters are the male's, moved to her sheet by `outfit`.
@@ -17,8 +18,8 @@ const skull = loft([[196, CX, 28, 668, 726], [212, CX, 35, 662, 738], [228, CX, 
 const face = blend(6, cut(cut(skull, ell([168.5, 256, 750], [12, 8, 6]), 6), ell([209.5, 256, 750], [12, 8, 6]), 6),
   cap([CX + 1, 254, 738], [CX + 0.5, 270, 742.5], 2.6, 3.4), ell([CX + 0.5, 273, 743], [5.4, 4, 5.4]), ell([CX, 293, 734], [10, 2.6, 4.5]), ell([CX + 1, 300, 730.5], [9, 6, 7]));
 const faceArt = front([150, 214, 232, 308], { hd: 'clean', min: 0.4, scale: 9, trim: 1.2, fade: 2.2, clip: [[[155.1, 241.3], [163.1, 229.4], [170.5, 219.4], [181.4, 219], [188.9, 220.4], [197.3, 218.4], [207.8, 218.4], [211.8, 228.4], [217.7, 235.3], [222.2, 242.3], [227.7, 245.3], [226.7, 258.2], [224.7, 272.1], [221.2, 281], [211.8, 286.5], [210.8, 293], [199.3, 300.9], [189.4, 304.4], [180.4, 302.4], [168.5, 293], [161.6, 282], [157.6, 270], [155.6, 256.2]]] });
-const neck = loft([[272, CX + 1, 21, 674, 726], [290, CX + 1, 16.5, 675, 718], [308, CX + 1, 16, 674, 714], [334, CX + 1, 23, 672, 714]], 4);
-add(blend(5, face, neck), SKIN, (_x, y) => ['chest', 'head', smooth(330, 304, y)], { step: 1.2, rough: 0.62, err: 0.2, errLo: 1.6, decals: [faceArt, jawShade(CX + 1, 308, 17)] });
+const head = connectNeck(face, [[274, CX + 1, 19.5, 674, 726], [296, CX + 1, 15.2, 675, 716], [312, CX + 1, 16.5, 673, 714], [324, CX + 1, 20.5, 670, 714], [335, CX + 1, 25, 668, 715]], 4.8);
+add(head, SKIN, (_x, y) => ['chest', 'head', smooth(331, 303.5, y)], { step: 1.2, rough: 0.62, err: 0.2, errLo: 1.6, decals: [faceArt, jawShade(CX + 1, 308, 17)] });
 
 // ---------------------------------------------------------------- hair: smooth cap combed to the tie, swept bangs, side locks
 const hairArt = (await Promise.all([
@@ -27,14 +28,17 @@ const hairArt = (await Promise.all([
 ])).map((d) => toned(d, 0.92, -12));
 // The sheet's back view shows only the ponytail here, so the back of the head is drawn: strands combed up to the tie.
 const nape: Decal = { view: 'back', rect: [BACK - 60, 160, BACK + 60, 320], scale: 2.5, svg: `<rect x="${BACK - 60}" y="160" width="120" height="160" fill="${HAIR}"/><g fill="none" stroke-linecap="round">${[-46, -37, -28, -19, -10, -1, 8, 17, 26, 35, 44].map((u, i) => `<path d="M${BACK + u * 0.2} 196 Q${BACK + u * 1.05} 226 ${BACK + u * 0.8} 296" stroke="${i % 2 ? '#3d3a42' : '#17161a'}" stroke-width="${i % 2 ? 2.6 : 1.4}"/>`).join('')}</g>` };
-const hairline: F = (x, y, z) => y - Math.max(z > 728 ? lerp(240, 217, smooth(727, 744, z)) : z > 700 ? 243 : lerp(289, 243, smooth(675, 701, z)), lerp(216, 244, smooth(15, 38, x0(x))) * +(z > 728));
-const capHair = both(loft([[178.5, CX + 1, 6, 687, 702], [181, CX + 1, 14, 679, 710], [186, CX + 1, 25, 667, 719], [194, CX + 1, 34, 655, 729], [204, CX + 1, 41, 648, 738], [216, CX + 1, 45.5, 644, 745.5], [232, CX + 1, 47, 642, 743], [248, CX + 1, 45.5, 643, 734], [260, CX + 1, 42.5, 647, 723], [272, CX, 37.5, 655, 714], [282, CX, 31, 666, 706], [291, CX, 24, 674, 700]], 4), { f: hairline }, 3);
+const hairline: F = (x, y, z) => y - (z > 700
+  ? Math.max(lerp(243, 217, smooth(724, 744, z)), lerp(216, 244, smooth(15, 38, x0(x))) * smooth(722, 730, z))
+  : lerp(289, 243, smooth(675, 700, z)));
+const hairDome = loft([[178.5, CX + 1, 6, 687, 702], [181, CX + 1, 14, 679, 710], [186, CX + 1, 25, 667, 719], [194, CX + 1, 34, 655, 729], [204, CX + 1, 41, 648, 738], [216, CX + 1, 45.5, 644, 745.5], [232, CX + 1, 47, 642, 743], [248, CX + 1, 45.5, 643, 734], [260, CX + 1, 42.5, 647, 723], [272, CX, 37.5, 655, 714], [282, CX, 31, 666, 706], [291, CX, 24, 674, 700]], 4);
+const capHair = both(hairDome, { f: hairline }, 3);
 const lk = (...p: Lock) => leaf(p, [CX, 226, AZ], 0.5, 8, 1), twin = (...p: Lock) => [1, -1].map((s) => lk(...p.map(([x, y, z, w]) => [CX + s * x, y, z, w] as Lock[number])));
-const mop = union(capHair,
+const mop = blend(3.2, capHair,
   lk([190, 212, 744, 7], [170, 204, 747, 12], [152, 217, 741, 14], [141, 240, 732, 11], [136, 260, 726, 7], [141, 277, 722, 0]), // his right: long swept bang and the thin one outside it
   lk([172, 200, 742, 8], [150, 206, 741, 10], [133, 222, 742, 8], [125, 236, 744, 4.5], [123, 249, 746, 0]),
   lk([186, 212, 744, 7], [207, 204, 746, 12], [222, 219, 739, 13], [233, 235, 727, 9], [243, 246, 712, 0]), lk([204, 200, 742, 8], [222, 204, 735, 11], [235, 218, 722, 9], [241, 236, 706, 0]));
-add(mop, HAIR, 'head', { step: 1.15, rough: 0.5, err: 0.26, errLo: 2, decals: [...await Promise.all(hairArt), nape], guide: capHair });
+add(mop, HAIR, 'head', { step: 1.15, rough: 0.5, err: 0.26, errLo: 2, decals: [...await Promise.all(hairArt), nape], guide: hairDome });
 
 // Thin loose strands: the flick at the parting and the side locks in front of the headset.
 add(union(lk([178, 201, 741, 5], [166, 193, 742, 4.4], [160, 183, 738, 3.2], [165, 171, 728, 0]),

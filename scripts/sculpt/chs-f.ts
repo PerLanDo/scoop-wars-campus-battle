@@ -1,6 +1,6 @@
-import { band, blend, both, bump, cap, cut, ell, frontZ, inflate, leaf, lerp, loft, rbox, slab, smooth, strand, union, type F, type Solid } from './sdf.ts';
+import { band, blend, both, bump, cap, cut, ell, frontZ, inflate, leaf, lerp, loft, rbox, slab, smooth, strand, union, type F, type Ring, type Solid } from './sdf.ts';
 import type { Decal, Part, Sculpt } from './mesh.ts';
-import { makeBuilder } from './parts.ts';
+import { connectNeck, jawShade, makeBuilder, refinedEar } from './parts.ts';
 import { brushes } from './sheet.ts';
 import { armArt, clothArt, flankArt, kneeArt, sleeveArt, addBadge, addBoots, addCollar, addHand, addPack, addRifle, addScope, art, BLUR, C, line, mirrorX, soft, strapDecal } from './chs-m.ts';
 
@@ -8,7 +8,7 @@ import { armArt, clothArt, flankArt, kneeArt, sleeveArt, addBadge, addBoots, add
 type Pt = [number, number];
 const CX = 156, BACK = 859, AZ = 611, SOLE = 690, SCALE = 0.00543;
 const B = makeBuilder(CX, BACK, AZ), { add, pair, x0 } = B, { front, side, back } = brushes('chs-f', CX, AZ, BACK);
-const SKIN = '#dd9b70', SKIN_DK = '#c98659', HAIR = '#3a302e', BELT = '#3a4358', PATCH = '#3b6c94';
+const SKIN = '#dd9b70', HAIR = '#3a302e', BELT = '#3a4358', PATCH = '#3b6c94';
 const armW = B.armW(292, 364), legW = B.legW(466, 542), pantsW = B.pantsW(466, 542);
 
 // ---------------------------------------------------------------- head. The drawn face is turned a little, so its paint moves 4.5 pixels to the middle.
@@ -17,9 +17,9 @@ const face = blend(5, cut(cut(skull, ell([CX - 16, 220, 658.5], [9.5, 6.5, 6]), 
   cap([CX - 2, 219, 650], [CX - 2, 229, 654], 1.8, 2.6), ell([CX - 2, 231.5, 654.2], [4.6, 3.2, 4.2]), ell([CX - 1, 242, 650.5], [8.5, 3, 4]), ell([CX - 1, 252, 645], [6.5, 4, 5]));
 const faceClip: Pt[] = [[127, 214], [130, 209], [140, 208], [146, 206], [154, 199], [161, 189], [165, 196], [171, 205], [176, 212], [177.5, 222], [175, 231], [171, 239], [165, 246], [158.5, 252], [152, 255], [146.5, 252], [141, 246], [136.5, 238], [133, 229], [129.5, 222]];
 const FW = 0.965, FX0 = 151.8, faceTo = (x: number) => FX0 + FS + (x - FX0) * FW;
-add(face, SKIN, 'head', { step: 1.05, rough: 0.62, err: 0.16, errLo: 1.2, decals: [{ ...(await art(front([120, 184, 182, 260], { hd: true, min: 0.5, scale: 9, trim: 1.3, fade: 3.5, clip: [faceClip] }), { to: [faceTo(120), 184, faceTo(182), 260] })) }] });
-pair(cut(ell([CX + 33, 223, 611], [5.5, 11.5, 8.2]), ell([CX + 39, 222, 612], [4, 6.5, 4]), 2), SKIN, () => 'head', { step: 1, rough: 0.62, decals: [side([600, 210, 622, 236], { min: 2.3, trim: 2, scale: 4, clip: [[[605, 217], [610, 212.5], [616, 216], [616, 225], [613, 232], [608, 231], [604, 224]]] })] });
-add(loft([[234, CX, 14.5, 601, 629], [252, CX, 15.5, 600, 631], [263, CX, 22, 593, 640], [272, CX, 24, 592, 643], [292, CX, 24, 594, 646]], 3), SKIN_DK, (_x, y) => ['chest', 'head', smooth(270, 248, y)], { step: 1.4, rough: 0.65 });
+const neck: Ring[] = [[234, CX, 15.5, 602, 631], [252, CX, 14.5, 599, 631], [269, CX, 20.5, 593, 641], [288, CX, 24, 593, 646]];
+add(connectNeck(face, neck, 4.8), SKIN, (_x, y) => ['chest', 'head', smooth(284, 254, y)], { step: 1.05, rough: 0.62, err: 0.16, errLo: 1.2, decals: [{ ...(await art(front([120, 184, 182, 260], { hd: true, min: 0.5, scale: 9, trim: 1.3, fade: 3.5, clip: [faceClip] }), { to: [faceTo(120), 184, faceTo(182), 260] })) }, jawShade(CX, 256, 15)] });
+pair(refinedEar([CX + 33, 223, 611], { rx: 4.9, ry: 10.6, rz: 7.6, female: true }), SKIN, () => 'head', { step: 0.95, rough: 0.62, err: 0.14, errLo: 1.3, decals: [side([600, 210, 622, 236], { min: 2.3, trim: 2, scale: 4, clip: [[[605, 217], [610, 212.5], [616, 216], [616, 225], [613, 232], [608, 231], [604, 224]]] })] });
 
 // ---------------------------------------------------------------- hair: smooth cap gathered in a low bun, side-swept fringe, loose locks before the ears
 const hairFront = front([106, 160, 202, 262], { hd: true, trim: 2, scale: 6, clip: [[[121, 196], [128, 186], [140, 176], [155, 171], [166, 175], [178, 180], [186, 190], [190, 206], [184, 216], [184, 240], [181, 250], [178, 236], [179, 220], [172, 204], [162, 187], [158, 188], [153, 197], [141, 206], [130, 209], [126, 216], [126, 234], [129, 254], [120, 246], [120, 216]]] });

@@ -14,12 +14,12 @@
 | | State on December 22 |
 | :--- | :--- |
 | **Live site and `main`** | Everything up to the slow-network update (PR #2, merge commit `4862c5b`) |
-| **On the working branch only** | Instant shooting, new effects and sounds, offline Android app (commit `c5cadc6`, section 0d). **The user has been asked whether to put it live and has not answered yet** |
-| **Checked** | Type check, build, 19 tests, full matches in two desktop browsers, at phone size and offline |
-| **Never checked** | Real phones: frame rate, ping, installing the APK, how the new sounds feel. This machine has no graphics card or phone, and no one has listened to the sounds |
+| **On the working branch only** | Instant shooting, offline Android app (`c5cadc6`, section 0d) + **Refined ears & necks for all 14 sculpts and MLBB-style lobby, animations, combat/death/victory VFX & expanded audio** (section 0e). **Waiting for user approval to put live** |
+| **Checked** | Type check (`0` errors), production + Brotli build, 19/19 tests, close-up & full-body visual inspection of all 14 sculpts, full live Lobby → 360° Drag → Battle → Podium Playwright verification (`0` console/page errors) |
+| **Never checked** | Real phones: frame rate, ping, installing the APK, how the new sounds feel on speakers. This machine has no graphics card or phone, and no one has listened to the Web Audio output on a real device |
 
 **Next steps, in order:**
-1. Get the user's answer on section 0d. If yes: check that `/healthz` shows 0 players, push a commit without `[skip render]`, open and merge a pull request into `main`, then confirm the site serves the new build.
+1. Get the user's approval on sections 0d & 0e. If yes: check that `/healthz` shows 0 players, push a commit without `[skip render]`, open and merge a pull request into `main`, then confirm the site serves the new build.
 2. The user tries the APK and a group match over mobile data, and reports the fps and ping shown under the minimap. Fix what that shows.
 3. Record the demo video on the **website** (the offline app has no multiplayer) and submit on MOLE before December 31, 11:59 PM PHT.
 
@@ -31,22 +31,22 @@
 
 ---
 
-## 0a. Sculpted Fighters (approved and live)
+## 0a. Sculpted Fighters (approved and live; ear/neck refinement on branch)
 
-All 14 are sculpted from their own design sheets, within budget (battle under 10.5k triangles, close-up under 60k). `?painted` on the website shows the old ones. To change one, read `docs/SCULPTING.md` section 0 and `docs/SCULPT_BRIEF.md`; section 8 there describes going back.
+All 14 are sculpted from their own design sheets, within budget (battle ~8.3k–10.8k triangles, close-up 39.5k–56.9k, vertices 27k–40.9k < 65,535). `?painted` on the website shows the old ones. To change one, read `docs/SCULPTING.md` section 0 and `docs/SCULPT_BRIEF.md`; section 8 there describes going back.
 
 **Sharper faces:** all 14 are in, made by the user with Gemini. See `docs/FACE_UPGRADE.md`.
 
 **Known differences from the sheets (small):**
-- [ ] **ccs:** paint seams in the bangs of `ccs-f` up close; shoes simpler than drawn.
+- [x] **ccs:** ~~paint seams in the bangs of `ccs-f` up close~~ *(smoothed `hairline` & `blend(3.2, capHair, ...)` in section 0e)*; shoes simpler than drawn.
 - [ ] **coe:** launcher is held at the hip, not on the shoulder, so the face stays visible; `coe-f` wears the pack her back view omits.
-- [ ] **csm:** purple streak of `csm-f` is thinner than drawn; hair ends are jagged.
+- [x] **csm:** ~~purple streak of `csm-f` is thinner than drawn~~ *(widened and raised cleanly in section 0e)*; hair ends slightly jagged up close.
 - [ ] **ceba:** hair flatter than drawn; lens rims slightly ragged; blocky soles.
-- [ ] **ced:** `ced-m` collar lacks clean gold trim; boots show paint seams.
+- [x] **ced:** ~~`ced-m` collar lacks clean gold trim~~ *(replaced with conformal proud lapel V-edge gold trim in section 0e)*; boots show paint seams.
 - [ ] **cass:** hands are closed fists; braids of `cass-f` hang in front, the sheet flares them out.
 - [ ] **chs:** boots simpler than drawn; faint patch on the inner thigh of `chs-f`.
 
-**Shared files:** `coe-m` uses `coe-f.ts`; `csm-f`, `chs-f` and `ccs-f` use the male file of their college. Rebuild both after editing. The type check does not cover `scripts/`, so always run the build too.
+**Shared files:** `coe-m` uses `coe-f.ts`; `csm-f`, `chs-f`, `cass-f` and `ccs-f` use the male file of their college; all 14 share `scripts/sculpt/parts.ts` (`refinedEar`, `connectNeck`, `neckRings`, `jawShade`). Rebuild both genders after editing shared files. The type check does not cover `scripts/`, so always run the build too.
 
 **Speed (December 22, after the rebuild):** median frame work with a 6x slowed CPU was 17.3 and 15.1 ms with sculpts, 15.1 and 15.5 ms without; the slowest 5% took 37 to 43 ms against 35 to 36 ms. Sculpts draw about 26% more triangles. The 14 battle models total 3.4 MB. This machine has no graphics card, so a real phone still has to confirm it.
 
@@ -82,6 +82,25 @@ All 14 are sculpted from their own design sheets, within budget (battle under 10
 * **Offline app:** `npm run apk` (needs `ANDROID_HOME`) builds `dist/scoop-wars-offline.apk`. It is the same game, built with `--mode offline`, where `client/src/connection/offline.ts` runs `RoomManager` and the bots inside the app. One player against six bots; group play still needs the website.
 * **Signing key:** `android/release.keystore` is not in git. An APK signed with another key only installs after the old app is removed. The user was sent the key on December 22; ask for it before building an update.
 * **Building it:** install Java 17+ and an Android SDK with build-tools 35 and platform 35. The app has no permissions, targets Android 7 or newer, and does not work on iPhones.
+
+---
+
+## 0e. Refined Ears & Necks + MLBB Lobby, Animations, VFX & Audio (December 22, NOT on the live site, waiting for the user)
+
+* **Refined 14 Sculpt Anatomy (`scripts/sculpt/parts.ts`, all 14 `scripts/sculpt/*.ts`):**
+  * Added shared `refinedEar()` (swept-back pinna, raised curved helix rim, carved concha bowl & upper fossa, antihelix ridge, front tragus nub, tapered earlobe, skull-root fillet) across all 10 exposed-ear fighters (`coe-m/f`, `csm-m/f`, `ceba-m/f`, `ced-m/f`, `chs-m/f`) and tightened flush ear-cup seating for `ccs-m/f` and `cass-m/f`.
+  * Added shared `connectNeck()`, `neckRings()`, and `jawShade()` — eliminated the disconnected jaw-to-neck cylinder seam across all 14 fighters with smooth 4–5 ring anatomical necks, `chest`→`head` blended skinning weights, and warm under-chin shading while preserving all 14 HD Gemini faces.
+  * Polished `ccs-f` forehead bangs seam, `csm-f` purple hair streak, and `ced-m` gold collar V-trim. All 14 `.bin`, `-far.bin`, `.webp`, `-far.webp` rebuilt within budget (39.5k–56.9k close-up tris, 8.3k–10.8k `-far` tris).
+* **MLBB-Style Lobby Picking, Always-Moving Animations & 360° Drag (`Hero.ts`, `Showcase.ts`, `screens.ts`, `main.ts`, `style.css`):**
+  * Continuous always-moving idle animation with 7 distinct college idle personalities + periodic micro-flourishes (`Hero.ts`), plus `hero.intro()` (1.25s drop-in landing, 360° flourish, weapon brandish) and `hero.salute()` (0.8s Ready-Up lock-in salute).
+  * Holographic pedestal in `Showcase.ts` with slowly rotating glowing 3D college emblem (`EMBLEMS[i]`), dual counter-rotating neon rings, pick-switch entrance burst (shockwave rings, light pillar, spiral sparks, camera zoom punch), **360° touch/mouse drag-to-rotate** with smooth inertia, and Ready-Up `lockIn()` golden burst.
+  * Animated MLBB Hero Callout Strip (`.hero-callout`) and `↻ Drag to rotate 360°` hint pill over `.lobby .hero`.
+* **MLBB Combat VFX, Kill-Streak Announcer, Death & Victory Spectacle (`Battle.ts`, `Effects.ts`, `hud.ts`, `Showcase.ts`, `screens.ts`):**
+  * Pure client-side kill-streak & 5s multi-kill announcer (`FIRST BLOOD!`, `DOUBLE SCOOP!`, `TRIPLE EDITION!`, `UNSTOPPABLE!`, `SHUT DOWN!`, `KILLING SPREE!`, `RAMPAGE!`) with glowing winged `#mlbbAnnounce` banner (`shared/` and `server/` untouched).
+  * Dramatic 3D `Effects.death()` burst (dual shockwave rings, vertical shatter beam, spinning 3D emblem, 22 papers, 30 sparks, scorch), self-KO crimson vignette (`#koFlash`) + heavy shake, plus `healPulse()`, `dashTrail()`, `scoopAura()`, and `#bUlt.just-ready` shock ring.
+  * Match-end animated **VICTORY! / TOP 3 FINISH! / DEFEAT** winged crest (`.podium-crest`), rotating golden #1 champion halo & starburst, rank-differentiated continuous podium celebrations, and periodic 3D podium fireworks.
+* **Expanded Procedural Web Audio (`client/src/audio.ts`):**
+  * Added zero-download Web Audio synthesis: `heroPick(college)` (7 unique college stingers), `lockIn()`, `ult(college)` (7 unique Special Issue sounds), escalating `kill(streak)`, `announce(tier)`, `death()`, `victory()`, `defeat()`, `respawn()`, `ultReady()`, `healPulse()`, `firework()`, and `countdownTick(urgent)`.
 
 ---
 

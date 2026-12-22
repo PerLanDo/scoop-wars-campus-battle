@@ -4,6 +4,7 @@ import '@fontsource/barlow-condensed/800.css';
 import '@fontsource/unifrakturcook/700.css';
 import './style.css';
 import type { RoomInfo } from '../../shared/protocol';
+import { sfx } from './audio';
 import { Battle } from './game/Battle';
 import { Engine } from './game/Engine';
 import { onlyFighters, preloadFighters } from './game/Hero';
@@ -51,7 +52,14 @@ function route(room: RoomInfo) {
   $('.podium')?.remove(); // the host may have changed, so redraw the buttons
   const table = battle?.standings() ?? [];
   if (!table.length) { showLobbyWait(); return; }
-  if (!podiumShown) battle!.hideHud();
+  if (!podiumShown) {
+    battle!.hideHud();
+    const myCollege = me()?.college;
+    const rank = table.findIndex((f) => f.i === myCollege) + 1;
+    if (rank === 1) sfx.victory();
+    else if (rank >= 2 && rank <= 3) sfx.chime();
+    else sfx.defeat();
+  }
   podiumShown = true;
   preloadFighters(); // the match is over, the connection is free again
   showPodium(table, room);
@@ -63,6 +71,7 @@ function showLobbyWait() {
 
 socket.on('room', route);
 document.addEventListener('room-changed', () => { if (net.room) route(net.room); });
+window.addEventListener('lobby-lockin', () => engine?.showcase.lockIn());
 socket.on('toast', toast);
 document.addEventListener('left-room', () => { endBattle(); showMenu(); });
 

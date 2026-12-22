@@ -1,6 +1,6 @@
-import { band, blend, both, bump, cap, cut, ell, inflate, leaf, lerp, loft, rbox, slab, smooth, strand, turnY, union, type F, type Solid } from './sdf.ts';
+import { band, blend, both, bump, cap, cut, ell, inflate, leaf, lerp, loft, rbox, slab, smooth, strand, turnY, union, type F, type Ring, type Solid } from './sdf.ts';
 import type { Decal, Part, Sculpt } from './mesh.ts';
-import { makeBuilder, makeWeaponHelper, type Builder } from './parts.ts';
+import { connectNeck, jawShade, makeBuilder, makeWeaponHelper, refinedEar, type Builder } from './parts.ts';
 import { brushes } from './sheet.ts';
 
 // Sheet-painted fighter (docs/SCULPTING.md section 0). The side view faces LEFT, so Z() turns a side-view x into a depth; brush outlines stay plain sheet pixels.
@@ -62,10 +62,11 @@ const face = blend(5, cut(cut(skull, ell([CX - 16, 222, 673], [11, 8, 8]), 5), e
   cap([CX, 219, 664.5], [CX, 231, 668.5], 2.2, 3.6), ell([CX, 234, 668.5], [6.4, 4, 4.8]), ell([CX, 246.5, 663.5], [9, 3, 3.6]), ell([CX, 257, 659], [7, 4.5, 4.5]));
 // The drawn sunglasses are left out of the face paint: the real ones cover the spot. The hidden area starts a little below their top so the brows stay whole.
 const drawnGlasses: P[][] = [[[131, 218], [138, 217], [152, 217], [159, 219], [165, 219], [172, 217], [186, 217], [194, 218], [193, 226], [188, 233], [179, 235.5], [171, 231], [165, 222], [159, 222], [154, 230], [147, 235.5], [138, 234], [132, 226]]];
-add(face, SKIN, 'head', { step: 1.1, rough: 0.62, err: 0.16, errLo: 1.2, decals: [
-  front([126, 184, 198, 268], { hd: true, min: 0.5, scale: 9, trim: 1.8, fade: 2, hide: drawnGlasses, clip: [[[132, 206], [141, 198.3], [147, 200], [152, 196], [156, 190], [162, 191], [178, 188], [186, 191], [190, 203], [192, 214], [190, 230], [186, 238], [179, 250], [172, 258], [163, 262], [154, 259], [145, 250], [139, 238], [136, 228], [131, 214]]] })] });
-pair(cut(ell([CX + 35.4, 224.5, Z(630)], [6, 13, 9.6]), ell([CX + 42, 223, Z(628)], [4, 8, 5]), 2), SKIN, () => 'head', { step: 1.1, rough: 0.62, errLo: 1.6, decals: [side([617, 208, 643, 240], { min: 0.9, scale: 4, clip: [[[622, 224], [625, 214], [632, 210], [638, 215], [639, 224], [634, 233], [628, 236], [624, 234]]] })] });
-add(loft([[230, CX, 14, 610, 634], [244, CX, 18, 603.5, 640], [260, CX, 18, 602, 640], [272, CX, 21, 602, 643], [286, CX, 25, 602, 650], [296, CX, 26, 602, 654]], 3), SKIN, (_x, y) => ['chest', 'head', smooth(278, 256, y)], { step: 1.5, rough: 0.65 });
+const neck: Ring[] = [[240, CX, 18.5, 605, 643], [258, CX, 17.5, 602, 640], [276, CX, 20.5, 601, 645], [296, CX, 26, 601, 654]];
+add(connectNeck(face, neck, 4.8), SKIN, (_x, y) => ['chest', 'head', smooth(292, 260, y)], { step: 1.1, rough: 0.62, err: 0.16, errLo: 1.2, decals: [
+  front([126, 184, 198, 268], { hd: true, min: 0.5, scale: 9, trim: 1.8, fade: 2, hide: drawnGlasses, clip: [[[132, 206], [141, 198.3], [147, 200], [152, 196], [156, 190], [162, 191], [178, 188], [186, 191], [190, 203], [192, 214], [190, 230], [186, 238], [179, 250], [172, 258], [163, 262], [154, 259], [145, 250], [139, 238], [136, 228], [131, 214]]] }),
+  jawShade(CX, 262, 18)] });
+pair(refinedEar([CX + 35.4, 224.5, Z(630)], { rx: 5.8, ry: 12.6, rz: 9.2 }), SKIN, () => 'head', { step: 0.95, rough: 0.62, err: 0.14, errLo: 1.3, decals: [side([617, 208, 643, 240], { min: 0.9, scale: 4, clip: [[[622, 224], [625, 214], [632, 210], [638, 215], [639, 224], [634, 233], [628, 236], [624, 234]]] })] });
 
 // ---------------------------------------------------------------- hair: faded sides and a swept top, one clump for each drawn spike
 const hairArt = [

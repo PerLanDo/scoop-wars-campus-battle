@@ -1,6 +1,6 @@
 import { band, blend, both, bump, cap, cut, ell, inflate, leaf, lerp, loft, mirror, slab, smooth, strand, turnY, union, type F, type Ring, type Solid, type V3 } from './sdf.ts';
 import type { Bone, Decal, Part, Sculpt, Weight } from './mesh.ts';
-import { makeBuilder } from './parts.ts';
+import { connectNeck, jawShade, makeBuilder, refinedEar } from './parts.ts';
 import { brushes } from './sheet.ts';
 
 // Sheet-painted (docs/SCULPTING.md section 0). The sheet draws the body turned a little, so the vest, legs and backpack are off-center on purpose.
@@ -26,7 +26,7 @@ export const flipX = (p: P2[], c: number): P2[] => p.map(([x, y]) => [2 * c - x,
 export const soft = (p: P2[], n = 1): P2[] => (n ? soft(p.flatMap((a, i): P2[] => { const b = p[(i + 1) % p.length]; return [[lerp(a[0], b[0], 0.22), lerp(a[1], b[1], 0.22)], [lerp(a[0], b[0], 0.78), lerp(a[1], b[1], 0.78)]]; }), n - 1) : p);
 export const swell = (p: P2[], k: number, lo = -1e9, hi = 1e9): P2[] => { const c = [0, 1].map((i) => p.reduce((t, q) => t + q[i], 0) / p.length); return p.map(([x, y]) => [Math.max(lo, Math.min(hi, c[0] + (x - c[0]) * k)), c[1] + (y - c[1]) * k]); };
 /** Coarser meshes for everything but the head: at battle size a pixel of error cannot be seen. */
-export const slim = (parts: Part[]) => { for (const p of parts) if (p.w !== 'head') { p.err = (p.err ?? 0.32) * 1.35; p.errLo = Math.max(1.7, Math.min(3.4, (p.errLo ?? 3) * 2)); } };
+export const slim = (parts: Part[]) => { for (const p of parts) if (p.w !== 'head' && !(typeof p.w === 'function' && p.w(0, 0, 0)[1] === 'head')) { p.err = (p.err ?? 0.32) * 1.35; p.errLo = Math.max(1.7, Math.min(3.4, (p.errLo ?? 3) * 2)); } };
 /** Frame outline with holes, as one outline for `hide`. */
 export const ringed = (outer: P2[], ...holes: P2[][]): P2[] => [...outer, outer[0], ...holes.flatMap((h) => [...h, h[0]].reverse().concat([outer[0]]))];
 
@@ -254,10 +254,10 @@ const face = blend(5, cut(cut(skull, ell([132, 238, 696], [12, 8, 7]), 6), ell([
   cap([153, 238, 687], [153, 251, 692], 2.6, 4.2), ell([153, 254, 689], [7.5, 4, 5.5]), ell([153, 266, 685], [12, 3.4, 4]), ell([153, 280, 678], [10, 6, 6]));
 const FRAME_OUT: P2[] = [[108.5, 225], [117, 222.5], [139, 223], [146, 226.5], [152, 228], [158, 226], [165, 222], [180, 220.5], [200, 222], [198, 233], [193, 249], [187, 252.5], [168, 253.5], [161.5, 249.5], [157, 241], [152, 238.5], [147.5, 241], [143, 250], [137, 253.5], [122, 254.5], [116, 250], [112, 238]];
 const LENS_L: P2[] = [[115, 228], [139, 226.5], [144, 231], [143, 240], [139, 248], [135, 250], [123, 251], [118, 246]], LENS_R: P2[] = [[160.5, 231], [167, 226.5], [190, 225.5], [189, 243], [184, 248], [170, 249.5], [163, 246], [160, 238]];
-add(face, SKIN, 'head', { step: 1.1, rough: 0.62, err: 0.16, errLo: 1.2, decals: [front([108, 188, 200, 291], { hd: 'clean', min: 0.5, scale: 9, trim: 1.8, fade: 2,
-  clip: [[[147, 195], [160, 194], [184, 195], [190, 206], [192, 216], [198, 224], [193, 248], [190, 256], [184, 267], [175, 276], [164, 284], [153, 286.5], [143, 283], [133, 273], [126, 262], [121, 253], [111, 236], [113, 224], [120, 214], [127, 205], [133, 200], [135, 208], [141, 218], [144, 206]]] })] });
-for (const s of [-1, 1]) add(cut(blend(3, ell([CX + s * 46.5, 238, 631], [6, 16, 10.5]), ell([CX + s * 47, 250, 634], [4.5, 8, 7])), ell([CX + s * 54, 237, 634], [5, 9.5, 6]), 2), SKIN, 'head', { step: 1.1, rough: 0.62, errLo: 1.4, decals: [side([616, 220, 648, 260], { min: 0.6, scale: 4, clip: [[[624, 236], [627, 228], [632, 225], [638, 229], [642, 238], [641, 253], [636, 255], [629, 250], [624, 242]]] })] });
-add(loft([[250, CX, 25, 622, 668], [266, CX, 22, 621, 666], [280, CX, 19.5, 622, 667], [296, CX, 18, 622, 668]], 3), SKIN_DK, (_x, y) => ['chest', 'head', smooth(292, 270, y)], { step: 1.5, rough: 0.65 });
+const head = connectNeck(face, [[263, CX, 20.5, 624, 669], [275, CX, 18.2, 623, 666], [288, CX, 19, 622, 667], [302, CX, 20.5, 621, 668]], 4.8);
+add(head, SKIN, (_x, y) => ['chest', 'head', smooth(298, 285, y)], { step: 1.1, rough: 0.62, err: 0.16, errLo: 1.3, decals: [front([108, 188, 200, 291], { hd: 'clean', min: 0.5, scale: 9, trim: 1.8, fade: 2,
+  clip: [[[147, 195], [160, 194], [184, 195], [190, 206], [192, 216], [198, 224], [193, 248], [190, 256], [184, 267], [175, 276], [164, 284], [153, 286.5], [143, 283], [133, 273], [126, 262], [121, 253], [111, 236], [113, 224], [120, 214], [127, 205], [133, 200], [135, 208], [141, 218], [144, 206]]] }), jawShade(CX, 287, 20)] });
+pair(refinedEar([CX + 46, 240, 631], { rx: 6, ry: 14.5, rz: 10 }), SKIN, () => 'head', { step: 0.95, rough: 0.62, err: 0.14, errLo: 1.3, decals: [side([616, 220, 648, 260], { min: 0.6, scale: 4, clip: [[[624, 236], [627, 228], [632, 225], [638, 229], [642, 238], [641, 253], [636, 255], [629, 250], [624, 242]]] })] });
 
 // ---------------------------------------------------------------- hair: shaved sides and back, then the long top
 const fadeEdge: F = (_x, y, z) => y - (z > 659 ? 205 : z > 652 ? lerp(218, 206, smooth(652, 659, z)) : z > 643 ? lerp(241, 222, smooth(647, 653, z)) : lerp(265, 240, smooth(616, 640, z)));

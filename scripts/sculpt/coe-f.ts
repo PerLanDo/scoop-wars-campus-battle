@@ -2,9 +2,9 @@ import { mkdirSync, renameSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import sharp from 'sharp';
-import { band, blend, both, bump, cap, cut, ell, inflate, leaf, lerp, loft, rbox, slab, smooth, strand, tilt, turnY, union, type F, type Solid, type V3 } from './sdf.ts';
+import { band, blend, both, bump, cap, cut, ell, inflate, leaf, lerp, loft, mirror, rbox, slab, smooth, strand, tilt, turnY, union, type F, type Solid, type V3 } from './sdf.ts';
 import type { Decal, Part, Sculpt, Weight } from './mesh.ts';
-import { makeBuilder, makeWeaponHelper, type Builder } from './parts.ts';
+import { connectNeck, jawShade, makeBuilder, makeWeaponHelper, neckRings, refinedEar, type Builder } from './parts.ts';
 import { brushes } from './sheet.ts';
 
 /*
@@ -106,8 +106,7 @@ export async function addBody(B: Builder, t: Fit) {
   const x0 = (x: number) => Math.abs(x - CX), G = makeBuilder(CX, BACK, AZ), armW = G.armW(306, 378), legW = G.legW(478, 548), pantsW = G.pantsW(478, 548);
   const flipX = (p: Pt[], c = CX) => p.map(([x, y]) => [2 * c - x, y] as Pt);
 
-  // Neck and shirt, seen in the open jacket
-  add(loft([[256, CX, 15, 612, 642], [282, CX, 16, 612, 643], [298, CX, 22, 610, 651], [312, CX, 26, 608, 652]], 3), t.skin, (_x, y) => ['chest', 'head', smooth(290, 262, y)], { step: 1.4, rough: 0.6, decals: [front([136, 272, 184, 306], { min: 0.8, fade: 3, scale: 4, clip: [[[148, 279], [172, 279], [173, 290], [170, 298], [160, 301], [150, 298], [147, 290]]] })] });
+  // Shirt and jacket, seen in the open front
   const torso = loft([[283, CX, 34, 606, 636], [294, CX, 47, 600, 648], [308, CX, 53, 595, 664], [326, CX, 53.5, 592, 676], [345, CX, 53, 591, 680], [370, CX, 53.5, 590, 680.5], [388, CX, 56.5, 589, 683], [400, CX, 54.5, 590, 682], [408, CX, 52, 593, 679], [420, CX, 51, 594, 677]], 4);
   const open: F = (x, y, z) => Math.max(x0(x) - lerp(10.5, 20.5, (y - 308) / 112), 640 - z);
   add(both(inflate(torso, -3.5), { f: (x, y, z) => Math.max(lerp(300, 292, smooth(4, 13, x0(x))) - y, x0(x) - 28, 630 - z) }, 1), C.SHIRT, 'chest', { step: 1.5, rough: 0.9, decals: [front([130, 290, 190, 426], { min: 0.6, clip: [[[148, 301], [160, 303], [172, 301], [168, 310], [174, 360], [179, 412], [141, 412], [146, 360], [152, 310]]] })] });
@@ -305,8 +304,12 @@ const SCALE = 0.0055, B = makeBuilder(CX, BACK, AZ), HAIR = '#2b2523', SKIN = '#
   const skull = loft([[180, HC, 20, 600, 652], [195, HC, 28, 593, 662], [210, HC, 29, 592, 667], [224, HC, 28.8, 594, 668.5], [238, HC, 28, 599, 667], [248, HC, 26, 609, 667], [257, HC, 21.5, 622, 667], [265, HC, 15, 634, 665.5], [271, HC, 9.5, 644, 664], [276, HC, 5, 651, 661]], 4);
   const face = blend(5, cut(cut(skull, ell([HC - 17, 234, 673], [9.5, 6.5, 6]), 5), ell([HC + 17, 234, 673], [9.5, 6.5, 6]), 5),
     cap([HC, 232, 665], [HC, 245, 669.5], 1.8, 2.8), ell([HC, 247.5, 670], [4.6, 3.4, 4.6]), ell([HC, 258, 665.5], [9, 4, 4]), ell([HC, 270, 660], [7, 4.5, 5]));
-  add(face, SKIN, 'head', { step: 1, rough: 0.6, err: 0.16, errLo: 1.1, decals: [front([126, 204, 196, 280], { hd: true, min: 0.5, scale: 9, trim: 1.8, fade: 2, clip: [[[133, 212], [148, 208], [165, 204], [176, 208], [189, 214], [188, 234], [183.5, 244], [180, 255], [174, 264.5], [167, 270], [160, 272], [152, 270], [145.5, 264.5], [141.5, 256], [138.5, 245], [134, 234]]] })] });
-  B.pair(cut(turnY(ell([CX + 34, 239.5, 621], [4.5, 11.5, 8]), CX + 34, 621, 0.3), turnY(ell([CX + 38.5, 239, 623], [3, 7, 4.5]), CX + 34, 621, 0.3), 1.5), SKIN, () => 'head', { step: 0.9, rough: 0.62, errLo: 1.3, decals: [side([618, 224, 642, 252], { scale: 5, clip: [[[624, 236], [629, 228], [635, 231], [636, 238], [631, 247], [626, 246]]] })] });
+  const head = connectNeck(face, neckRings(HC, AZ, 250, 308, { rx: 15.5, flare: 9.5, backOff: 14, frontOff: 23, female: true }), 4.8);
+  add(head, SKIN, (_x, y) => ['chest', 'head', smooth(304, 272, y)], { step: 1, rough: 0.6, err: 0.16, errLo: 1.1, decals: [front([126, 204, 196, 280], { hd: true, min: 0.5, scale: 9, trim: 1.8, fade: 2, clip: [[[133, 212], [148, 208], [165, 204], [176, 208], [189, 214], [188, 234], [183.5, 244], [180, 255], [174, 264.5], [167, 270], [160, 272], [152, 270], [145.5, 264.5], [141.5, 256], [138.5, 245], [134, 234]]] }), jawShade(HC, 274, 15)] });
+  const ear = refinedEar([HC + 31.5, 239.5, 621], { rx: 4.4, ry: 10.5, rz: 7.6, female: true });
+  const earArt = [side([618, 224, 642, 252], { scale: 5, clip: [[[624, 236], [629, 228], [635, 231], [636, 238], [631, 247], [626, 246]]] })];
+  add(ear, SKIN, 'head', { step: 0.95, rough: 0.62, err: 0.14, errLo: 1.3, decals: earArt });
+  add(mirror(ear, HC), SKIN, 'head', { step: 0.95, rough: 0.62, err: 0.14, errLo: 1.3, decals: earArt });
 
   // Hair: a cap filling the outline, one clump for every drawn lock
   const hairArt = [

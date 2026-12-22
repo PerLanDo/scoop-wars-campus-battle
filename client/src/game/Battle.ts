@@ -41,6 +41,13 @@ export class Battle {
   private aim = { x: 0, z: 1 };
   private lastBeep = 99;
   private started = false;
+  private streaks = new Map<number, number>();
+  private multiKills = new Map<number, { count: number; at: number }>();
+  private firstBlood = false;
+  private prevUlt = 0;
+  private lastHealFx = new Map<number, number>();
+  private lastAuraFx = new Map<number, number>();
+  private lastCountdownSec = 99;
   private reload = 0; // seconds until our weapon can fire again, counted in commands exactly as the server counts
   private own: OwnShot[] = [];
   private aimUntil = 0; // keeps facing the target for a moment after an aimed shot
@@ -176,6 +183,13 @@ export class Battle {
     this.input.poll();
     if (last) {
       const mine = this.mine(last);
+      if (mine) {
+        if (this.phase === 'playing' && mine.ult >= 100 && this.prevUlt < 100) {
+          sfx.ultReady();
+          this.hud.ultReady();
+        }
+        this.prevUlt = mine.ult;
+      }
       if (this.phase === 'playing' && mine && mine.dead <= 0 && this.pred) {
         this.acc = Math.min(this.acc + dt, 0.2);
         while (this.acc >= DT) { this.acc -= DT; this.command(mine); }
@@ -196,10 +210,21 @@ export class Battle {
     this.hud.frame(this.engine, dt);
   }
 
+  private resetMatchState() {
+    this.streaks.clear();
+    this.multiKills.clear();
+    this.firstBlood = false;
+    this.prevUlt = 0;
+    this.lastHealFx.clear();
+    this.lastAuraFx.clear();
+    this.lastCountdownSec = 99;
+  }
+
   private countdown(s: Snapshot) {
     if (s.phase === 'countdown') {
+      if (this.started) { this.started = false; this.resetMatchState(); }
       const n = Math.ceil(s.left);
-      if (n !== this.lastBeep) { this.lastBeep = n; sfx.beep(); this.hud.banner(String(n), 'Grab a Scoop and publish it in your dome'); }
+      if (n !== this.lastBeep) { this.lastBeep = n; sfx.countdownTick(false); this.hud.banner(String(n), 'Grab a Scoop and publish it in your dome'); }
     } else if (s.phase === 'playing') {
       if (!this.started) {
         this.started = true;
@@ -207,7 +232,10 @@ export class Battle {
         if (this.lastBeep !== 99) { sfx.beep(true); this.hud.banner('Go!', '', 900); } else this.hud.clearBanner();
       }
       const n = Math.ceil(s.left);
-      if (n <= 5 && n !== this.lastBeep) { this.lastBeep = n; sfx.beep(); }
+      if (s.left <= 5 && s.left > 0 && n !== this.lastCountdownSec) {
+        this.lastCountdownSec = n;
+        sfx.countdownTick(true);
+      }
     }
   }
 
@@ -246,6 +274,13 @@ export class Battle {
         z = jump ? fb.z : lerp(fa.z, fb.z, move);
       }
       v.update(f, x, z, ax, az, t, dt);
+      if (f.carry && f.dead <= 0) {
+        const prevAura = this.lastAuraFx.get(f.i) ?? -1;
+        if (t - prevAura >= 0.22) {
+          this.lastAuraFx.set(f.i, t);
+          this.fx.scoopAura(x, z, t);
+        }
+      }
       if (own) {
         this.engine.follow(x, z, dt);
         // Show the way home with a Scoop, otherwise the way to the closest one.
@@ -320,19 +355,71 @@ export class Battle {
         else if (ev.by === own) { const strong = ev.n >= 450; sfx.hit(strong); this.fx.sprites.hit(x, z, COLLEGES[own].glow, strong); this.hud.marker(x, z, strong); }
         if (ev.i === own || ev.by === own) this.hud.float(x, z, `-${ev.n}`, ev.i === own ? 'bad' : ev.n >= 450 ? 'good strong' : 'good');
         break;
-      case 'heal':
+      case 'heal': {
         if (ev.i === own) this.hud.float(x, z, `+${ev.n}`, 'heal');
+        const nowMs = performance.now();
+        const prev = this.lastHealFx.get(ev.i) ?? 0;
+        if (nowMs - prev >= 450) {
+          this.lastHealFx.set(ev.i, nowMs);
+          this.fx.healPulse(x, z);
+          if (ev.i === own) sfx.healPulse();
+        }
         break;
-      case 'ko':
+      }
+      case 'ko': {
+        this.fx.death(ev.i, ev.x, ev.z);
         this.fx.news(ev.x, ev.z, 14);
         this.fx.burst(ev.x, ev.z, glow, 18, 9);
         this.fx.ring(ev.x, ev.z, '#ffffff', 4);
         sfx.boom(this.near(ev.x, ev.z));
-        if (ev.i === own) this.engine.addShake(0.8);
+        if (ev.i === own) {
+          sfx.death();
+          this.hud.koVignette();
+          this.engine.addShake(1.1);
+        }
+        const victimStreak = this.streaks.get(ev.i) ?? 0;
+        this.streaks.set(ev.i, 0);
+        this.multiKills.delete(ev.i);
+        if (ev.by !== undefined && ev.by >= 0 && ev.by !== ev.i) {
+          const newStreak = (this.streaks.get(ev.by) ?? 0) + 1;
+          this.streaks.set(ev.by, newStreak);
+          const nowMs = performance.now();
+          const prevMk = this.multiKills.get(ev.by);
+          const multiCount = prevMk && nowMs - prevMk.at <= 5000 ? prevMk.count + 1 : 1;
+          this.multiKills.set(ev.by, { count: multiCount, at: nowMs });
+          if (ev.by === own) sfx.kill(newStreak);
+          const snapF = this.snaps.at(-1)?.f;
+          const killerCol = COLLEGES[ev.by];
+          const victimCol = COLLEGES[ev.i];
+          const killerName = snapF?.find((q) => q.i === ev.by)?.n ?? killerCol?.id ?? 'Fighter';
+          const victimName = snapF?.find((q) => q.i === ev.i)?.n ?? victimCol?.id ?? 'Rival';
+          let banner: { tier: 'first' | 'double' | 'triple' | 'rampage' | 'shutdown'; title: string; sub: string } | null = null;
+          if (!this.firstBlood) {
+            this.firstBlood = true;
+            banner = { tier: 'first', title: 'FIRST BLOOD!', sub: `${killerCol?.pub ?? killerName} draws first ink!` };
+          } else if (multiCount === 2) {
+            banner = { tier: 'double', title: 'DOUBLE SCOOP!', sub: `${killerName} ×2` };
+          } else if (multiCount === 3) {
+            banner = { tier: 'triple', title: 'TRIPLE EDITION!', sub: `${killerName} ×3` };
+          } else if (multiCount >= 4) {
+            banner = { tier: 'rampage', title: 'UNSTOPPABLE!', sub: `${killerName} ×${multiCount}` };
+          } else if (victimStreak >= 3) {
+            banner = { tier: 'shutdown', title: 'SHUT DOWN!', sub: `${killerName} ended ${victimName}'s streak!` };
+          } else if (newStreak === 3) {
+            banner = { tier: 'triple', title: 'KILLING SPREE!', sub: `${killerName} is on fire (3 KOs)` };
+          } else if (newStreak >= 5) {
+            banner = { tier: 'rampage', title: 'RAMPAGE!', sub: `${killerName} dominates (${newStreak} KOs)` };
+          }
+          if (banner) {
+            this.hud.announce(banner.title, banner.sub, ev.by, ev.i, banner.tier);
+            sfx.announce(banner.tier);
+          }
+        }
         if (ev.by === own) { this.hud.float(ev.x, ev.z, '+25', 'gold'); this.hud.stamp(`${COLLEGES[ev.i].id} out of print!`); }
         this.hud.ko(ev.by, ev.i);
         this.hud.news(ev.by, `eliminates ${COLLEGES[ev.i].id}${ev.drop ? ', and the Scoop is loose' : ''}`);
         break;
+      }
       case 'pick':
         this.fx.burst(x, z, '#ffd54a', 10);
         if (ev.i === own) { sfx.pick(); this.hud.float(x, z, 'Scoop! Take it home', 'gold'); }
@@ -346,20 +433,30 @@ export class Battle {
         this.hud.news(ev.i, 'publishes a Scoop and grows its dome');
         break;
       }
-      case 'dash':
-        this.fx.news(x, z, 3); this.fx.ring(x, z, glow, 2.6, 0.3); sfx.dash(this.near(x, z));
+      case 'dash': {
+        const snapF = this.snaps.at(-1)?.f.find((q) => q.i === ev.i);
+        let dx = snapF?.ax ?? 0, dz = snapF?.az ?? 1;
+        if (ev.i === own && this.pred && (this.pred.dashX || this.pred.dashZ)) {
+          dx = this.pred.dashX; dz = this.pred.dashZ;
+        }
+        this.fx.news(x, z, 3);
+        this.fx.ring(x, z, glow, 2.6, 0.3);
+        this.fx.dashTrail(x, z, dx, dz, COLLEGES[ev.i]?.color ?? '#38bdf8');
+        sfx.dash(this.near(x, z));
         break;
+      }
       case 'ult':
         v?.hero.ult();
         this.fx.special(ev.i, ev.x, ev.z);
         this.fx.news(ev.x, ev.z, 8);
-        sfx.boom(this.near(ev.x, ev.z));
+        sfx.ult(ev.i);
         this.engine.addShake(0.5 * this.near(ev.x, ev.z));
         this.hud.news(ev.i, `runs a special issue: ${COLLEGES[ev.i].ultName}`);
         break;
       case 'spawn':
         this.fx.ring(x, z, glow, 3.4);
         this.fx.beam(x, z, glow, 1.6, 7);
+        if (ev.i === own) sfx.respawn();
         break;
       case 'lead':
         this.hud.news(ev.i, 'takes the lead', true);

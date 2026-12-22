@@ -1,6 +1,6 @@
-import { band, blend, both, cut, ell, cap, leaf, lerp, loft, rbox, smooth, turnY, union, type F, type Solid } from './sdf.ts';
+import { band, blend, both, cut, ell, cap, leaf, lerp, loft, rbox, smooth, union, type F, type Solid } from './sdf.ts';
 import type { Sculpt } from './mesh.ts';
-import { makeBuilder } from './parts.ts';
+import { connectNeck, jawShade, makeBuilder, neckRings, refinedEar } from './parts.ts';
 import { brushes } from './sheet.ts';
 import { addBody, addLauncher, C, goggles, lighten } from './coe-f.ts';
 
@@ -19,9 +19,10 @@ await addBody(B, { name: 'coe-m', skin: SKIN, crest: { sheet: 'coe-m', x: 1201, 
 const skull = loft([[168, CX, 20, 704, 754], [185, CX, 29, 697, 766], [200, CX, 30.5, 695, 771], [216, CX, 30.2, 697, 772], [230, CX, 29.5, 701, 771], [240, CX, 27.8, 710, 771], [249, CX, 24, 722, 771], [257, CX, 18, 735, 769.5], [263, CX, 12.5, 746, 768], [268.5, CX, 6.5, 753, 765]], 4);
 const face = blend(5, cut(cut(skull, ell([CX - 15.5, 225, 777], [9.5, 6.5, 6]), 5), ell([CX + 15.5, 225, 777], [9.5, 6.5, 6]), 5),
   cap([CX, 223, 769.5], [CX, 236, 773.5], 2.2, 3.2), ell([CX, 239, 774.5], [5.4, 3.8, 5]), ell([CX, 250.5, 769], [9, 4, 4]), ell([CX, 262, 764], [8, 5, 5.5]));
-add(face, SKIN, 'head', { step: 1, rough: 0.6, err: 0.16, errLo: 1.1, decals: [front([192, 196, 264, 274], { hd: true, min: 0.5, scale: 9, trim: 1.8, fade: 2, clip: [[[200, 209], [214, 208.5], [221, 212.5], [227, 212.5], [236, 208], [247, 207], [255, 210], [255, 228], [251.5, 240], [248, 249], [243, 257.5], [236, 263], [228, 265.5], [219, 263], [212, 257], [208.5, 247], [205.5, 238], [202.5, 224]]] })] });
+const head = connectNeck(face, neckRings(CX, AZ, 244, 300, { rx: 17.5, flare: 9.5, backOff: 14, frontOff: 23 }), 4.8);
+add(head, SKIN, (_x, y) => ['chest', 'head', smooth(296, 264.5, y)], { step: 1, rough: 0.6, err: 0.16, errLo: 1.1, decals: [front([192, 196, 264, 274], { hd: true, min: 0.5, scale: 9, trim: 1.8, fade: 2, clip: [[[200, 209], [214, 208.5], [221, 212.5], [227, 212.5], [236, 208], [247, 207], [255, 210], [255, 228], [251.5, 240], [248, 249], [243, 257.5], [236, 263], [228, 265.5], [219, 263], [212, 257], [208.5, 247], [205.5, 238], [202.5, 224]]] }), jawShade(CX, 266.5, 17)] });
 const earArt = [front([184, 212, 204, 250], { min: 0.2, scale: 5, fade: 1.5, clip: [[[190, 226], [193, 221], [197, 220], [200, 232], [201, 243], [196, 241], [191, 234]]] }), front([253, 212, 274, 250], { min: 0.2, scale: 5, fade: 1.5, clip: [[[269, 224], [266, 219], [261, 220], [258, 232], [258, 243], [263, 241], [268, 234]]] })];
-pair(blend(3, cut(turnY(ell([CX + 32.5, 230.5, 724], [4.4, 12.5, 8.5]), CX + 32, 724, 0.45), turnY(ell([CX + 37.5, 229.5, 727], [2.8, 8, 4.6]), CX + 32, 724, 0.45), 1.5), ell([CX + 28, 232, 726], [4, 9, 7])), SKIN, () => 'head', { step: 0.9, rough: 0.62, errLo: 1.3, decals: earArt });
+pair(refinedEar([CX + 32.5, 230.5, 724], { rx: 4.8, ry: 12, rz: 8.4 }), SKIN, () => 'head', { step: 0.95, rough: 0.62, err: 0.14, errLo: 1.3, decals: earArt });
 
 // ---------------------------------------------------------------- hair: a cap filling the outline, then one clump for each drawn spike
 const hairArt = [

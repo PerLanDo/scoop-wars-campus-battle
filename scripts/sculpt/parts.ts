@@ -1,4 +1,4 @@
-import { band, blend, both, bump, cap, cut, ell, frontZ, inflate, leaf, lerp, loft, mirror, rbox, slab, smooth, strand, tilt, turnY, union, type F, type Solid, type V3 } from './sdf.ts';
+import { band, blend, both, bump, cap, cut, ell, frontZ, inflate, leaf, lerp, loft, mirror, rbox, slab, smooth, strand, tilt, turnY, union, type F, type Ring, type Solid, type V3 } from './sdf.ts';
 import type { Bone, Decal, Part, Weight } from './mesh.ts';
 
 /** Builder context shared across sculpted fighters. */
@@ -356,3 +356,103 @@ export function makeWeaponHelper(cx: number, sole: number, axisZ: number, gripX:
   };
   return { gz, gy, plate, barrel };
 }
+
+export interface EarOpts {
+  /** Half-thickness along x (protrusion). Default 5.4 (female 4.8). */
+  rx?: number;
+  /** Half-height along y. Default 11.5 (female 10.5). */
+  ry?: number;
+  /** Half-depth along z. Default 8.4 (female 7.6). */
+  rz?: number;
+  /** Back-sweep angle in radians (front tucks toward skull, back flares softly). Default 0.34. */
+  yaw?: number;
+  /** Vertical tilt in radians (top tilts subtly outward, lobe tucks toward jaw). Default 0.12. */
+  tilt?: number;
+  female?: boolean;
+}
+
+/**
+ * Anatomically sculpted left ear (+x side, ready for `pair()`): swept-back pinna, raised outer helix rim,
+ * carved concha bowl + upper fossa, inner antihelix ridge, front tragus nub, tapered earlobe, and root fillet.
+ */
+export function refinedEar([ex, ey, ez]: V3, opts: EarOpts = {}): Solid {
+  const f = opts.female ?? false;
+  const rx = opts.rx ?? (f ? 4.8 : 5.4);
+  const ry = opts.ry ?? (f ? 10.5 : 11.5);
+  const rz = opts.rz ?? (f ? 7.6 : 8.4);
+
+  // Tapered teardrop pinna + skull-root fillet so the ear seats cleanly without floating
+  const upperPinna = ell([ex, ey - ry * 0.1, ez - rz * 0.08], [rx, ry * 0.86, rz * 0.96]);
+  const lowerLobe = ell([ex - rx * 0.14, ey + ry * 0.56, ez + rz * 0.08], [rx * 0.72, ry * 0.44, rz * 0.62]);
+  const rootFillet = ell([ex - rx * 0.72, ey + ry * 0.05, ez + rz * 0.22], [rx * 0.85, ry * 0.72, rz * 0.68]);
+  const base = blend(2.2, upperPinna, lowerLobe, rootFillet);
+
+  // Raised C-shaped outer helix rim wrapping from front-upper root over the crown down into the lobe
+  const helix = strand([
+    [ex - rx * 0.18, ey - ry * 0.26, ez + rz * 0.44, rx * 0.34],
+    [ex + rx * 0.14, ey - ry * 0.76, ez + rz * 0.22, rx * 0.4],
+    [ex + rx * 0.42, ey - ry * 0.86, ez - rz * 0.26, rx * 0.44],
+    [ex + rx * 0.48, ey - ry * 0.22, ez - rz * 0.74, rx * 0.4],
+    [ex + rx * 0.3, ey + ry * 0.48, ez - rz * 0.56, rx * 0.36],
+    [ex - rx * 0.04, ey + ry * 0.78, ez - rz * 0.04, rx * 0.42],
+  ], 4);
+
+  // Deep concha hollow + subtle upper triangular fossa carving
+  const concha = ell([ex + rx * 0.82, ey + ry * 0.04, ez + rz * 0.08], [rx * 0.88, ry * 0.56, rz * 0.58]);
+  const upperFossa = ell([ex + rx * 0.72, ey - ry * 0.42, ez - rz * 0.18], [rx * 0.62, ry * 0.28, rz * 0.34]);
+
+  // Curved inner antihelix ridge & front tragus bump
+  const antihelix = strand([
+    [ex + rx * 0.12, ey - ry * 0.44, ez - rz * 0.24, rx * 0.26],
+    [ex + rx * 0.24, ey - ry * 0.02, ez - rz * 0.34, rx * 0.28],
+    [ex + rx * 0.14, ey + ry * 0.36, ez - rz * 0.12, rx * 0.24],
+  ], 3);
+  const tragus = ell([ex + rx * 0.06, ey + ry * 0.18, ez + rz * 0.42], [rx * 0.36, ry * 0.24, rz * 0.26]);
+
+  const carved = cut(cut(blend(1.7, base, helix), concha, 1.7), upperFossa, 1.3);
+  const local = blend(1.1, carved, antihelix, tragus);
+  return tilt(turnY(local, ex, ez, -(opts.yaw ?? 0.34)), ex, ey, opts.tilt ?? 0.12);
+}
+
+/**
+ * Generates an anatomical 4-ring neck profile (jaw-tuck top -> slender mid-throat -> lower trapezius/collarbone flare)
+ * ready to pass to `connectNeck(face, rings)`.
+ */
+export function neckRings(
+  cx: number,
+  az: number,
+  topY: number,
+  botY: number,
+  opts: { rx?: number; flare?: number; backOff?: number; frontOff?: number; female?: boolean } = {},
+): Ring[] {
+  const f = opts.female ?? false;
+  const rx = opts.rx ?? (f ? 15 : 18.5);
+  const flare = opts.flare ?? (f ? 5.5 : 7);
+  const bOff = opts.backOff ?? (f ? 19 : 22);
+  const fOff = opts.frontOff ?? (f ? 17 : 20);
+  const y1 = lerp(topY, botY, 0.34);
+  const y2 = lerp(topY, botY, 0.68);
+  return [
+    [topY, cx, rx * 1.12, az - bOff + 2, az + fOff + 3],
+    [y1, cx, rx * 0.96, az - bOff + 1, az + fOff],
+    [y2, cx, rx * 1.03, az - bOff - 2, az + fOff - 1],
+    [botY, cx, rx + flare, az - bOff - 5, az + fOff - 1],
+  ];
+}
+
+/** Smoothly merges a tapered neck loft into `face` so the jaw-to-neck transition has zero seam. */
+export function connectNeck(face: Solid, rings: Ring[], blendK = 4.8): Solid {
+  return blend(blendK, face, loft(rings, 4));
+}
+
+/** Soft warm under-chin shadow decal separating the jawline from the blended neck in front and 3/4 views. */
+export function jawShade(cx: number, y: number, w: number, strength = 0.72): Decal {
+  return {
+    view: 'front',
+    rect: [cx - w - 14, y, cx + w + 14, y + 34],
+    scale: 2,
+    min: -1,
+    svg: `<radialGradient id="j"><stop offset="0" stop-color="#8a4c30" stop-opacity="${strength.toFixed(2)}"/><stop offset=".55" stop-color="#8a4c30" stop-opacity="${(strength * 0.62).toFixed(2)}"/><stop offset="1" stop-color="#8a4c30" stop-opacity="0"/></radialGradient><ellipse cx="${cx}" cy="${y + 12}" rx="${w + 8}" ry="11.5" fill="url(#j)"/>`,
+  };
+}
+
