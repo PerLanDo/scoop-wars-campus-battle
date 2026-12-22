@@ -1,0 +1,40 @@
+<!doctype html><title>Hero lab (development only)</title>
+<style>body{margin:0;background:#6DA642}</style><canvas id="c"></canvas>
+<script type="module">
+// Poses every fighter side by side: /lab.html?view=game shows them at the battle camera angle, ?back from behind, ?i=2&f one fighter's female version.
+import * as THREE from 'three';
+import { Hero } from './src/game/Hero.ts';
+import { LOOKS, sculpted } from './src/game/looks.ts';
+sculpted.on = !new URLSearchParams(location.search).has('flat');
+const q = new URLSearchParams(location.search), game = q.get('view') === 'game';
+const r = new THREE.WebGLRenderer({ canvas: document.querySelector('#c'), antialias: true, preserveDrawingBuffer: true });
+r.setSize(1400, 700);
+const scene = new THREE.Scene(); scene.background = new THREE.Color('#7fae5a');
+const sun = new THREE.DirectionalLight('#fff3d6', 2.5); sun.position.set(-3, 6, 5);
+scene.add(sun, new THREE.HemisphereLight('#dff1ff', '#7fae5a', 1.9));
+const cam = new THREE.PerspectiveCamera(game ? 24 : 20, 2, 1, 200);
+const poses = [
+  { aim: 0.3 }, { aim: 0.5, speed: 10, heading: 0.5 }, { aim: 1.4, speed: 10, heading: 0 }, { aim: 0.2, speed: 10, heading: 3.3 },
+  { aim: 0.4, fire: 1 }, { aim: 0.3, ult: 0.45 }, { aim: 1, dash: true, speed: 30, heading: 1 }, { aim: 0.2, carry: true, speed: 9, heading: 0.2 },
+  { aim: 3.4 }, { aim: 0.3, stun: true }, { aim: 0.4, win: true }, { aim: 0.6, die: 0.35 },
+];
+const ids = q.has('i') ? [Number(q.get('i'))] : LOOKS.map((_, i) => i);
+const list = ids.length === 1 ? poses.map((p) => [ids[0], p]) : ids.flatMap((i) => [[i, poses[q.has('back') ? 8 : 0]], [i, poses[q.has('back') ? 8 : 0]]]);
+const cols = ids.length === 1 ? 6 : 7, zoom = Number(q.get('zoom') ?? 1);
+const heroes = [];
+list.forEach(([i, p], n) => {
+  const h = new Hero(i, ids.length === 1 ? q.has('f') : n % 2 === 1 !== q.has('f'), 1.22, false, !q.has('far')), order = ids.length === 1 ? n : (n % 2) * 7 + (n >> 1);
+  const m = { heading: 0, speed: 0, aim: 0, ...p };
+  h.group.position.x = ((order % cols) - (cols - 1) / 2) * 2.9;
+  const row = Math.floor(order / cols), g = new THREE.Group(); g.position.set(0, game ? 0 : -row * 4.3, game ? row * 5 : 0);
+  heroes.push(h.ready); h.face(m.aim); g.add(h.group); scene.add(g);
+  for (let k = 0; k < 40; k++) h.update(1 / 60, m);
+  if (p.fire) { h.fire(); h.update(0.02, m); }
+  if (p.ult) { h.ult(); for (let k = 0; k < p.ult * 60; k++) h.update(1 / 60, m); }
+  if (p.die) { h.die(); for (let k = 0; k < p.die * 60; k++) h.update(1 / 60, m); }
+});
+if (game) { cam.position.set(0, 24.5, 21.5); cam.lookAt(0, 0.8, 2.5); } else { cam.position.set(0, 2, 28); cam.lookAt(0, -0.5, 0); cam.zoom = zoom; cam.setViewOffset(1400, 700, Number(q.get('x') ?? 0), Number(q.get('y') ?? 0), 1400, 700); }
+await Promise.all(heroes);
+r.render(scene, cam);
+document.title = 'ready ' + r.info.render.triangles;
+</script>

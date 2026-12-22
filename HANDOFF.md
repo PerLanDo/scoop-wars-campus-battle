@@ -1,12 +1,62 @@
 # Agent Handoff — SCOOP WARS: Campus Battle
 
 > **Last Updated:** December 22, 2026 (PHT)  
-> **Repository:** `PerLanDo/scoop-wars-campus-battle` (`main` branch)  
+> **Repository:** `PerLanDo/scoop-wars-campus-battle`  
+> **Working branch:** `claude/nifty-lamport-s8a36b` (not merged; `main` does not have the game yet)  
+> **Live game:** https://scoop-wars.onrender.com, running the latest commit on the working branch without `[skip render]`  
 > **Live Prototype Preview (GitHub Pages):** https://perlando.github.io/scoop-wars-campus-battle/  
 > **Official Final Assets (Google Drive):** https://drive.google.com/drive/folders/1aJ8xyExAKhk53S8CKyOqRX6jRXua14WU *(all 31 finalized PNG/JPG assets synced to `assets/`)*
 
 ---
 
+## 0. Start Here: Work in Progress
+
+**Task:** the user asked for truly sculpted 3D fighters in Three.js that match the design sheets as closely as possible, replacing the current painted ones.
+
+| | |
+| :--- | :--- |
+| **Status** | All 14 fighters rebuilt from their own sheets and polished once, December 22. **Approved and switched on December 22** |
+| **Checked** | Every pose in `lab.html` for all 14, one two-browser match and one phone-size match, `npm test`, type check, build. All models are within budget (battle under 10.5k triangles, close-up under 60k) |
+| **Not done** | Real phones over mobile data |
+| **Live game** | Sculpted fighters by default; `?painted` shows the old ones |
+| **How to continue** | Read `docs/SCULPTING.md` section 0 and `docs/SCULPT_BRIEF.md`. Going back is described in `docs/SCULPTING.md` section 8 |
+
+**Sharper faces:** all 14 are in, made by the user with Gemini. See `docs/FACE_UPGRADE.md`.
+
+**Known differences from the sheets (small):**
+- [ ] **ccs:** paint seams in the bangs of `ccs-f` up close; shoes simpler than drawn.
+- [ ] **coe:** launcher is held at the hip, not on the shoulder, so the face stays visible; `coe-f` wears the pack her back view omits.
+- [ ] **csm:** purple streak of `csm-f` is thinner than drawn; hair ends are jagged.
+- [ ] **ceba:** hair flatter than drawn; lens rims slightly ragged; blocky soles.
+- [ ] **ced:** `ced-m` collar lacks clean gold trim; boots show paint seams.
+- [ ] **cass:** hands are closed fists; braids of `cass-f` hang in front, the sheet flares them out.
+- [ ] **chs:** boots simpler than drawn; faint patch on the inner thigh of `chs-f`.
+
+**Shared files:** `coe-m` uses `coe-f.ts`; `csm-f`, `chs-f` and `ccs-f` use the male file of their college. Rebuild both after editing. The type check does not cover `scripts/`, so always run the build too.
+
+**Recommended cutoff: December 26.** If the sculpts do not clearly beat the painted fighters by then, keep the painted ones and record the demo.
+
+**Speed (December 22, after the rebuild):** median frame work with a 6x slowed CPU was 17.3 and 15.1 ms with sculpts, 15.1 and 15.5 ms without; the slowest 5% took 37 to 43 ms against 35 to 36 ms. Sculpts draw about 26% more triangles. The 14 battle models total 3.4 MB. This machine has no graphics card, so a real phone still has to confirm it.
+
+**Rules while working:**
+- Put `[skip render]` in every commit message. Any push to this branch without it redeploys the live game and ends running matches.
+- Leave `shared/` and `server/` alone. This task is visual only.
+- Do not use paid image-to-3D services without the user's clear approval.
+- Never commit API keys. The Render key is not in this repo; ask the user if you need one.
+- The user wants short, direct, honest answers: say what is weak and suggest something better.
+
+---
+
+## 0b. Look, Lobby and Loading Update (December 22, approved and live)
+
+- **Loading:** `npm run build` also writes Brotli copies (`scripts/compress.mjs`, served by `server/files.ts`). Art links carry `?v=<hash>` and are cached for good. `preloadFighters` fetches all 14 battle models from the title screen on; the close-up replaces the battle model shortly after. On a 4 Mbps, 120 ms link a pick took 3.2 to 4.3 s before and 0.5 to 0.6 s after.
+- **Lobby:** seats and college cards are one row. Picks show at once and the server confirms them. **Card art comes from Gemini:** see `docs/CARD_ART.md`. All 14 are in; `scripts/cards.mjs` adds or replaces one.
+- **Campus:** textured ground, trees and glass live in `Surfaces.ts`. `fine` is the first detail the engine drops on a slow device.
+- **Shooting:** all flashes, trails, sparks and smoke are one batch in `Sprites.ts`. Your own shot shows at once, without waiting for the server.
+- **Sculpt art:** `npm run sculpt` also writes the half-size `-far.webp`.
+- **Cost:** game code takes the same time as before, but drawing takes about 25% longer on this machine, which has no graphics card. Confirm on a real phone.
+
+---
 ## 1. Project Context & Non-Negotiable Course Requirements
 
 This project is the final requirement for **ITE 183 — Web Systems and Technologies (Requirement 1: Lab 4 — In-Browser Graphics & Multiplayer Loop)** at **MSU-IIT**.
@@ -46,11 +96,37 @@ This project is the final requirement for **ITE 183 — Web Systems and Technolo
   - `assets/environment/` — `8.1_Campus_Environment_Props_Sheet.png`, `8.2_Collectibles_and_Pickups_Sheet.png`, `8.3_Combat_VFX_Sheet_7_Colleges.png`
   - `assets/map/` — `9.1_Full_Campus_Map_Isometric_16x9.jpg`, `9.2_TopDown_Tactical_Minimap_16x9.jpg`
 
-### Not Started Yet (Where You Continue!)
-- [ ] **Real WebGL2 Engine (Three.js + Vite):** Current `index.html` is a 2D `<canvas>` UI prototype. It MUST be upgraded to a real **WebGL2 (`THREE.WebGLRenderer`)** 3D game to satisfy ITE 183 Lab 4.
-- [ ] **Real-Time Multiplayer Backend (Node.js + Socket.IO):** Currently simulated with AI bots. Needs live WebSocket rooms, player sync, server-side combat/Scoop/territory state, and optional AI bot fill when fewer than 7 humans join.
-- [ ] **Asset Integration & Optimization:** Wire all 31 finalized assets into the Splash, Lobby, HUD, and Three.js 3D scene (and compress/resize web copies so mobile loads quickly—raw `assets/` is ~53.3 MB of high-res transparent PNGs/JPGs).
-- [ ] **Public Deployment & Playtest:** Deploy the Node + Vite build (e.g., Render, Railway, or Fly.io) so all teammates can join one HTTPS link for the group demo video.
+### Built on branch `claude/nifty-lamport-s8a36b`
+- [x] **WebGL2 engine (Three.js + Vite)** in `client/`.
+- [x] **Authoritative multiplayer server (Express + Socket.IO)** in `server/`: room codes, invite links, ready/host flow, chat, bots, reconnecting.
+- [x] **Asset optimization:** `npm run assets` turns the masters into small WebP files in `client/public/assets/` (committed).
+- [x] **14 animated 3D fighters** (male and female per college), cut from the design sheets in `assets/sheets/` by `scripts/cut-heroes.py`. The lobby picker is looks only and never affects the rules.
+- [x] **3D arena, buildings, HUD, lobby stage and podium.**
+- [x] **Splash, menu, lobby, HUD, touch + desktop controls, podium, procedural sound.**
+- [x] **Automated checks:** `npm test`, plus a two-browser match (laptop + emulated phone) covering refresh/rejoin and return to lobby.
+
+### Still To Do
+- [x] **Deployed:** https://scoop-wars.onrender.com (Render service `scoop-wars`, free plan, Singapore). It auto-deploys on every push to `claude/nifty-lamport-s8a36b`, which ends running matches; put `[skip render]` in a commit message to avoid that.
+- [x] **Sculpted fighters:** all 14 are live, see section 0.
+- [x] **Look, lobby and loading update:** live, see section 0b.
+- [x] **Card art:** 14 Gemini pictures from the user, see `docs/CARD_ART.md`.
+- [x] **Merged to `main`** on December 22.
+- [ ] **Switch the Render service's branch to `main`.** It still deploys from `claude/nifty-lamport-s8a36b`.
+- [ ] **Playtest on real phones over mobile data.** Only emulated phones have been tested; frame rate and latency on real hardware are unknown.
+- [ ] **Balance with real players.** Bots favor CHS and CSM; tune numbers in `shared/colleges.ts`.
+- [ ] **Record the group demo video** and submit on MOLE.
+
+### Decisions Worth Knowing
+- One root `package.json` instead of workspaces; `shared/` is imported by both client and server.
+- One fighter per college, so 7 players per room. Late joiners take over a bot.
+- Rooms live in server memory: run a single instance, and restarting the server ends all matches.
+- The prototype's Shop was a mock-up with no function, so it was left out. Lobby stats come from the real weapon numbers.
+- Painted fighters (the live ones): each is one skinned mesh (about 5,900 triangles, one 512 px texture). `cut-heroes.py` cuts the sheet's front and back views into body parts and inflates them; body landmarks per character are in its `L` table. `Hero.ts` computes all movement in code, so there are no animation files.
+- `BONES` in `cut-heroes.py` must stay in the same order as `SKELETON` in `Hero.ts`.
+- Tune fighters with `npx vite client` and `/lab.html` (`?i=0..6`, `&f` for female, `&back`, `view=game`, `zoom=`). It shows the sculpted version where one exists; add `&flat` for the painted one.
+- CSM's arms and legs come from the first painting because the cannon hides them on the sheet. The cloth behind the CHS rifle is painted in.
+- Buildings, domes, scenery, shots and effects are real geometry.
+- `glow` colors in `shared/colleges.ts` are brightened from the brand primaries so all 7 stay distinct in battle.
 
 ---
 
@@ -71,81 +147,48 @@ This project is the final requirement for **ITE 183 — Web Systems and Technolo
 
 ---
 
-## 5. Recommended Target Architecture
+## 5. Architecture
 
 ```text
-scoop-wars-campus-battle/
-├── client/                      # Vite + Three.js (WebGL2) + Tailwind frontend
-│   ├── public/assets/           # Optimized WebP/PNG copies of assets/ for fast mobile load
-│   ├── src/
-│   │   ├── config/colleges.ts   # Single source of truth for all 7 colleges & stats
-│   │   ├── net/socket.ts        # Socket.IO client (rooms, input send, state interpolation)
-│   │   ├── ui/                  # SplashScreen, LobbyUI, BattleHUD, PodiumModal, MobileControls
-│   │   └── game/
-│   │       ├── Engine.ts        # Three.js WebGL2Renderer, isometric camera, lighting, resize
-│   │       ├── CampusScene.ts   # Sunlit ground, radial walkways, Silahis Tower, 7 glowing domes
-│   │       ├── Entities.ts      # Player 3D avatars/billboards, projectiles, Golden Scoops
-│   │       └── Effects.ts       # Flying newspaper particles, shockwaves, floating dmg numbers
-├── server/                      # Node.js + Express + Socket.IO authoritative game server
-│   ├── index.ts                 # Serves built client/dist + Socket.IO endpoints
-│   ├── RoomManager.ts           # Create/join room codes (#SCOOP-XXXX), ready states, host start
-│   └── GameSimulation.ts        # 20–30 Hz tick loop: movement, shooting, HP, Scoops, bots, timer
-├── prototype/index.html         # Preserved original 16:9 UI prototype
-├── assets/                      # Full-res master generated assets (31 files)
-├── docs/BRAND_BOOK.md           # Official Brand Book v2.0
-└── HANDOFF.md                   # This file
+shared/colleges.ts          All college data and weapon stats
+shared/world.ts             Map layout, movement, collision (used by server AND client prediction)
+shared/protocol.ts          Socket message types
+server/index.ts             Express + Socket.IO; serves dist/client
+server/RoomManager.ts       Rooms, seats, host, reconnecting, input validation
+server/GameSimulation.ts    30 Hz match rules
+server/bot.ts               Bot behavior
+client/src/main.ts          Screen routing and render loop
+client/src/stage.ts         16:9 stage scaling
+client/src/ui/              Menus, lobby, podium (screens.ts), battle overlay (hud.ts)
+client/src/game/            Engine, CampusScene, Buildings, Hero (fighter + animation), looks (weapon holds),
+                            Showcase (lobby and podium stage), Entities, Effects, Input, Battle (prediction + events)
+client/src/game/sculpt.ts   Loader and material for sculpted fighters (default; ?painted shows the painted ones)
+client/lab.html             Fighter pose viewer, development only
+client/sculpt.html          Sculpt viewer in the sheet's resting pose, development only
+test/simulation.test.ts     Rule tests
+scripts/optimize-assets.mjs Master art to WebP
+scripts/cut-heroes.py       Design sheets to painted 3D fighters
+scripts/sculpt/             Sculpted fighters as code, their build and checking tools
+docs/SCULPTING.md           How to sculpt a fighter
 ```
 
 ---
 
-## 6. Step-by-Step Next Tasks (Continue From Here)
-
-### Phase 1 — Project Scaffold & Asset Optimization (Priority 1)
-1. Initialize `package.json` with a clean workspace or single-repo setup:
-   - Client: `vite`, `three`, `socket.io-client`
-   - Server: `express`, `socket.io`, `cors` (serve `client/dist` from Express in production so frontend + WebSockets share one URL/port).
-2. Create an asset optimization script (e.g., using `sharp` or Python `Pillow`) to generate lightweight web-ready copies in `client/public/assets/` (e.g., max 512px for crests/characters/territories, 1280px WebP/JPG for splash & map) while keeping originals untouched in `assets/`.
-
-### Phase 2 — Splash Screen & Multiplayer Lobby UI (Priority 2)
-3. Build the **16:9 Splash / Title Screen** using `4.3_Splash_Key_Art_16x9.jpg` and `4.1_Official_Game_Logo.png` with a **"TAP TO ENTER CAMPUS"** button (which also unlocks Web Audio + offers Fullscreen Landscape on mobile).
-4. Upgrade the **16:9 Sci-Fi Lobby** from `prototype/index.html` to use:
-   - Real `5.1`–`5.8` crests in the 7-college carousel and party strip.
-   - Real `6.1`–`6.7` transparent hero PNGs floating over an animated Three.js/CSS holographic pedestal.
-   - Authentic Brand Book v2.0 colors & taglines.
-   - Real Socket.IO room creation (`CREATE ROOM`), room code join (`JOIN ROOM #XXXX`), college selection, Ready toggle, and Host **`JOIN BATTLE`** start trigger (with an **"Fill empty slots with AI Bots"** toggle so 2–4 teammates can still play a lively 7-college match!).
-
-### Phase 3 — Real WebGL2 3D Campus Arena (Priority 3)
-5. Build `Engine.ts` with `THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' })` — verify **WebGL2** context (`renderer.capabilities.isWebGL2 === true`).
-6. Build `CampusScene.ts` matching `9.1_Full_Campus_Map_Isometric_16x9.jpg`:
-   - Sunlit grass plane + radial sandstone walkways + outer ring road + low-poly trees/hedges/cover walls.
-   - Central **Silahis Broadcast Tower** (`7.8_Landmark_Silahis_Broadcast_Tower.png` textured 3D landmark / procedural 3D tower with glowing rotating beacon).
-   - **7 College Territories** placed around the ring, each with its textured 3D stronghold (`7.1`–`7.7`), college flag crest (`5.2`–`5.8`), and a **translucent glowing 3D `SphereGeometry` energy dome** whose radius physically scales up as that college publishes Scoops!
-7. Render **Fighters** (3D base ring + camera-facing sprite/3D rig using `6.1`–`6.7` + floating HP bar + nameplate + golden Scoop overhead indicator), **glowing 3D projectiles**, **flying newspaper page particles**, and **shockwave rings**.
-
-### Phase 4 — Authoritative Multiplayer Loop (Priority 4)
-8. Implement `server/GameSimulation.ts` at **20–30 ticks/sec**:
-   - Process client inputs (`moveX`, `moveY`, `aimX`, `aimY`, `firing`, `dash`, `ultimate`).
-   - Run server-side collision detection, HP damage, home-dome healing, eliminations (`OUT OF PRINT!`), Scoop drops/pickups/publishes, and 2-minute match timer (`LOBBY → COUNTDOWN → PLAYING → PODIUM`).
-   - Broadcast state snapshots + `silahis:news` events for the live bottom ticker.
-   - Add client-side linear interpolation (`lerp`) so remote players move smoothly at 60 FPS even on mobile data.
-
-### Phase 5 — Controls, Polish & Deployment (Priority 5)
-9. Keep **dual-thumb multi-touch controls** (left joystick + right `FIRE` / `DASH` / `SPECIAL ISSUE`) AND add **desktop `WASD` + Mouse aim/click**.
-10. Add lightweight procedural Web Audio SFX (laser pew, rocket boom, newspaper rustle on publish, Silahis chime) with a mute button.
-11. Deploy to a public Node host (Render / Railway / Fly.io), test with multiple devices simultaneously, update `README.md` with local run instructions & architecture diagram, and prepare for the **Dec 31** MOLE submission!
-
----
-
-## 7. Known Gotchas & Lessons Learned
+## 6. Known Gotchas & Lessons Learned
 
 * **Mobile WebView / Iframe Height Collapse:** Never wrap the top-level stage in `position: fixed; height: 100dvh` without a normal-flow fallback—mobile preview frames can report `0px` viewport height. Use the normal-flow `stageWrap` + `scale()` pattern proven in `prototype/index.html`.
 * **Older Mobile WebViews:** Keep the `CanvasRenderingContext2D.prototype.roundRect` polyfill if drawing 2D HUD overlays.
 * **Three.js Texture Memory on Mobile:** Always resize/compress the 31 assets before loading them as WebGL2 textures so phones don't stutter or run out of GPU memory.
+* **Game skills:** `.agents/skills/` holds the router and 15 skills from `gamedev-skills/awesome-gamedev-agent-skills` (Apache-2.0, commit `2edd54a`). `.claude/skills` is a link to the same folder, because Claude Code does not read `.agents/skills/`. The other 66 skills cover Godot, Unity, Unreal and other engines and were left out on purpose.
+* **Match tools:** they test the sculpted fighters by default; add `?painted` to the address to test the painted ones.
+* **Live game sleeps:** Render's free plan stops the server when idle. The first visit can show a 502 error for up to about 30 seconds. Open the link a minute before a demo or a grading session.
+* **Testing a build:** run `node dist/server.js` after `npm run build`. `tsx server/index.ts` alone does not serve the client.
+* **Change movement only in `shared/world.ts`.** If client and server movement differ, players will see their fighter snap back.
 * **GitHub Pages Entry:** Remember that root `index.html` currently serves the static prototype on GitHub Pages (`https://perlando.github.io/scoop-wars-campus-battle/`). Keep `prototype/index.html` intact as a fallback reference when moving to the Vite + Express production structure.
 
 ---
 
-## 8. Handoff Maintenance Rule (For All Agents)
+## 7. Handoff Maintenance Rule (For All Agents)
 
 * **Keep `HANDOFF.md` current:** Whenever you complete a milestone, add/change architecture, update assets, or discover a new gotcha, update `HANDOFF.md` (timestamp, latest commit hash, checked-off tasks, and updated next steps) before finishing your turn and push it to GitHub alongside your changes.
 

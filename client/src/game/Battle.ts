@@ -1,0 +1,325 @@
+import * as THREE from 'three';
+import { COLLEGES } from '../../../shared/colleges';
+import type { FighterSnap, GameEvent, Phase, Snapshot } from '../../../shared/protocol';
+import { BASES, DT, domeRadius, stepMove, type Command, type MoveState } from '../../../shared/world';
+import { sfx } from '../audio';
+import { me, socket } from '../net';
+import { HUD } from '../ui/hud';
+import { lerp } from '../util';
+import { Effects } from './Effects';
+import type { Engine } from './Engine';
+import { FighterView, ScoopView, ShotView } from './Entities';
+import { Input } from './Input';
+
+/** Rivals are drawn this far in the past so there are always two snapshots to blend between. */
+const INTERP_MS = 100;
+
+export class Battle {
+  phase: Phase = 'countdown';
+  private fx = new Effects();
+  private hud = new HUD();
+  private input = new Input(this.hud.root);
+  private views = new Map<number, FighterView>();
+  private scoops = new Map<number, ScoopView>();
+  private shots = new Map<number, ShotView>();
+  private snaps: Snapshot[] = [];
+  private queue: { at: number; ev: GameEvent }[] = [];
+  private offset = NaN; // server time minus local time
+  // Prediction of our own fighter
+  private pred: MoveState | null = null;
+  private prev = { x: 0, z: 0 };
+  private err = { x: 0, z: 0 };
+  private pending: Command[] = [];
+  private seq = 0;
+  private acc = 0;
+  private speed = 1;
+  private aim = { x: 0, z: 1 };
+  private lastBeep = 99;
+  private started = false;
+  private reload = 0; // when our weapon can fire again, by our own clock
+  private pulled = -1e4; // when we last showed our own shot
+  private at = new THREE.Vector3();
+  private college = me()!.college;
+  private onSnap = (s: Snapshot) => this.receive(s);
+
+  constructor(private engine: Engine) {
+    engine.scene.add(this.fx.group);
+    COLLEGES.forEach((_, i) => engine.campus.setDome(i, domeRadius(0)));
+    socket.on('snap', this.onSnap);
+  }
+
+  private receive(s: Snapshot) {
+    const off = s.t - performance.now();
+    // Track the fastest deliveries; drift slowly so one late packet does not cause a jump.
+    this.offset = Number.isNaN(this.offset) || Math.abs(off - this.offset) > 500 ? off : off > this.offset ? off : lerp(this.offset, off, 0.02);
+    this.snaps.push(s);
+    if (this.snaps.length > 40) this.snaps.shift();
+    this.phase = s.phase;
+    for (const ev of s.ev) {
+      // Our own actions show at once; everything about rivals waits for the interpolation delay.
+      const mine = 'i' in ev && ev.i === this.college && ev.e !== 'dmg' && ev.e !== 'ko';
+      if (mine) this.play(ev);
+      else this.queue.push({ at: s.t, ev });
+    }
+    const f = this.mine(s);
+    if (s.me && f) this.reconcile(s.me, f);
+  }
+
+  private mine(s: Snapshot) { return s.f.find((f) => f.i === this.college); }
+
+  /** Rewinds to the server's answer, then replays the inputs it has not seen yet. */
+  private reconcile(m: NonNullable<Snapshot['me']>, f: FighterSnap) {
+    this.pending = this.pending.filter((c) => c.seq > m.ack);
+    this.speed = m.speed;
+    const next = { ...m.move };
+    const old = this.pred;
+    if (this.phase === 'playing' && f.dead <= 0) for (const c of this.pending) stepMove(next, c, m.speed);
+    else this.pending = [];
+    if (old) {
+      const dx = old.x - next.x, dz = old.z - next.z;
+      if (Math.hypot(dx, dz) > 6) { this.err = { x: 0, z: 0 }; this.prev = { x: next.x, z: next.z }; }
+      else {
+        this.err.x += dx; this.err.z += dz;
+        this.prev.x -= dx; this.prev.z -= dz;
+      }
+    } else this.prev = { x: next.x, z: next.z };
+    this.pred = next;
+  }
+
+  private command(f: FighterSnap) {
+    const i = this.input, p = this.pred!;
+    if (i.mouse && !i.auto) {
+      const g = this.engine.pick(i.mouse.x, i.mouse.y);
+      const dx = (g?.x ?? 0) - p.x, dz = (g?.z ?? 0) - p.z, d = Math.hypot(dx, dz);
+      if (g && d > 0.3) this.aim = { x: dx / d, z: dz / d };
+    } else if (Math.hypot(i.mx, i.mz) > 0.1) {
+      const d = Math.hypot(i.mx, i.mz);
+      this.aim = { x: i.mx / d, z: i.mz / d };
+    }
+    const { dash, ult } = i.take();
+    if (ult && f.ult < 100) this.hud.nudgeUlt();
+    const c: Command = { seq: ++this.seq, mx: i.mx, mz: i.mz, ax: this.aim.x, az: this.aim.z, fire: i.fire, dash, ult, auto: i.auto };
+    socket.emit('input', c);
+    this.pending.push(c);
+    if (this.pending.length > 60) this.pending.shift();
+    const now = performance.now(), me = this.views.get(this.college);
+    if (c.fire && me && !f.stun && now >= this.reload) {
+      this.reload = now + COLLEGES[this.college].fireCd * (f.boost ? 550 : 1000);
+      this.pulled = now;
+      this.kick(me, i.auto ? Math.atan2(f.az, f.ax) : Math.atan2(this.aim.z, this.aim.x));
+    }
+    this.prev = { x: p.x, z: p.z };
+    stepMove(p, c, this.speed);
+  }
+
+  frame(t: number, dt: number) {
+    const last = this.snaps.at(-1);
+    this.input.poll();
+    if (last) {
+      const mine = this.mine(last);
+      if (this.phase === 'playing' && mine && mine.dead <= 0 && this.pred) {
+        this.acc = Math.min(this.acc + dt, 0.2);
+        while (this.acc >= DT) { this.acc -= DT; this.command(mine); }
+      } else { this.input.take(); this.acc = 0; }
+
+      const now = performance.now() + this.offset - INTERP_MS;
+      while (this.queue.length && this.queue[0].at <= now) this.play(this.queue.shift()!.ev);
+      this.drawFighters(now, t, dt);
+      this.drawScoops(last, t, dt);
+      this.hud.update(last, this.college, this.pred?.dashCd ?? 0, this.engine.fps, this.views);
+      this.countdown(last);
+    }
+    for (const [id, s] of this.shots) {
+      if (!s.update(dt, this.fx)) { this.engine.scene.remove(s.mesh); this.shots.delete(id); }
+    }
+    this.fx.update(dt);
+    this.hud.frame(this.engine, dt);
+  }
+
+  private countdown(s: Snapshot) {
+    if (s.phase === 'countdown') {
+      const n = Math.ceil(s.left);
+      if (n !== this.lastBeep) { this.lastBeep = n; sfx.beep(); this.hud.banner(String(n), 'Grab a Scoop and publish it in your dome'); }
+    } else if (s.phase === 'playing') {
+      if (!this.started) {
+        this.started = true;
+        // Someone rejoining mid-match should not be told it just began.
+        if (this.lastBeep !== 99) { sfx.beep(true); this.hud.banner('Go!', '', 900); } else this.hud.clearBanner();
+      }
+      const n = Math.ceil(s.left);
+      if (n <= 5 && n !== this.lastBeep) { this.lastBeep = n; sfx.beep(); }
+    }
+  }
+
+  private drawFighters(now: number, t: number, dt: number) {
+    let k = this.snaps.length - 1;
+    while (k > 0 && this.snaps[k - 1].t > now) k--;
+    const b = this.snaps[k], a = this.snaps[Math.max(0, k - 1)];
+    const u = b.t > a.t ? Math.max(0, Math.min(1, (now - a.t) / (b.t - a.t))) : 1;
+    // The intro swoops down from a wide view of the campus.
+    const wide = this.phase === 'countdown' ? 1 + Math.min(1, Math.max(0, this.snaps.at(-1)!.left - 0.6) / 2.4) ** 2 * 0.75 : 1;
+    this.engine.zoom += (wide - this.engine.zoom) * (1 - Math.exp(-6 * dt));
+    const e = Math.exp(-12 * dt);
+    this.err.x *= e; this.err.z *= e;
+
+    const latest = this.snaps.at(-1)!;
+    for (const fb of b.f) {
+      const own = fb.i === this.college;
+      const f = own ? this.mine(latest)! : fb;
+      const fa = a.f.find((q) => q.i === f.i) ?? fb;
+      let v = this.views.get(f.i);
+      if (!v) {
+        v = new FighterView(f.i, own, f.female);
+        this.views.set(f.i, v);
+        this.engine.scene.add(v.group);
+        if (own) this.engine.follow(f.x, f.z, 0, true);
+      }
+      let x: number, z: number, ax = lerp(fa.ax, fb.ax, u), az = lerp(fa.az, fb.az, u);
+      if (own && this.pred && f.dead <= 0) {
+        const m = this.acc / DT;
+        x = lerp(this.prev.x, this.pred.x, m) + this.err.x;
+        z = lerp(this.prev.z, this.pred.z, m) + this.err.z;
+        // While auto-aiming, show the direction the server actually chose.
+        ({ x: ax, z: az } = this.input.fire && this.input.auto ? { x: f.ax, z: f.az } : this.aim);
+      } else {
+        const jump = Math.hypot(fb.x - fa.x, fb.z - fa.z) > 5; // respawn
+        x = jump ? fb.x : lerp(fa.x, fb.x, u);
+        z = jump ? fb.z : lerp(fa.z, fb.z, u);
+      }
+      v.update(f, x, z, ax, az, t, dt);
+      if (own) {
+        this.engine.follow(x, z, dt);
+        // Show the way home with a Scoop, otherwise the way to the closest one.
+        const loose = latest.s.map(([, sx, sz]) => ({ x: sx, z: sz })).sort((p, q) => Math.hypot(p.x - x, p.z - z) - Math.hypot(q.x - x, q.z - z))[0];
+        v.pointTo(f.dead > 0 || this.phase !== 'playing' ? null : f.carry ? BASES[f.i] : loose ?? null, f.carry, t);
+      }
+    }
+  }
+
+  private drawScoops(s: Snapshot, t: number, dt: number) {
+    const live = new Set(s.s.map(([id]) => id));
+    for (const [id, v] of this.scoops) if (!live.has(id)) { this.engine.scene.remove(v.group); this.scoops.delete(id); }
+    for (const [id, x, z] of s.s) {
+      let v = this.scoops.get(id);
+      if (!v) { v = new ScoopView(id, x, z); this.scoops.set(id, v); this.engine.scene.add(v.group); }
+      v.update(t, x, z, dt);
+    }
+  }
+
+  /** Quieter the further it is from us. */
+  private near(x: number, z: number) {
+    const p = this.pred;
+    return p ? Math.max(0, 1 - Math.hypot(x - p.x, z - p.z) / 26) : 0.4;
+  }
+
+  /** Everything the shooter does at the moment of firing: recoil, flash, smoke and sound. */
+  private kick(v: FighterView, angle: number) {
+    const { shot, glow } = COLLEGES[v.i], dx = Math.cos(angle), dz = Math.sin(angle), mine = v.i === this.college;
+    v.hero.fire();
+    for (const left of v.hero.dual ? [true, false] : [false]) this.fx.sprites.muzzle(v.hero.muzzle(left, this.at), dx, dz, glow, shot);
+    sfx.shot(shot, this.near(v.pos.x, v.pos.z) * (mine ? 1 : 0.6));
+    if (mine && (shot === 'rocket' || shot === 'sniper')) this.engine.addShake(0.2);
+  }
+
+  private play(ev: GameEvent) {
+    const own = this.college, v = 'i' in ev ? this.views.get(ev.i) : undefined;
+    const x = v?.pos.x ?? 0, z = v?.pos.z ?? 0;
+    const glow = 'i' in ev ? COLLEGES[ev.i].glow : '#ffffff';
+    switch (ev.e) {
+      case 'shot': {
+        const now = performance.now();
+        let from: THREE.Vector3 | undefined;
+        if (v) {
+          v.volley = now - v.shotAt < 40 ? v.volley + 1 : 0;
+          v.shotAt = now;
+          from = v.hero.muzzle(v.volley === 0, this.at);
+          // Our own trigger pull was already shown, without waiting for the server.
+          if (v.volley === 0 && !(ev.i === own && now - this.pulled < 1000)) this.kick(v, Math.atan2(ev.vz, ev.vx));
+        }
+        const s = new ShotView(ev.i, ev.type, ev.x, ev.z, ev.vx, ev.vz, ev.life, from);
+        this.shots.set(ev.id, s);
+        this.engine.scene.add(s.mesh);
+        break;
+      }
+      case 'end': {
+        const s = this.shots.get(ev.id);
+        if (!s) break;
+        const color = COLLEGES[s.owner].glow, near = this.near(ev.x, ev.z);
+        this.fx.sprites.impact(ev.x, 1.4, ev.z, s.dx, s.dz, color, s.type);
+        if (s.type === 'rocket') { this.fx.ring(ev.x, ev.z, color, 4, 0.35); this.fx.scorch(ev.x, ev.z); sfx.boom(near * 0.5); this.engine.addShake(near * 0.18); }
+        this.engine.scene.remove(s.mesh);
+        this.shots.delete(ev.id);
+        break;
+      }
+      case 'dmg':
+        v?.hero.hit();
+        if (ev.i === own) { sfx.hurt(); this.engine.addShake(0.22); this.hud.hurt(); }
+        else if (ev.by === own) sfx.hit(1);
+        if (ev.i === own || ev.by === own) this.hud.float(x, z, `-${ev.n}`, ev.i === own ? 'bad' : 'good');
+        break;
+      case 'heal':
+        if (ev.i === own) this.hud.float(x, z, `+${ev.n}`, 'heal');
+        break;
+      case 'ko':
+        this.fx.news(ev.x, ev.z, 14);
+        this.fx.burst(ev.x, ev.z, glow, 18, 9);
+        this.fx.ring(ev.x, ev.z, '#ffffff', 4);
+        sfx.boom(this.near(ev.x, ev.z));
+        if (ev.i === own) this.engine.addShake(0.8);
+        if (ev.by === own) { this.hud.float(ev.x, ev.z, '+25', 'gold'); this.hud.stamp(`${COLLEGES[ev.i].id} out of print!`); }
+        this.hud.ko(ev.by, ev.i);
+        this.hud.news(ev.by, `eliminates ${COLLEGES[ev.i].id}${ev.drop ? ', and the Scoop is loose' : ''}`);
+        break;
+      case 'pick':
+        this.fx.burst(x, z, '#ffd54a', 10);
+        if (ev.i === own) { sfx.pick(); this.hud.float(x, z, 'Scoop! Take it home', 'gold'); }
+        break;
+      case 'pub': {
+        const n = (this.snaps.at(-1)!.f.find((f) => f.i === ev.i)?.pubs ?? 0);
+        this.engine.campus.setDome(ev.i, domeRadius(n), true);
+        this.fx.news(x, z, 22);
+        this.fx.ring(x, z, glow, 9, 0.8);
+        if (ev.i === own) { sfx.publish(); this.hud.float(x, z, 'Published! +100', 'gold'); }
+        this.hud.news(ev.i, 'publishes a Scoop and grows its dome');
+        break;
+      }
+      case 'dash':
+        this.fx.news(x, z, 3); this.fx.ring(x, z, glow, 2.6, 0.3); sfx.dash(this.near(x, z));
+        break;
+      case 'ult':
+        v?.hero.ult();
+        this.fx.special(ev.i, ev.x, ev.z);
+        this.fx.news(ev.x, ev.z, 8);
+        sfx.boom(this.near(ev.x, ev.z));
+        this.engine.addShake(0.5 * this.near(ev.x, ev.z));
+        this.hud.news(ev.i, `runs a special issue: ${COLLEGES[ev.i].ultName}`);
+        break;
+      case 'spawn':
+        this.fx.ring(x, z, glow, 3.4);
+        this.fx.beam(x, z, glow, 1.6, 7);
+        break;
+      case 'lead':
+        this.hud.news(ev.i, 'takes the lead', true);
+        if (this.started) sfx.chime();
+        break;
+    }
+  }
+
+  standings() {
+    return [...(this.snaps.at(-1)?.f ?? [])].sort((a, b) => b.score - a.score || b.pubs - a.pubs || b.kos - a.kos || a.deaths - b.deaths);
+  }
+
+  hideHud() { this.hud.root.classList.add('over'); }
+
+  dispose() {
+    socket.off('snap', this.onSnap);
+    this.engine.zoom = 1;
+    this.input.dispose();
+    this.hud.root.remove();
+    const { scene } = this.engine;
+    scene.remove(this.fx.group);
+    for (const v of this.views.values()) { scene.remove(v.group); v.dispose(); }
+    for (const v of this.scoops.values()) scene.remove(v.group);
+    for (const v of this.shots.values()) scene.remove(v.mesh);
+  }
+}

@@ -22,15 +22,49 @@ An in-browser **WebGL2 multiplayer 3D campus territory shooter** inspired by MSU
 
 ---
 
-## Current Status
+## Play it online
 
-* **`prototype/index.html`** — Interactive **16:9 Landscape** mobile-optimized two-screen UI prototype (Lobby + Sunlit Isometric Battle Arena with dual-thumb multi-touch controls).
-* **Next Milestone:** Full **Three.js (WebGL2)** 3D engine + **Node.js / Socket.IO** real-time multiplayer server.
+**https://scoop-wars.onrender.com** (the first load can take about a minute while the free server wakes up)
 
-## Quick Preview (Prototype)
+## Play it locally
 
-Open `prototype/index.html` in a browser (rotate mobile phone to **landscape** for the full 16:9 widescreen experience) or serve locally:
+Needs Node.js 20 or newer.
 
 ```bash
-npx serve prototype
+npm install
+npm run build
+npm start          # http://localhost:3000
 ```
+
+Phones on the same Wi-Fi can join at `http://<your-laptop-ip>:3000`. For development with live reload, use `npm run dev` and open `http://localhost:5173`.
+
+| Command | What it does |
+| :--- | :--- |
+| `npm test` | Tests the game rules, including full bot matches |
+| `npm run typecheck` | Checks types across client, server and shared code |
+| `npm run assets` | Rebuilds the small WebP art from the masters in `assets/` |
+| `python3 scripts/cut-heroes.py` | Rebuilds the 14 animated fighters from `assets/sheets/` (needs `numpy scipy opencv-python-headless`) |
+| `npm run sculpt` | Rebuilds the sculpted fighters (trial, see `docs/SCULPTING.md`) |
+| `MATCH_SECONDS=30 npm start` | Runs short matches for testing |
+
+## How it works
+
+```mermaid
+flowchart LR
+  I[Touch / WASD + mouse] --> P[Client prediction]
+  P --> R[Three.js WebGL2 renderer]
+  P -- "input, 30 per second" --> S[Room + GameSimulation<br/>30 ticks per second]
+  S -- "snapshots + events" --> C[Reconcile own fighter<br/>interpolate rivals]
+  C --> R
+```
+
+* **WebGL2:** `client/src/game/` renders a Three.js scene with a custom shader for the territory domes, instanced particles, 14 jointed 3D fighters animated in code, and automatic resolution scaling for slower phones.
+* **Real-time multiplayer:** `server/` runs every match over Socket.IO WebSockets. Browsers only send inputs; the server decides movement, hits, Scoops and scores.
+* **Shared rules:** `shared/` holds the colleges, map and movement code used by both sides.
+* **Drop-outs:** a bot takes over a disconnected player, who gets their fighter back on reconnecting.
+
+## Deploy
+
+GitHub Pages cannot run the multiplayer server, so the game needs a Node.js host. `render.yaml` is ready for [Render](https://render.com): choose **New > Blueprint** and select this repository. Free instances sleep when idle, so open the link a minute before a demo.
+
+The original 2D prototype is kept in `prototype/index.html`.

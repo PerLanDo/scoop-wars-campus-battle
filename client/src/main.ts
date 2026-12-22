@@ -1,0 +1,91 @@
+import '@fontsource/barlow-condensed/500.css';
+import '@fontsource/barlow-condensed/700.css';
+import '@fontsource/barlow-condensed/800.css';
+import '@fontsource/unifrakturcook/700.css';
+import './style.css';
+import type { RoomInfo } from '../../shared/protocol';
+import { Battle } from './game/Battle';
+import { Engine } from './game/Engine';
+import { preloadFighters } from './game/Hero';
+import { forgetRoom, joinRoom, lastRoom, me, net, socket } from './net';
+import { chatLog, closeDrawer, showLobby, showMenu, showPodium, showSplash } from './ui/screens';
+import { $, toast } from './util';
+
+const invited = new URLSearchParams(location.search).get('room') ?? '';
+try { net.name = localStorage.getItem('name') ?? ''; } catch { /* storage blocked */ }
+
+let engine: Engine | null = null;
+let battle: Battle | null = null;
+let podiumShown = false;
+let entered = false;
+
+try {
+  engine = new Engine();
+} catch (e) {
+  console.error(e);
+}
+// Fighters download while the player is still on the title screen and menu.
+if (engine?.webgl2) (window.requestIdleCallback ?? setTimeout)(() => preloadFighters());
+if (engine?.webgl2) showSplash(() => { entered = true; if (net.room) route(net.room); else showMenu(invited); });
+else $('#ui').innerHTML = '<section class="splash"><p class="fatal">This game needs WebGL2. Update your browser or turn on hardware acceleration, then reload.</p></section>';
+
+function endBattle() {
+  battle?.dispose();
+  battle = null;
+  podiumShown = false;
+}
+
+/** Shows whichever screen matches the room's phase. */
+function route(room: RoomInfo) {
+  if (!entered || !engine) return;
+  if (room.phase === 'lobby') {
+    endBattle();
+    showLobby(room);
+    engine.showcase.lobby(me()!.college, me()!.female);
+    return;
+  }
+  closeDrawer();
+  if (!battle && room.phase !== 'podium') battle = new Battle(engine);
+  if (room.phase !== 'podium') return;
+  $('.podium')?.remove(); // the host may have changed, so redraw the buttons
+  const table = battle?.standings() ?? [];
+  if (!table.length) { showLobbyWait(); return; }
+  if (!podiumShown) battle!.hideHud();
+  podiumShown = true;
+  showPodium(table, room);
+  engine.showcase.podium(table.slice(0, 3));
+}
+function showLobbyWait() {
+  $('#ui').innerHTML = '<section class="splash"><p class="fatal">That match just ended. Waiting for the host to return to the lobby.</p></section>';
+}
+
+socket.on('room', route);
+document.addEventListener('room-changed', () => { if (net.room) route(net.room); });
+socket.on('toast', toast);
+document.addEventListener('left-room', () => { endBattle(); showMenu(); });
+
+socket.on('disconnect', () => { if (net.room) toast('Connection lost. Reconnecting…'); });
+socket.on('connect', async () => {
+  // Covers both a dropped connection and a page refresh.
+  const code = net.room?.code ?? lastRoom();
+  if (!code) return;
+  const inRoom = !!net.room;
+  const r = await joinRoom(code);
+  if (r.ok) return;
+  forgetRoom();
+  net.room = null;
+  if (inRoom) { chatLog.length = 0; endBattle(); showMenu(); toast(r.error); }
+});
+
+if (import.meta.env.DEV || location.hash === '#debug') Object.assign(window, { scoop: { engine, net } });
+
+let last = performance.now();
+function loop(now: number) {
+  requestAnimationFrame(loop);
+  const dt = Math.min(0.1, (now - last) / 1000), t = now / 1000;
+  last = now;
+  if (!engine) return;
+  if (battle && !podiumShown) { battle.frame(t, dt); engine.render(t, dt); }
+  else if (engine.showcase.active) engine.renderShowcase(t, dt); // the menu is plain HTML; do not burn battery behind it
+}
+requestAnimationFrame(loop);
