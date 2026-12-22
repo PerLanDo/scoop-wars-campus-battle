@@ -1,4 +1,5 @@
-import type { Command, MoveState } from './world.ts';
+import type { PackedCommand } from './wire.ts';
+import type { MoveState } from './world.ts';
 import type { ShotType } from './colleges.ts';
 
 export type Phase = 'lobby' | 'countdown' | 'playing' | 'podium';
@@ -8,8 +9,11 @@ export interface PlayerInfo {
   female: boolean; // which of the college's two characters; looks only
   ready: boolean; host: boolean; connected: boolean;
 }
+/** Who controls each fighter in the current match. */
+export interface RosterEntry { i: number; n: string; bot: boolean; female: boolean }
 export interface RoomInfo {
   code: string; phase: Phase; bots: boolean; players: PlayerInfo[]; you: number;
+  roster: RosterEntry[]; // empty outside a match
 }
 
 export interface FighterSnap {
@@ -60,12 +64,12 @@ export interface ClientToServer {
   start: () => void;
   toLobby: () => void;
   chat: (text: string) => void;
-  input: (c: Command) => void;
+  input: (c: PackedCommand) => void;
   rtt: (cb: () => void) => void;
 }
 export interface ServerToClient {
   room: (r: RoomInfo) => void;
-  snap: (s: Snapshot) => void;
+  snap: (s: ArrayBuffer | Uint8Array) => void; // see wire.ts
   chat: (m: { name: string; college: number; text: string }) => void;
   toast: (text: string) => void;
 }

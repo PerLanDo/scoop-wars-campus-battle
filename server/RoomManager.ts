@@ -2,7 +2,8 @@ import { randomInt } from 'node:crypto';
 import type { Server, Socket } from 'socket.io';
 import { COLLEGES } from '../shared/colleges.ts';
 import type { ClientToServer, Hello, Phase, Reply, ServerToClient } from '../shared/protocol.ts';
-import { DT, MATCH_SECONDS, type Command } from '../shared/world.ts';
+import { pack, unpackCommand, withSelf } from '../shared/wire.ts';
+import { DT, MATCH_SECONDS } from '../shared/world.ts';
 import { GameSimulation, type Entry } from './GameSimulation.ts';
 
 type IO = Server<ClientToServer, ServerToClient>;
@@ -35,9 +36,10 @@ export class Room {
   private freeCollege() { return COLLEGES.findIndex((_, i) => !this.players.some((p) => p.college === i)); }
 
   sync() {
+    const roster = (this.sim?.fighters ?? []).map((f) => ({ i: f.i, n: f.name, bot: f.bot, female: f.female }));
     for (const p of this.connected) {
       p.sock!.emit('room', {
-        code: this.code, phase: this.phase, bots: this.bots, you: p.slot,
+        code: this.code, phase: this.phase, bots: this.bots, you: p.slot, roster,
         players: this.players.map((q) => ({
           slot: q.slot, name: q.name, college: q.college, female: q.female, ready: q.ready, host: q === this.host, connected: !!q.sock,
         })),
@@ -115,13 +117,12 @@ export class Room {
     if (t) for (const q of this.connected) q.sock!.emit('chat', { name: p.name, college: p.college, text: t });
   }
 
-  input(p: Player, c: Command) {
-    const nums = [c?.seq, c?.mx, c?.mz, c?.ax, c?.az];
-    if (!nums.every(Number.isFinite)) return;
+  input(p: Player, packed: unknown) {
+    const c = unpackCommand(packed);
+    if (!c) return;
     const m = Math.max(1, Math.hypot(c.mx, c.mz)), a = Math.hypot(c.ax, c.az) || 1;
     this.sim?.pushCommand(p.college, {
-      seq: c.seq, mx: c.mx / m, mz: c.mz / m, ax: c.ax / a, az: c.az / a,
-      fire: c.fire === true, dash: c.dash === true, ult: c.ult === true, auto: c.auto === true,
+      ...c, mx: c.mx / m, mz: c.mz / m, ax: c.ax / a, az: c.az / a,
     });
   }
 
@@ -131,8 +132,8 @@ export class Room {
     let ticked = false;
     while (this.acc >= DT) { this.acc -= DT; this.sim.tick(); ticked = true; }
     if (!ticked) return;
-    const snap = this.sim.snapshot();
-    for (const p of this.connected) p.sock!.emit('snap', { ...snap, me: this.sim.selfState(p.college) });
+    const shared = pack(this.sim.snapshot());
+    for (const p of this.connected) p.sock!.emit('snap', withSelf(shared, this.sim.selfState(p.college)));
     if (this.sim.phase !== this.phase) { this.phase = this.sim.phase; this.sync(); }
   }
 }
