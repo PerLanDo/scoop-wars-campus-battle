@@ -98,8 +98,9 @@ All 14 are sculpted from their own design sheets, within budget (battle ~8.3k–
   * Pure client-side kill-streak & 5s multi-kill announcer (`FIRST BLOOD!`, `DOUBLE SCOOP!`, `TRIPLE EDITION!`, `UNSTOPPABLE!`, `SHUT DOWN!`, `KILLING SPREE!`, `RAMPAGE!`) with glowing winged `#mlbbAnnounce` banner (`shared/` and `server/` untouched).
   * Dramatic 3D `Effects.death()` burst (dual shockwave rings, vertical shatter beam, spinning 3D emblem, 22 papers, 30 sparks, scorch), self-KO crimson vignette (`#koFlash`) + heavy shake, plus `healPulse()`, `dashTrail()`, `scoopAura()`, and `#bUlt.just-ready` shock ring.
   * Match-end animated **VICTORY! / TOP 3 FINISH! / DEFEAT** winged crest (`.podium-crest`), rotating golden #1 champion halo & starburst, rank-differentiated continuous podium celebrations, and periodic 3D podium fireworks.
-* **Expanded Procedural Web Audio (`client/src/audio.ts`):**
+* **Expanded Procedural Web Audio & Dynamic BGM (`client/src/audio.ts`, `client/src/main.ts`):**
   * Added zero-download Web Audio synthesis: `heroPick(college)` (7 unique college stingers), `lockIn()`, `ult(college)` (7 unique Special Issue sounds), escalating `kill(streak)`, `announce(tier)`, `death()`, `victory()`, `defeat()`, `respawn()`, `ultReady()`, `healPulse()`, `firework()`, and `countdownTick(urgent)`.
+  * Added dynamic procedural background music (`bgm`) with adaptive tracks for `lobby` (114 BPM heroic synth), `battle` (134 BPM driving arena groove), `podium` (122 BPM victory loop), and `defeat` (94 BPM cool-down), muted via the existing sound toggle and auto-suspended when the tab is hidden.
 
 ---
 
