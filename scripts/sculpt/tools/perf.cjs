@@ -1,4 +1,4 @@
-// Frame cost with a slowed CPU: node scripts/sculpt/tools/perf.cjs <url> 6. Alternate runs with and without ?sculpt; single runs are noisy.
+// Frame cost with a slowed CPU: node scripts/sculpt/tools/perf.cjs <url> 6. Alternate runs with and without ?painted; single runs are noisy.
 const {chromium,devices}=require('playwright');const [,,U,slow='6']=process.argv;setTimeout(()=>{console.log('TIMEOUT');process.exit(1)},55000);
 (async()=>{const b=await chromium.launch({args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
 const x=await b.newContext({...devices['Pixel 7 landscape'],deviceScaleFactor:0.5});const p=await x.newPage();p.setDefaultTimeout(20000);p.on('pageerror',e=>console.log('ERR',e.message));

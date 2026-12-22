@@ -3,7 +3,7 @@
 > **Last Updated:** December 22, 2026 (PHT)  
 > **Repository:** `PerLanDo/scoop-wars-campus-battle`  
 > **Working branch:** `claude/nifty-lamport-s8a36b` (not merged; `main` does not have the game yet)  
-> **Live game:** https://scoop-wars.onrender.com, running commit `9f2d50e`  
+> **Live game:** https://scoop-wars.onrender.com, running the latest commit on the working branch without `[skip render]`  
 > **Live Prototype Preview (GitHub Pages):** https://perlando.github.io/scoop-wars-campus-battle/  
 > **Official Final Assets (Google Drive):** https://drive.google.com/drive/folders/1aJ8xyExAKhk53S8CKyOqRX6jRXua14WU *(all 31 finalized PNG/JPG assets synced to `assets/`)*
 
@@ -15,11 +15,11 @@
 
 | | |
 | :--- | :--- |
-| **Status** | All 14 fighters rebuilt from their own sheets and polished once, December 22. **Waiting for the user's approval** |
-| **Checked** | Every pose in `lab.html` for all 14, one two-browser match and one phone-size match with `?sculpt`, `npm test`, type check, build. All models are within budget (battle under 10.5k triangles, close-up under 60k) |
-| **Not done** | Real phones, the user's approval, then switching sculpts on |
-| **Live game** | Still the painted fighters |
-| **How to continue** | Read `docs/SCULPTING.md` section 0 and `docs/SCULPT_BRIEF.md`. After approval follow `docs/SCULPTING.md` section 8 |
+| **Status** | All 14 fighters rebuilt from their own sheets and polished once, December 22. **Approved and switched on December 22** |
+| **Checked** | Every pose in `lab.html` for all 14, one two-browser match and one phone-size match, `npm test`, type check, build. All models are within budget (battle under 10.5k triangles, close-up under 60k) |
+| **Not done** | Real phones over mobile data |
+| **Live game** | Sculpted fighters by default; `?painted` shows the old ones |
+| **How to continue** | Read `docs/SCULPTING.md` section 0 and `docs/SCULPT_BRIEF.md`. Going back is described in `docs/SCULPTING.md` section 8 |
 
 **Sharper faces:** all 14 are in, made by the user with Gemini. See `docs/FACE_UPGRADE.md`.
 
@@ -149,7 +149,7 @@ client/src/stage.ts         16:9 stage scaling
 client/src/ui/              Menus, lobby, podium (screens.ts), battle overlay (hud.ts)
 client/src/game/            Engine, CampusScene, Buildings, Hero (fighter + animation), looks (weapon holds),
                             Showcase (lobby and podium stage), Entities, Effects, Input, Battle (prediction + events)
-client/src/game/sculpt.ts   Loader and material for sculpted fighters (off unless the address has ?sculpt)
+client/src/game/sculpt.ts   Loader and material for sculpted fighters (default; ?painted shows the painted ones)
 client/lab.html             Fighter pose viewer, development only
 client/sculpt.html          Sculpt viewer in the sheet's resting pose, development only
 test/simulation.test.ts     Rule tests
@@ -167,7 +167,7 @@ docs/SCULPTING.md           How to sculpt a fighter
 * **Older Mobile WebViews:** Keep the `CanvasRenderingContext2D.prototype.roundRect` polyfill if drawing 2D HUD overlays.
 * **Three.js Texture Memory on Mobile:** Always resize/compress the 31 assets before loading them as WebGL2 textures so phones don't stutter or run out of GPU memory.
 * **Game skills:** `.agents/skills/` holds the router and 15 skills from `gamedev-skills/awesome-gamedev-agent-skills` (Apache-2.0, commit `2edd54a`). `.claude/skills` is a link to the same folder, because Claude Code does not read `.agents/skills/`. The other 66 skills cover Godot, Unity, Unreal and other engines and were left out on purpose.
-* **Match tools with `?sculpt`:** until December 22, `match.cjs` and `phone.cjs` silently tested the painted fighters when given `?sculpt`. Fixed; check the screenshots to be sure which version you are testing.
+* **Match tools:** they test the sculpted fighters by default; add `?painted` to the address to test the painted ones.
 * **Live game sleeps:** Render's free plan stops the server when idle. The first visit can show a 502 error for up to about 30 seconds. Open the link a minute before a demo or a grading session.
 * **Testing a build:** run `node dist/server.js` after `npm run build`. `tsx server/index.ts` alone does not serve the client.
 * **Change movement only in `shared/world.ts`.** If client and server movement differ, players will see their fighter snap back.

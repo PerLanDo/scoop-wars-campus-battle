@@ -130,9 +130,9 @@ Then run the game itself:
 ```bash
 npm run typecheck && npm test && npm run build
 MATCH_SECONDS=20 PORT=3001 node dist/server.js   # not tsx server/index.ts, which does not serve the client
-node scripts/sculpt/tools/match.cjs 'http://localhost:3001/?sculpt' /tmp/out/m-
-node scripts/sculpt/tools/phone.cjs 'http://localhost:3001/?sculpt' /tmp/out/p-
-node scripts/sculpt/tools/perf.cjs  'http://localhost:3001/?sculpt' 6
+node scripts/sculpt/tools/match.cjs 'http://localhost:3001/' /tmp/out/m-
+node scripts/sculpt/tools/phone.cjs 'http://localhost:3001/' /tmp/out/p-
+node scripts/sculpt/tools/perf.cjs  'http://localhost:3001/' 6
 ```
 
 Look at every pose in `lab.html`, especially: elbows and knees bending, weapon in hand, celebration not covering the face, knockout, and the battle camera.
@@ -172,11 +172,9 @@ These did not matter for CCS and are **not built yet**:
 - **Coat tails, ponytails and braids:** there is no extra bone for them. Weight tails to `hips`, and hair to `head`, possibly blending long tips into `chest`.
 - **Two-handed weapons (CSM, CED, CASS, CHS):** the left hand's grip `gripL` still comes from `LOOKS` and was tuned for the painted fighters. Add a `gripL` to `Sculpted`. Sculpted arms are shorter (0.70 units on CCS, against 0.84), so tune `hold` too.
 
-## 8. Switching it on
+## 8. Switched on
 
-Sculpts are off in the game unless the address contains `?sculpt`. Without it, players get the painted fighters. Keep it that way until **all 14** are done and the user approves, because a mixed match looks inconsistent. Then:
+Sculpts are the default since December 22, 2026, approved by the user. Adding `?painted` to the address shows the old painted fighters on that device only.
 
-1. Set `sculpted.on` to true in `looks.ts` and remove the `?sculpt` handling.
-2. Test on a real phone over mobile data.
-3. Push without `[skip render]` when nobody is playing.
-4. Remove the painted fighters' code, `rig-*` files and `cut-heroes.py` only after that works. `compare.py` uses `figure_mask` from `cut-heroes.py`, so move that function first.
+- **To go back for everyone:** in `looks.ts` make `sculpted.on` false unless `?sculpt` is present, and push without `[skip render]` when nobody is playing (`/healthz` shows the room count).
+- **Still to do:** test on a real phone over mobile data. Only after that, remove the painted fighters' code, `rig-*` files and `cut-heroes.py`. `compare.py` uses `figure_mask` from `cut-heroes.py`, so move that function first.

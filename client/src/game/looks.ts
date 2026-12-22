@@ -16,9 +16,8 @@ export interface Sculpted {
   hips: V3; chest: V3; head: V3; shoulder: V3; elbow: V3; hand: V3; thigh: V3; knee: V3;
   hold: V3; gripL?: V3; back?: V3;
 }
-/** Sculpted fighters are a trial: off in the game unless the address has ?sculpt. */
-const trial = typeof location === 'undefined' ? null : new URLSearchParams(location.search).get('sculpt');
-export const sculpted = { on: trial !== null };
+/** Sculpted fighters are the default; ?painted in the address brings back the painted ones. */
+export const sculpted = { on: typeof location === 'undefined' || !new URLSearchParams(location.search).has('painted') };
 export const SCULPTS: Record<string, Sculpted> = {
   'ccs-m': {
     center: 167, sole: 682, axis: 632, scale: 0.00525,
