@@ -180,6 +180,7 @@ export class Hero {
   private carry = 0;
   private stun = 0;
   private clear = 0; // how far a raised two-handed weapon moves aside, so the face stays visible
+  private sculpted = false;
   private win = 0;
   private dead = -1; // seconds since knocked out, -1 when alive
   private pop = 1;
@@ -196,7 +197,7 @@ export class Hero {
     if (model) {
       for (const n of ['gunR', 'gunL'] as const) this.skeleton.boneInverses[NAMES.indexOf(n)].identity(); // weapons are modelled around their grip
       this.hipY = this.b.hips.position.y; this.upper = this.b.foreL.position.length(); this.lower = (Math.hypot(...[0, 1, 2].map((k) => model.hand[k] - model.elbow[k]))) * model.scale;
-      this.tiltUp = 0.16; this.wide = 0.86; this.clear = model.gripL ? 0.24 : 0;
+      this.sculpted = true; this.tiltUp = 0.16; this.wide = 0.86; this.clear = model.gripL ? 0.24 : 0;
     }
     this.group.add(this.b.hips);
     this.group.scale.setScalar(baseScale);
@@ -290,6 +291,8 @@ export class Hero {
     if (look.dual) this.handL.copy(b.gunL.position);
     else if (look.gripL) this.handL.set(...look.gripL).applyEuler(b.gunR.rotation).add(b.gunR.position);
     else this.handL.set(0.68 - run * 0.08, -0.12 + Math.abs(s) * 0.12 * run + raise * 0.9 + cheer * 1.1, 0.12 - s * 0.38 * run * this.back + raise * 0.2);
+    // Celebrating: the off hand lets go of a two-handed weapon and punches the air on its own side, clear of the face.
+    if (this.sculpted && !look.dual && this.win > 0.01) this.handL.lerp(v1.set(0.8, 0.62 + cheer * 0.3, 0.12), this.win);
     // A carried Scoop is held overhead with the free (or front) hand.
     if (this.carry > 0.01) this.handL.lerp(v1.set(0.42, 1.28, 0.05), this.carry);
     this.reach(b.armR, b.foreR, this.handR, -1);
