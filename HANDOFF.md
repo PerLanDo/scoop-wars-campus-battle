@@ -15,22 +15,33 @@
 
 | | |
 | :--- | :--- |
-| **Done** | **All 14 fighters rebuilt to `ccs-m`-grade sheet fidelity (7 males + 7 females)**, verified side-by-side against their design sheets with `compare.py` and in weapon poses (`lab.html`), plus **Awesome GameDev Agent Skills** (`router` + 15 Three.js/3D visual/asset/playtest skills) installed in `.agents/skills/` with `AGENTS.md` and `GEMINI.md` |
-| **Not done** | Flipping `sculpted.on = true` in `client/src/game/looks.ts` and pushing without `[skip render]` to deploy live (waiting on user approval) |
-| **Live game** | Unchanged (still on painted fighters until user approves). All 14 sculpts are testable locally or with `?sculpt` once deployed |
-| **How to continue** | Once the user approves the 14-fighter Sheet-vs-Sculpt preview, set `sculpted.on = true` in `client/src/game/looks.ts`, test a full match (`npm run typecheck && npm test && npm run build`), and push **without** `[skip render]` to deploy to Render |
+| **Done** | All 14 fighters are sculpted, load in the game and complete a full match with `?sculpt`. Game skills are installed (see section 6) |
+| **Not done** | Quality fixes below, then the user's approval, then switching sculpts on |
+| **Live game** | Still the painted fighters |
+| **How to continue** | Fix the list below, show the user, then follow `docs/SCULPTING.md` section 8 |
 
-**Waiting on the user:** all 14 upgraded sculpted fighters (`ccs-m/f`, `coe-m/f`, `csm-m/f`, `ceba-m/f`, `ced-m/f`, `cass-m/f`, `chs-m/f`) are built, visually checked against their turnaround sheets (`compare.py`), verified in combat weapon poses (`lab.html`), and pushed with `[skip render]`. Shown via live mobile preview (`all_14_sculpts_preview.html`, 14/14 upgraded). **Confirm approval (or request tweaks on any fighter) before flipping `sculpted.on = true` and deploying live.**
+**Independent review, December 22: do not switch these on yet.** CCS male is close to its sheet. The other 13 are recognizable but clearly simpler, and next to the painted fighters they lose more detail than they gain. The user has not approved them.
+
+**Fix first (seen on several fighters):**
+- [ ] Knee pads and boot straps sink into the trousers and boots, leaving ragged, torn-looking patches (clear on `ced-m` and `chs-f`). Raise those parts off the surface below.
+- [ ] Boots and shoes are plain white shapes without the sheet's straps, panels and soles (CED, CASS, CEBA, CHS).
+- [ ] Necks are too long and shoulders too narrow, so heads look detached. The sheets show almost no neck.
+- [ ] Male hair is a few large, blunt clumps with the smooth cap showing between them.
+
+**Then per college:**
+- [ ] **COE:** the launcher is a plain orange tube. The sheet has a glowing pen nib, pipes and brass rings.
+- [ ] **CSM:** the cannon is a plain purple capsule and needs its open glowing barrel; the coat hangs straight; collar flaps are flat rectangles.
+- [ ] **CEBA:** the sunglasses are see-through and must be dark; the hair on `ceba-f` is straight and should be wavy.
+- [ ] **CSM, CED, CASS, CHS:** check that the left hand really touches the weapon in every `lab.html` pose.
+- [ ] **Lobby:** the celebration pose puts the head and weapon behind the Male/Female switch (seen on `ceba-f`).
 
 **Upgraded triangle & asset summary (all well within the 65,535 vertex cap and ~10k battle budget):**
 - **Males (close-up / `-far` battle):** `ccs-m` 64.0k / 10.6k, `coe-m` 43.2k / 8.9k, `csm-m` 35.1k / 6.2k, `ceba-m` 50.1k / 9.7k, `ced-m` 53.9k / 10.0k, `cass-m` 52.9k / 8.7k, `chs-m` 40.0k / 7.0k.
 - **Females (close-up / `-far` battle):** `ccs-f` 49.7k / 9.1k, `coe-f` 44.1k / 8.7k, `csm-f` 31.9k / 5.6k, `ceba-f` 47.3k / 8.0k, `ced-f` 55.4k / 10.1k, `cass-f` 56.8k / 8.9k, `chs-f` 44.9k / 7.8k.
 
-**Recommended cutoff: December 26.** All 14 are upgraded and verified ahead of schedule!
+**Recommended cutoff: December 26.** If the sculpts do not clearly beat the painted fighters by then, keep the painted ones and record the demo.
 
-**Honest minor weak points to know before deploying:**
-- `csm-m` and `csm-f` white lab coat tails stay slightly straighter than the flared illustrated pose on the sheet (intentional so legs don't clip while sprinting in `lab.html`).
-- Real-phone FPS with all 14 upgraded `-far` battle models (~6k–10.6k tris each) in a live Render match should be verified right after flipping `sculpted.on = true`.
+**Speed:** no measurable difference here. Median frame work with a 6x slowed CPU was 13.1 and 14.7 ms with sculpts, 14.0 and 13.2 ms without; sculpts draw about 20% more triangles. This machine has no graphics card, so a real phone still has to confirm it. The seven male battle models download 1.8 MB, against 0.85 MB painted.
 
 **Rules while working:**
 - Put `[skip render]` in every commit message. Any push to this branch without it redeploys the live game and ends running matches.
@@ -91,7 +102,7 @@ This project is the final requirement for **ITE 183 — Web Systems and Technolo
 
 ### Still To Do
 - [x] **Deployed:** https://scoop-wars.onrender.com (Render service `scoop-wars`, free plan, Singapore). It auto-deploys on every push to `claude/nifty-lamport-s8a36b`, which ends running matches; put `[skip render]` in a commit message to avoid that.
-- [ ] **Sculpted fighters:** 1 of 14 done, see section 0.
+- [ ] **Sculpted fighters:** all 14 built, quality fixes and approval pending, see section 0.
 - [ ] **Merge to `main`**, then switch the Render service's branch to `main`.
 - [ ] **Playtest on real phones over mobile data.** Only emulated phones have been tested; frame rate and latency on real hardware are unknown.
 - [ ] **Balance with real players.** Bots favor CHS and CSM; tune numbers in `shared/colleges.ts`.
@@ -160,6 +171,9 @@ docs/SCULPTING.md           How to sculpt a fighter
 * **Mobile WebView / Iframe Height Collapse:** Never wrap the top-level stage in `position: fixed; height: 100dvh` without a normal-flow fallback—mobile preview frames can report `0px` viewport height. Use the normal-flow `stageWrap` + `scale()` pattern proven in `prototype/index.html`.
 * **Older Mobile WebViews:** Keep the `CanvasRenderingContext2D.prototype.roundRect` polyfill if drawing 2D HUD overlays.
 * **Three.js Texture Memory on Mobile:** Always resize/compress the 31 assets before loading them as WebGL2 textures so phones don't stutter or run out of GPU memory.
+* **Game skills:** `.agents/skills/` holds the router and 15 skills from `gamedev-skills/awesome-gamedev-agent-skills` (Apache-2.0, commit `2edd54a`). `.claude/skills` is a link to the same folder, because Claude Code does not read `.agents/skills/`. The other 66 skills cover Godot, Unity, Unreal and other engines and were left out on purpose.
+* **Match tools with `?sculpt`:** until December 22, `match.cjs` and `phone.cjs` silently tested the painted fighters when given `?sculpt`. Fixed; check the screenshots to be sure which version you are testing.
+* **Live game sleeps:** Render's free plan stops the server when idle. The first visit can show a 502 error for up to about 30 seconds. Open the link a minute before a demo or a grading session.
 * **Testing a build:** run `node dist/server.js` after `npm run build`. `tsx server/index.ts` alone does not serve the client.
 * **Change movement only in `shared/world.ts`.** If client and server movement differ, players will see their fighter snap back.
 * **GitHub Pages Entry:** Remember that root `index.html` currently serves the static prototype on GitHub Pages (`https://perlando.github.io/scoop-wars-campus-battle/`). Keep `prototype/index.html` intact as a fallback reference when moving to the Vite + Express production structure.

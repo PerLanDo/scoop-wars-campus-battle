@@ -2,7 +2,7 @@
 const {chromium}=require('playwright');const [,,U,O]=process.argv;setTimeout(()=>{console.log('TIMEOUT');process.exit(1)},75000);
 (async()=>{const b=await chromium.launch({args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
 const mk=async n=>{const x=await b.newContext({viewport:{width:960,height:540}});const p=await x.newPage();p.setDefaultTimeout(20000);p.on('pageerror',e=>console.log(n,'ERR',e.message));p.on('console',m=>m.type()=='error'&&console.log(n,m.text().slice(0,200)));
-await p.goto(U+'/#debug');await p.click('#enter',{force:true});await p.waitForTimeout(300);return p};
+await p.goto(U+'#debug');await p.click('#enter',{force:true});await p.waitForTimeout(300);return p};
 const [h,g]=await Promise.all([mk('host'),mk('guest')]);
 await h.click('#create');await h.waitForSelector('.lobby');const code=await h.evaluate(()=>scoop.net.room.code);
 await g.fill('#code',code);await g.press('#code','Enter');await g.waitForSelector('.lobby');
