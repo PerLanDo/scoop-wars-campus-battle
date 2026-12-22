@@ -13,13 +13,13 @@ export const round = (p: P[], sub = 4): P[] => p.flatMap((b, i) => { const n = p
 /** The same outline on the figure's other side in the front view. */
 const flip = (p: P[]): P[] => p.map(([x, y]) => [2 * CX - x, y]);
 
-const SKIN = '#cf8c5c', HAIR = '#2a2527', CREAM = '#e6dfd0', GOLD = '#d3a243', GOLD_LT = '#dcb558', GOLD_DK = '#8f6420', BELT = '#bb8c3b', TEE = '#29292b', PANTS = '#2a2e3b', LEATHER = '#4b3a30', STEEL = '#8d8a88', LENS = '#2b2319';
+const SKIN = '#cf8c5c', HAIR = '#2a2527', CREAM = '#ded6c7', GOLD = '#d3a243', GOLD_LT = '#e0b552', GOLD_DK = '#8f6420', BELT = '#bb8c3b', TEE = '#29292b', PANTS = '#2a2e3b', LEATHER = '#4b3a30', STEEL = '#8d8a88', LENS = '#2b2319';
 const armW = B.armW(300, 380), legW = B.legW(478, 552), pantsW = B.pantsW(478, 552);
 
 /** CEBA's triple-barrel spread carbine, in WEAPON panel pixels of the male sheet, scaled by k and hung from its grip. Both CEBA fighters carry it. */
 export function carbine(b: Builder, sole: number, k: number) {
   const C = b.cx, W = makeWeaponHelper(C, sole, b.axisZ, 1214, 490, k, true), { gz, gy, plate, barrel } = W;
-  const DARK = '#4a4341', IVORY = '#e9e2d2', WOOD = '#5a3b2a', IRON = '#5c5a5e', BORE = '#4a2c12';
+  const DARK = '#332d2c', IVORY = '#f1eadb', WOOD = '#4b2d1e', IRON = '#48474c', BORE = '#2e1a0b', BRASS = '#f0b93a';
   const tube = (dx: number, v: number, u0: number, u1: number, r: number): Solid => { // flat ends, axis along z
     const z0 = gz(u1), z1 = gz(u0), y0 = gy(v), xx = C + dx * k, R = r * k;
     return { f: (x, y, z) => { const a = Math.hypot(x - xx, y - y0) - R + 0.8, c = Math.abs(z - (z0 + z1) / 2) - (z1 - z0) / 2 + 0.8; return Math.min(Math.max(a, c), 0) + Math.hypot(Math.max(a, 0), Math.max(c, 0)) - 0.8; }, b: [xx - R, y0 - R, z0, xx + R, y0 + R, z1] };
@@ -31,15 +31,15 @@ export function carbine(b: Builder, sole: number, k: number) {
   };
   const gun: [Solid, string, Partial<Part>?][] = [
     ...([[0, 440, 1015], [-10.6, 460, 1010], [10.6, 460, 1010]] as const).flatMap(([dx, v, u]): [Solid, string, Partial<Part>][] => [
-      [cut(tube(dx, v, u, 1124, 10.4), tube(dx, v, u - 6, u + 12, 7.4)), GOLD, { rough: 0.22, metal: 0.45, errLo: 1 }], [tube(dx, v, u + 9, u + 13, 8), BORE, { rough: 0.8, far: false }]]),
-    [three(1032, 1051, 2.2, 5), DARK, { rough: 0.4, metal: 0.35, errLo: 1.4 }],
+      [cut(tube(dx, v, u, 1124, 10.4), tube(dx, v, u - 6, u + 12, 7)), BRASS, { rough: 0.24, metal: 0.12, errLo: 1.3 }], [tube(dx, v, u + 9, u + 13, 8), BORE, { rough: 0.8, far: false }]]),
+    [three(1030, 1052, 2.4, 5), DARK, { rough: 0.4, metal: 0.2, errLo: 1.8 }], [three(1112, 1120, 1.4, 5), DARK, { rough: 0.5, errLo: 2 }], [tube(0, 454, 1050, 1114, 8), DARK, { rough: 0.7, errLo: 2 }],
     [plate([[1027, 432], [1028, 420], [1040, 420], [1048, 428], [1050, 432]], 3.6, 1), DARK, { rough: 0.45, metal: 0.3 }],
     [three(1118, 1142, 2.6, 9), IVORY, { rough: 0.42, errLo: 1.6 }],
     [tube(0, 484, 1039, 1066, 7.2), DARK, { rough: 0.4, metal: 0.35 }], [tube(0, 484, 1037.5, 1042, 4.6), GOLD_DK, { rough: 0.5, far: false }],
-    [cut(plate([[1052, 494], [1062, 476], [1122, 474], [1126, 480], [1125, 491], [1117, 497], [1056, 498]], 8, 2.6), union(...[1076, 1090, 1105].map((u) => union(rbox([C + 9, gy(490), gz(u)], [3.2, 7 * k, 2 * k], 1), rbox([C - 9, gy(490), gz(u)], [3.2, 7 * k, 2 * k], 1))))), '#cf9d3e', { rough: 0.35, metal: 0.35 }],
+    [cut(plate([[1052, 494], [1062, 476], [1122, 474], [1126, 480], [1125, 491], [1117, 497], [1056, 498]], 8, 2.6), union(...[1076, 1090, 1105].map((u) => union(rbox([C + 9, gy(490), gz(u)], [3.2, 7 * k, 2 * k], 1), rbox([C - 9, gy(490), gz(u)], [3.2, 7 * k, 2 * k], 1))))), '#d99f34', { rough: 0.35, metal: 0.12, errLo: 2.4 }],
     // drum: a dark cage with gold chambers in its windows
-    [tube(0, 450, 1144, 1192, 17), DARK, { rough: 0.4, metal: 0.4, errLo: 1.6 }], [tube(0, 450, 1185, 1190, 18), GOLD, { rough: 0.3, metal: 0.45, far: false }],
-    ...[0.12, 1.17, 2.2, 3.26, 4.3, 5.36].map((a): [Solid, string, Partial<Part>] => [cap([C + Math.cos(a) * 14.6 * k, gy(450) + Math.sin(a) * 14.6 * k, gz(1174)], [C + Math.cos(a) * 14.6 * k, gy(450) + Math.sin(a) * 14.6 * k, gz(1153)], 3.5 * k), GOLD_LT, { rough: 0.25, metal: 0.35, errLo: 1 }]),
+    [tube(0, 450, 1144, 1192, 17), DARK, { rough: 0.4, metal: 0.2, errLo: 2 }], [tube(0, 450, 1185, 1190, 18), GOLD, { rough: 0.3, metal: 0.45, far: false }],
+    ...[0.12, 1.17, 2.2, 3.26, 4.3, 5.36].map((a): [Solid, string, Partial<Part>] => [cap([C + Math.cos(a) * 14.6 * k, gy(450) + Math.sin(a) * 14.6 * k, gz(1174)], [C + Math.cos(a) * 14.6 * k, gy(450) + Math.sin(a) * 14.6 * k, gz(1153)], 3.5 * k), '#ffc944', { rough: 0.25, metal: 0.1, errLo: 1.6 }]),
     [plate([[1138, 426], [1186, 426], [1186, 434], [1138, 434]], 6, 1.2), IVORY, { rough: 0.42 }],
     [plate([[1180, 424], [1200, 424], [1212, 432], [1226, 443], [1227, 456], [1218, 466], [1202, 468], [1191, 476], [1150, 477], [1145, 485], [1137, 484], [1133, 470], [1178, 467], [1191, 455], [1190, 440]], 10, 2.4), IVORY, { rough: 0.42, decals: [sun(1208, 448, 11)] }],
     [cut(plate([[1112, 428], [1115, 420], [1182, 419], [1182, 429]], 5, 1), union(...[1126, 1137, 1148, 1159, 1170].map((u) => rbox([C, gy(418), gz(u)], [9, 2.4 * k, 1.5 * k], 0.4)))), DARK, { rough: 0.5, metal: 0.2 }],
@@ -61,11 +61,11 @@ const skull = loft([[170, CX, 20, 602, 650], [186, CX, 33, 592, 662], [200, CX, 
 const face = blend(5, cut(cut(skull, ell([CX - 16, 222, 673], [11, 8, 8]), 5), ell([CX + 16, 222, 673], [11, 8, 8]), 5),
   cap([CX, 219, 664.5], [CX, 231, 668.5], 2.2, 3.6), ell([CX, 234, 668.5], [6.4, 4, 4.8]), ell([CX, 246.5, 663.5], [9, 3, 3.6]), ell([CX, 257, 659], [7, 4.5, 4.5]));
 // The drawn sunglasses are left out of the face paint: the real ones cover the spot. The hidden area starts a little below their top so the brows stay whole.
-const drawnGlasses: P[][] = [[[131, 216], [138, 214.5], [152, 214.5], [159, 217], [165, 217], [172, 214.5], [186, 214.5], [194, 216], [193, 226], [188, 233], [179, 235.5], [171, 231], [165, 222], [159, 222], [154, 230], [147, 235.5], [138, 234], [132, 226]]];
+const drawnGlasses: P[][] = [[[131, 218], [138, 217], [152, 217], [159, 219], [165, 219], [172, 217], [186, 217], [194, 218], [193, 226], [188, 233], [179, 235.5], [171, 231], [165, 222], [159, 222], [154, 230], [147, 235.5], [138, 234], [132, 226]]];
 add(face, SKIN, 'head', { step: 1.1, rough: 0.62, err: 0.16, errLo: 1.2, decals: [
-  front([126, 184, 198, 268], { min: 0.5, scale: 6, trim: 1.8, fade: 2, hide: drawnGlasses, clip: [[[134, 200], [142, 194], [147, 203], [150, 192], [156, 189], [162, 191], [178, 188], [186, 191], [190, 203], [192, 214], [190, 230], [186, 238], [179, 250], [172, 258], [163, 262], [154, 259], [145, 250], [139, 238], [136, 228], [131, 214]]] })] });
+  front([126, 184, 198, 268], { min: 0.5, scale: 6, trim: 1.8, fade: 2, hide: drawnGlasses, clip: [[[132, 206], [141, 198.3], [147, 200], [152, 196], [156, 190], [162, 191], [178, 188], [186, 191], [190, 203], [192, 214], [190, 230], [186, 238], [179, 250], [172, 258], [163, 262], [154, 259], [145, 250], [139, 238], [136, 228], [131, 214]]] })] });
 pair(cut(ell([CX + 35.4, 224.5, Z(630)], [6, 13, 9.6]), ell([CX + 42, 223, Z(628)], [4, 8, 5]), 2), SKIN, () => 'head', { step: 1.1, rough: 0.62, errLo: 1.6, decals: [side([617, 208, 643, 240], { min: 0.9, scale: 4, clip: [[[622, 224], [625, 214], [632, 210], [638, 215], [639, 224], [634, 233], [628, 236], [624, 234]]] })] });
-add(loft([[230, CX, 14, 610, 634], [244, CX, 18, 603.5, 640], [260, CX, 18, 602, 640], [272, CX, 21, 602, 643], [286, CX, 25, 602, 650], [296, CX, 26, 602, 654]], 3), SKIN, (_x, y) => ['chest', 'head', smooth(278, 256, y)], { step: 1.5, rough: 0.65, decals: [front([134, 262, 190, 296], { min: 0.8, scale: 3, trim: 2, fade: 2, clip: [[[145, 266], [152, 264], [162, 269], [172, 264], [179, 266], [181, 275], [177, 284], [163, 290], [148, 284], [142, 275]]] })] });
+add(loft([[230, CX, 14, 610, 634], [244, CX, 18, 603.5, 640], [260, CX, 18, 602, 640], [272, CX, 21, 602, 643], [286, CX, 25, 602, 650], [296, CX, 26, 602, 654]], 3), SKIN, (_x, y) => ['chest', 'head', smooth(278, 256, y)], { step: 1.5, rough: 0.65 });
 
 // ---------------------------------------------------------------- hair: faded sides and a swept top, one clump for each drawn spike
 const hairArt = [
@@ -83,7 +83,7 @@ const mop = union(capHair,
   lk([166, 187, 664, 8], [168, 177, 673, 9], [163, 168, 672, 6], [158, 161, 667, 0]), lk([180, 187, 662, 8], [183, 174, 664, 9], [177, 163, 657, 6], [170, 157, 648, 0]),
   lk([168, 168, 630, 11], [165, 162, 612, 10], [163, 160, 600, 0]), lk([160, 176, 612, 12], [158, 171, 598, 10], [157, 170, 583, 0]), lk([166, 181, 606, 12], [168, 186, 592, 9], [169, 190, 580, 0]),
   lk([148, 184, 608, 11], [146, 196, 591, 8], [147, 205, 583, 0]), lk([180, 184, 608, 11], [182, 196, 591, 8], [183, 206, 584, 0]), lk([163, 188, 598, 12], [161, 202, 586, 9], [160, 214, 584, 0]));
-add(mop, HAIR, 'head', { step: 1.1, rough: 0.5, err: 0.24, errLo: 1.6, decals: hairArt, guide: capHair });
+add(mop, HAIR, 'head', { step: 1.1, rough: 0.5, err: 0.24, errLo: 2.2, decals: hairArt, guide: capHair });
 
 // ---------------------------------------------------------------- sunglasses: solid dark lenses in a gold frame, bowed around the face
 const bow = (x: number) => 670.5 - (x0(x) / 30) ** 2 * 11;
@@ -103,29 +103,29 @@ const coat = loft([[272, CX, 38, 590, 640], [280, CX, 58, 583, 648], [292, CX, 6
 const hemY = (x: number, z: number) => (z > 625 ? (x < CX ? lerp(429, 441, smooth(108, 156, x)) : lerp(441, 414, smooth(170, 216, x))) : lerp(431, 419, smooth(112, 212, x)));
 const tee = loft([[276, CX, 34, 600, 650], [290, CX, 46, 590, 655], [310, CX, 52, 582, 660.5], [345, CX, 50.5, 581, 667.5], [388, CX, 50.5, 583, 667.5], [404, CX, 49.5, 584, 667.5], [424, CX, 52, 585, 668.5], [446, CX, 55, 585, 669]], 3);
 const strings: P[][] = [[[143, 288], [151, 288], [151, 334], [150, 345], [144, 345], [143, 334]], [[174, 288], [182, 288], [182, 334], [180, 345], [174, 345], [174, 334]]];
-add(both(tee, { f: (x, y, z) => Math.max(y - hemY(x, z), z > 625 ? 291.5 - 8 * Math.min(1, x0(x) / 18) ** 2 - y : -9) }, 1), TEE, 'chest', { step: 1.4, rough: 0.85, err: 0.26, errLo: 1.8, decals: [
+add(both(tee, { f: (x, y, z) => Math.max(y - hemY(x, z), z > 625 ? 291.5 - 5.5 * Math.min(1, x0(x) / 18) ** 2 - y : -9) }, 1), TEE, 'chest', { step: 1.4, rough: 0.85, err: 0.26, errLo: 1.8, decals: [
   front([104, 282, 222, 446], { min: 0.6, scale: 3, hide: strings, clip: [[[143, 284], [150, 285], [162, 291], [175, 285], [181, 284], [181, 402], [212, 403], [214, 412], [188, 424], [187, 432], [170, 440], [150, 440], [111, 427], [118, 403], [143, 403]]] }),
   back([770, 396, 892, 446], { min: 0.6, scale: 3, clip: [[[784, 403], [878, 403], [882, 428], [850, 426], [820, 420], [782, 415]]] })] });
 const open: F = (x, _y, z) => Math.max(x0(x) - 19.5, 640 - z);
 const jacketArt = [
-  front([84, 270, 240, 404], { min: 0.6, scale: 3, clip: [[[116, 277], [130, 290], [138, 295], [140, 402], [109, 398], [107, 362], [105, 330], [98, 304], [92, 288]], [[187, 298], [194, 292], [208, 280], [216, 277], [233, 288], [226, 304], [221, 330], [217, 362], [217, 398], [184, 401], [183, 350]]] }),
+  front([84, 270, 240, 404], { min: 0.6, scale: 3, clip: [[[116, 277], [130, 290], [138, 295], [140, 402], [110, 398], [113, 362], [111, 330], [104, 304], [98, 288]], [[187, 298], [194, 292], [208, 280], [216, 277], [227, 288], [220, 304], [215, 330], [212, 362], [215, 398], [184, 401], [183, 350]]] }),
   back([752, 270, 908, 404], { min: 0.6, scale: 3, clip: [[[761, 286], [779, 276], [795, 291], [812, 304], [830, 309], [848, 304], [866, 291], [881, 276], [899, 286], [893, 306], [888, 330], [884, 350], [885, 399], [776, 399], [777, 350], [772, 330], [767, 306]]] })];
-const body = cut(cut(coat, { f: open }, 1.4), { f: (x, y, z) => Math.max((y - 299 + (x0(x) - 16) * 0.8) * 0.78, 628 - z, x0(x) - 42) }, 1.4);
-add(cut(body, inflate(coat, -4)), CREAM, 'chest', { step: 1.4, rough: 0.6, err: 0.26, errLo: 1.9, decals: jacketArt });
+const neckLine: F = (x, y, z) => Math.max((y - 293.5 + (x0(x) - 16) * 0.52) * 0.85, 624 - z, x0(x) - 56); // the hood lies over this corner
+const body = cut(cut(coat, { f: open }, 1.4), { f: neckLine }, 1.4);
+add(cut(body, inflate(coat, -4)), CREAM, 'chest', { step: 1.4, rough: 0.6, err: 0.26, errLo: 2.6, decals: [jacketArt[1]] });
 /** A flat piece lying on the jacket, cut to its drawn outline. */
 const on = (p: P[], out: number, lo: number, hi: number, e = 0.6): Solid => both(slab(p, 'z', lo, hi, e), { f: (x, y, z) => { const d = coat.f(x, y, z); return Math.max(d - out, -d - 1.6); } });
-const lay = (p: P[], c: string, out: number, o: Partial<Part> = {}) => add(on(p, out, 630, 700), c, 'chest', { step: 0.95, rough: 0.35, metal: 0.25, err: 0.2, errLo: 1, decals: [jacketArt[0]], ...o });
+const lay = (p: P[], c: string, out: number, o: Partial<Part> = {}) => add(on(p, out, 630, 700), c, 'chest', { step: 0.95, rough: 0.35, metal: 0.25, err: 0.2, errLo: 1.7, decals: [jacketArt[0]], ...o });
 lay([[111, 304], [136, 290], [142, 291], [142, 354], [138, 358], [126, 331]], GOLD, 2.4);
 lay([[182.5, 292], [190, 290], [201, 296], [211, 280], [219, 282], [218, 298], [207, 318], [192, 344], [184, 360], [182.5, 356]], GOLD, 2);
 lay([[187, 336], [190, 322], [190, 311], [196, 300], [206, 290], [219, 281.5], [219, 293], [214, 305], [205, 316], [199, 322], [191, 327]], GOLD_LT, 4.2);
-lay([[110, 379], [122, 360], [127, 362], [115, 381]], GOLD, 1.8); lay([[199, 361], [203, 359], [215.5, 377], [213, 380]], GOLD, 1.8);
+lay([[110, 379], [122, 360], [127, 362], [115, 381]], GOLD, 1.8, { decals: [] }); lay([[199, 361], [203, 359], [215.5, 377], [213, 380]], GOLD, 1.8, { decals: [] });
 const sunny = (cx: number, cy: number, r: number): P[] => Array.from({ length: 16 }, (_, i) => { const a = (i * Math.PI) / 8, q = i % 2 ? r * 0.66 : r; return [cx + Math.cos(a) * q * 0.82, cy + Math.sin(a) * q]; });
 lay(sunny(208.5, 338, 11.5), GOLD_LT, 3.4);
 const compass: P[] = Array.from({ length: 16 }, (_, i) => { const a = (i * Math.PI) / 8, q = i % 2 ? 14 : i % 4 ? 28 : 37; return [CX - Math.cos(a) * q, 340 + Math.sin(a) * q]; });
-add(union(on(compass, 1.8, 560, 620), on(([[822, 354], [823, 340], [832, 328], [846, 315], [872, 301], [868, 318], [856, 333], [840, 345], [828, 349]] as P[]).map(([x, y]) => [CX - (x - BACK), y]), 3.4, 560, 620)), GOLD, 'chest', { step: 0.95, rough: 0.35, metal: 0.25, err: 0.2, errLo: 1, decals: [jacketArt[1]] });
-const yokeArt = [front([84, 270, 240, 306], { min: 0.6, scale: 3, clip: [[[99, 288], [112, 281], [109, 287], [116, 291], [103, 297]], [[228, 289], [222, 284], [222, 295], [225, 297]]] }), back([752, 270, 908, 308], { min: 0.6, scale: 3, clip: [[[768, 287], [778, 281], [792, 291], [787, 297], [772, 299]], [[892, 287], [882, 281], [868, 291], [873, 297], [888, 299]]] })];
-pair(band(coat, 1.8, (x, y, z) => Math.max(y - lerp(lerp(293, 302, smooth(46, 60, x0(x))), 304, smooth(630, 606, z)), 33 - x0(x), x0(x) - 69 + (y - 285) * 0.35)), GOLD, () => 'chest', { step: 1.1, rough: 0.38, metal: 0.25, errLo: 1.6, decals: yokeArt });
-add(cut(band(coat, 1.9, (_x, y) => Math.max(388.5 - y, y - 402), 4), { f: open }), GOLD, 'chest', { step: 1.1, rough: 0.38, metal: 0.25, errLo: 1.1, decals: jacketArt });
+add(union(on(compass, 1.8, 560, 620), on(([[822, 354], [823, 340], [832, 328], [846, 315], [872, 301], [868, 318], [856, 333], [840, 345], [828, 349]] as P[]).map(([x, y]) => [CX - (x - BACK), y]), 3.4, 560, 620)), GOLD, 'chest', { step: 0.95, rough: 0.35, metal: 0.25, err: 0.2, errLo: 1.8, decals: [jacketArt[1]] });
+pair(band(coat, 1.8, (x, y, z) => Math.max(-neckLine(x, y, z), y - lerp(lerp(293, 302, smooth(46, 60, x0(x))), 304, smooth(630, 606, z)), 33 - x0(x), x0(x) - 69 + (y - 285) * 0.35)), GOLD, () => 'chest', { step: 1.1, rough: 0.38, metal: 0.25, errLo: 2.4 });
+add(cut(band(coat, 1.9, (_x, y) => Math.max(388.5 - y, y - 402), 4), { f: open }), GOLD, 'chest', { step: 1.1, rough: 0.38, metal: 0.25, errLo: 2.4, decals: jacketArt });
 add(union(rbox([185.5, 395, 673], [2.4, 4, 1.6], 0.8), rbox([186, 405, 673.4], [3.4, 6.6, 1.5], 1)), GOLD_LT, 'chest', { step: 0.8, rough: 0.3, metal: 0.4, errLo: 1 });
 
 // ---------------------------------------------------------------- hood: a wide roll around the neck and a heavy bag behind it
@@ -138,7 +138,7 @@ const hoodArt = [
   front([104, 244, 222, 300], { min: 0.8, scale: 3, clip: [[[116, 264], [125, 266], [138, 279], [147, 289], [146, 294], [130, 284], [111, 273]], [[208, 264], [199, 266], [186, 279], [178, 289], [179, 294], [194, 284], [215, 273]]] }),
   back([774, 244, 888, 308], { min: 0.6, scale: 3, clip: [[[808, 250], [830, 247], [853, 250], [871, 257], [877, 266], [880, 273], [862, 291], [848, 300], [830, 304], [812, 300], [797, 291], [780, 273], [787, 260], [790, 256]]] }),
   side([590, 246, 690, 306], { min: 0.3, scale: 3, clip: [[[648, 252], [674, 251], [678, 264], [684, 282], [679, 299], [673, 301], [666, 285], [655, 275], [640, 271], [620, 276], [601, 287], [604, 278], [622, 264]]] })];
-add(both(cut(bump(roll, folds), inflate(roll, -7)), { f: mouth }, 2.4), CREAM, 'chest', { step: 1.4, rough: 0.72, err: 0.24, errLo: 2.4, decals: hoodArt, guide: roll });
+add(both(cut(bump(roll, folds), inflate(roll, -7)), { f: mouth }, 2.4), CREAM, 'chest', { step: 1.1, rough: 0.72, err: 0.24, errLo: 3.6, decals: hoodArt, guide: roll });
 const lining = inflate(roll, -5);
 add(both(cut(lining, inflate(roll, -10)), { f: (x, y, z) => Math.max(lipAt(z) + 3 - y, z > 622 ? gapAt(y) - 5 - x0(x) : -9) }, 1.5), '#c79a3f', 'chest', { step: 1.4, rough: 0.6, errLo: 1.8 });
 pair(strand([[178, 291, 663.5, 2.5], [178.6, 305, 666.5, 2.3], [178.4, 332, 672, 2.2]], 4), CREAM, () => 'chest', { step: 0.8, rough: 0.7, errLo: 1 });
@@ -146,7 +146,7 @@ pair(cap([178.3, 333, 672.2], [178.2, 342, 672.8], 1.7), GOLD, () => 'chest', { 
 
 // ---------------------------------------------------------------- arms
 const sleeve = loft([[281, CX + 61, 10, 592, 614], [290, CX + 63, 15.5, 584, 624], [304, CX + 66, 18, 579.5, 630], [322, CX + 71, 18.8, 579, 629], [345, CX + 78.5, 19.5, 578.5, 627], [362, CX + 82, 20, 578.5, 625], [380, CX + 86, 17, 582, 626]], 4);
-const sleeveClip: P[] = [[93, 288], [98, 304], [103, 330], [105, 356], [98, 374], [84, 367], [63, 360], [68, 346], [78, 326], [84, 304]], hexA: P[] = [[82, 302], [90, 313], [84, 332], [72, 337], [66, 330]], sleeveBack: P[] = [[762, 290], [768, 310], [774, 330], [773, 358], [766, 377], [748, 376], [732, 368], [732, 350], [741, 334], [751, 304]], hexB: P[] = [[750, 302], [757, 313], [750, 332], [738, 337], [734, 330]];
+const sleeveClip: P[] = [[91, 304], [97, 312], [103, 330], [105, 356], [98, 374], [84, 367], [63, 360], [68, 346], [78, 326], [83, 312]], hexA: P[] = [[82, 302], [90, 313], [84, 332], [72, 337], [66, 330]], sleeveBack: P[] = [[760, 310], [767, 318], [774, 330], [773, 358], [766, 377], [748, 376], [732, 368], [732, 350], [741, 334], [749, 313]], hexB: P[] = [[750, 302], [757, 313], [750, 332], [738, 337], [734, 330]];
 const mb = (p: P[]): P[] => p.map(([x, y]) => [2 * BACK - x, y]);
 const outer = side([612, 280, 678, 384], { min: 0.6, scale: 3, clip: [[[624, 300], [634, 288], [645, 285], [656, 289], [665, 300], [668, 330], [668, 362], [660, 370], [647, 384], [646, 366], [626, 367], [623, 340]]] });
 pair(sleeve, CREAM, armW, { step: 1.7, rough: 0.62, err: 0.28, errLo: 3, decals: [
@@ -183,7 +183,7 @@ const legsArt = [
   front([84, 414, 240, 624], { min: 1, scale: 3, hide: [pouchF, flip(pouchF), [[208, 412], [232, 412], [232, 457], [208, 457]]], clip: [[[111, 432], [140, 440], [170, 442], [190, 434], [214, 420], [222, 452], [226, 480], [228, 520], [230, 532], [227, 545], [231, 562], [236, 578], [234, 598], [230, 606], [228, 620], [198, 620], [195, 606], [190, 598], [186, 580], [186, 555], [177, 538], [172, 505], [164, 480], [160, 480], [153, 505], [149, 538], [140, 556], [143, 580], [138, 600], [130, 608], [128, 620], [100, 619], [98, 607], [93, 597], [92, 578], [98, 560], [100, 540], [98, 525], [103, 480], [106, 452]]] }),
   back([752, 414, 908, 626], { min: 1, scale: 3, hide: [pouchB, mb(pouchB), [[762, 412], [788, 412], [788, 455], [762, 455]]], clip: [[[790, 420], [830, 428], [882, 436], [886, 458], [890, 480], [895, 520], [896, 532], [894, 545], [900, 570], [902, 580], [900, 600], [896, 608], [896, 618], [868, 621], [864, 608], [857, 600], [853, 582], [854, 556], [846, 538], [840, 505], [832, 480], [828, 480], [820, 505], [814, 538], [806, 556], [807, 582], [802, 602], [796, 608], [793, 621], [764, 618], [763, 607], [758, 598], [758, 580], [765, 556], [768, 540], [765, 530], [768, 516], [774, 480], [778, 440]]] }),
   side([578, 414, 668, 626], { inner: true, min: 0.4, scale: 3, hide: [[[570, 420], [645, 420], [645, 522], [570, 522]]], clip: [[[646, 422], [660, 428], [660, 450], [652, 480], [651, 515], [653, 530], [650, 544], [653, 556], [662, 578], [662, 600], [657, 608], [656, 621], [624, 621], [622, 608], [616, 600], [614, 584], [611, 570], [600, 545], [600, 520], [612, 500]]] })];
-add(legs, PANTS, pantsW, { step: 1.7, rough: 0.85, err: 0.34, errLo: 2.8, decals: legsArt });
+add(legs, PANTS, pantsW, { step: 1.7, rough: 0.85, err: 0.34, errLo: 3.4, decals: legsArt });
 // Belt, braces and thigh straps stand off the cloth, painted from the sheet.
 const beltAt = (x: number) => lerp(434, 430, smooth(100, 220, x)), strapOpt = { step: 1.3, rough: 0.42, metal: 0.15, errLo: 1.6 };
 const strapF: P[] = [[126, 492], [153, 497], [151, 506], [126, 502]], strapB: P[] = [[778, 490], [819, 498], [817, 506], [778, 499]], brace: P[] = [[125.5, 442], [132, 442], [124, 482], [117, 482]];
@@ -195,11 +195,9 @@ pair(rbox([205.5, 495.5, 654], [6.6, 8.6, 3], 1.4), STEEL, (s) => `thigh${s}`, {
 pair(band(legs, 1.7, (x, y, z) => Math.max(Math.abs(y - 549 + (z - 620) * 0.05) - 6.6, CX + 18 - x)), '#3a302a', legW, { step: 1.2, rough: 0.7, errLo: 1.2, decals: [side([596, 538, 656, 562], { inner: true, min: 0.4, clip: [[[621, 546], [650, 543], [653, 555], [622, 559]]] }), back([762, 536, 812, 564], { min: 0.8, clip: [[[767, 543], [807, 548], [805, 558], [766, 553]]] }), back([848, 536, 900, 564], { min: 0.8, clip: [mb([[767, 543], [807, 548], [805, 558], [766, 553]])] })] });
 // Pouches: one per thigh, one on the hero's left hip.
 const pouch = (cx: number, cy: number, cz: number, hy: number, hz: number, w: number) => union(rbox([cx, cy, cz], [w, hy, hz], 3.4), rbox([cx + 1, cy - hy * 0.52, cz], [w + 0.6, hy * 0.5, hz + 0.9], 2.6));
-pair(pouch(CX + 63.5, 491, Z(624.5), 26.5, 16.5, 9.6), BELT, (s) => `thigh${s}`, { step: 1.2, rough: 0.48, metal: 0.1, errLo: 1.6, decals: [
-  side([604, 460, 646, 522], { min: 1, scale: 4, clip: [[[610, 482], [639, 482], [639, 517], [610, 517]]] }), front([84, 460, 112, 520], { min: 0.8, clip: [[[91, 470], [97, 465], [107, 468], [103, 514], [93, 512]]] }), front([213, 460, 241, 520], { min: 0.8, clip: [flip([[89, 470], [95, 465], [107, 468], [103, 514], [90, 512]])] }),
-  back([750, 460, 780, 520], { min: 0.8, clip: [[[762, 468], [774, 470], [768, 515], [758, 513]]] }), back([880, 460, 910, 520], { min: 0.8, clip: [mb([[762, 468], [774, 470], [768, 515], [758, 513]])] })] });
+pair(pouch(CX + 63.5, 491, Z(624.5), 26.5, 16.5, 9.6), BELT, (s) => `thigh${s}`, { step: 1.2, rough: 0.48, metal: 0.1, errLo: 1.6, decals: [side([604, 460, 646, 522], { min: 1, scale: 4, clip: [[[610, 482], [639, 482], [639, 517], [610, 517]]] })] });
 pair(rbox([CX + 74, 497, Z(626)], [1.4, 7.6, 3.6], 0.8), STEEL, (s) => `thigh${s}`, { step: 0.8, rough: 0.35, metal: 0.35, far: false });
-add(pouch(CX + 57, 435, 630, 20, 14, 9.6), BELT, 'hips', { step: 1.2, rough: 0.48, metal: 0.1, errLo: 1.6, decals: [front([206, 412, 234, 458], { min: 0.8, clip: [[[212, 420], [226, 418], [229, 450], [216, 452]]] }), back([762, 412, 790, 458], { min: 0.8, clip: [[[770, 419], [785, 418], [780, 451], [768, 449]]] })] });
+add(pouch(CX + 57, 435, 630, 20, 14, 9.6), BELT, 'hips', { step: 1.2, rough: 0.48, metal: 0.1, errLo: 1.6 });
 // Faceted knee pads in a dark rim.
 const knee: P[] = [[196, 553], [201, 535], [207, 531], [220, 530], [227, 541], [226, 558], [220, 571], [206, 574], [199, 566]], kneeArt = [front([94, 526, 134, 578], { min: 0.6, scale: 4, trim: 1 }), front([192, 526, 230, 578], { min: 0.6, scale: 4, trim: 1 })];
 const pad = (out: number, g: number) => both(inflate(slab(knee, 'z', 634, 700, 1), g), { f: (x, y, z) => Math.max(leg.f(x, y, z) - out, -leg.f(x, y, z) - 1) }, 2.4);
@@ -209,15 +207,20 @@ pair(pad(7, -3.4), GOLD, (s) => () => [`thigh${s}`, `shin${s}`, 0.5], { step: 1,
 // ---------------------------------------------------------------- high-top sneakers, turned out as drawn
 const FX = 217, toe = (s: Solid) => turnY(s, FX, 606, 0.27);
 pair(loft([[614, FX - 1, 13, 594, 622], [646, FX - 1, 13, 594, 622]], 2), SKIN, (s) => `shin${s}`, { step: 1.4, rough: 0.62, errLo: 2 });
+const toeF: P[] = [[91, 634], [97, 628], [117, 628], [121, 634], [129, 634], [130, 655], [131, 676], [116, 684], [100, 688], [72, 684], [76, 676], [86, 660], [90, 648]];
 const shoeArt = [
-  front([60, 618, 138, 706], { min: 1.6, scale: 3 }), front([188, 618, 266, 706], { min: 1.6, scale: 3 }), back([734, 622, 800, 706], { min: 1.6, scale: 3 }), back([860, 622, 926, 706], { min: 1.6, scale: 3 }),
+  front([60, 618, 138, 706], { min: 1.6, scale: 3, clip: [toeF] }), front([188, 618, 266, 706], { min: 1.6, scale: 3, clip: [flip(toeF)] }), back([734, 622, 800, 706], { min: 1.6, scale: 3 }), back([860, 622, 926, 706], { min: 1.6, scale: 3 }),
   side([558, 620, 674, 706], { inner: true, scale: 3, clip: [[[616, 628], [628, 630], [631, 638], [659, 636], [661, 655], [666, 685], [668, 697], [640, 701], [610, 699], [585, 701], [566, 692], [566, 680], [576, 673], [598, 663], [612, 650]]] })];
 const shoe = (s: Solid, c: string, o: Partial<Part> = {}) => pair(toe(s), c, (k) => `shin${k}`, { step: 1.4, rough: 0.5, err: 0.24, errLo: 2, decals: shoeArt, ...o });
 const upper = blend(8, loft([[637, FX, 19.5, 587, 629], [652, FX, 19.5, 586, 634], [668, FX, 20, 582, 646], [694, FX, 21, 581, 656]], 3), ell([FX, 678, 642], [18, 16, 26]), ell([FX + 1, 689, 662], [22.5, 17.5, 23]));
 shoe(cut(both(upper, { f: (_x, y) => y - 692 }), { f: (x, y, z) => Math.max(Math.hypot(x - FX, (z - 607) * 0.85) - 15, y - 646) }), CREAM);
-shoe({ f: (x, y, z) => { const t = smooth(605, 662, z), c = Math.max(602, Math.min(663, z)), a = Math.hypot((x - FX) * (21 / lerp(20.5, 23.5, t)), z - c) - 20.5, b = Math.abs(y - 693.5) - 7.5; return Math.min(Math.max(a, b), 0) + Math.hypot(Math.max(a, 0), Math.max(b, 0)) - 2; }, b: [FX - 27, 684, 578, FX + 27, 703, 687] }, GOLD);
-shoe({ f: (x, y, z) => rbox([FX, 635, 0], [11.5, 12.5, 5], 3).f(x, y, z - 627.5 - (y - 635) * 0.25), b: [FX - 13, 620, 616, FX + 13, 650, 640] }, CREAM);
+const soleAt = (y0: number, y1: number, g: number): Solid => ({ f: (x, y, z) => { const t = smooth(605, 662, z), c = Math.max(602, Math.min(663, z)), a = Math.hypot((x - FX) * (21 / lerp(20.5, 23.5, t)), z - c) - 20.5 - g, b = Math.abs(y - (y0 + y1) / 2) - (y1 - y0) / 2 + 2; return Math.min(Math.max(a, b), 0) + Math.hypot(Math.max(a, 0), Math.max(b, 0)) - 2; }, b: [FX - 28, y0, 576, FX + 28, y1, 689] });
+shoe(soleAt(683, 695, 0), CREAM, { decals: [] }); shoe(soleAt(693, 703, 0.8), GOLD, { decals: [], rough: 0.45 });
+// Tread blocks at the toe and heel, as on the sheet.
+shoe(both(soleAt(686, 701, 1.4), { f: (_x, _y, z) => 661 - z }), GOLD, { decals: [], rough: 0.4 }); shoe(both(soleAt(689, 701, 1.4), { f: (_x, _y, z) => z - 592 }), GOLD, { decals: [], rough: 0.4 });
+const tongue = (hx: number, y0: number, hy: number, out: number): Solid => ({ f: (x, y, z) => rbox([FX, y0, 0], [hx, hy, 5], Math.min(3, hy / 3)).f(x, y, z - 627.5 - out - (y - 635) * 0.25), b: [FX - 13, 620, 616, FX + 13, 650, 642] });
+shoe(tongue(11.5, 635, 12.5, 0), CREAM, { decals: [] }); shoe(tongue(6.4, 633.5, 4.6, 1), GOLD, { decals: [], step: 0.9 });
 shoe(band(upper, 1.8, (_x, y, z) => Math.abs(y - 655 + (z - 640) * 0.35 + 6) - 6 + Math.max(0, 604 - z) * 2, 3), GOLD, { rough: 0.36, metal: 0.2, errLo: 1.1 });
 
-carbine(B, SOLE, 0.72);
+carbine(B, SOLE, 0.8);
 export default { name: 'ceba-m', cx: CX, backCx: BACK, sole: SOLE, axisZ: AZ, scale: SCALE, parts: B.parts } satisfies Sculpt;

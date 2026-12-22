@@ -179,7 +179,7 @@ export class Hero {
   private dash = 0;
   private carry = 0;
   private stun = 0;
-  private clear = 0; // how far a raised two-handed weapon moves aside, so the face stays visible
+  private clear = 0; // how much less a raised two-handed weapon is lifted
   private sculpted = false;
   private win = 0;
   private dead = -1; // seconds since knocked out, -1 when alive
@@ -278,21 +278,21 @@ export class Hero {
     leg(b.thighR, b.shinR, -s, -c, -1);
 
     // Weapon, then hands onto its grips
-    const [hx, hy, hz] = look.hold, sway = s * 0.05 * run, up = raise * (0.5 - this.clear) + this.win * 0.55;
+    const [hx, hy, hz] = look.hold, sway = s * 0.05 * run, up = raise * (0.5 - this.clear) + this.win * 0.55, aside = this.sculpted ? Math.max(raise, this.win) : this.win;
     const pull = this.recoil * this.recoil * look.kick;
     const place = (g: THREE.Bone, side: number, kick: number) => {
-      g.position.set(hx * side + sway * 0.4 - side * (this.win * Math.max(0, this.wide + hx) + raise * this.clear), hy + Math.abs(c) * 0.04 * run + up + breath * 0.012, hz - kick * 0.28 - up * 0.25);
+      g.position.set(hx * side + sway * 0.4 - side * aside * Math.max(0, this.wide + hx), hy + Math.abs(c) * 0.04 * run + up + breath * 0.012, hz - kick * 0.28 - up * 0.25);
       g.rotation.set(-kick * 0.35 - raise * 0.9 - this.win * 1.1 + this.stun * 0.5 + this.dash * 0.2, 0, side * raise * 0.2);
     };
     place(b.gunR, 1, pull);
-    if (look.dual) place(b.gunL, -1, pull * 0.8);
+    if (look.dual) { place(b.gunL, -1, pull * 0.8); b.gunL.scale.setScalar(Math.max(0.001, 1 - this.carry)); } // the hand that carries a Scoop puts its pistol away
 
     this.handR.copy(b.gunR.position);
     if (look.dual) this.handL.copy(b.gunL.position);
     else if (look.gripL) this.handL.set(...look.gripL).applyEuler(b.gunR.rotation).add(b.gunR.position);
     else this.handL.set(0.68 - run * 0.08, -0.12 + Math.abs(s) * 0.12 * run + raise * 0.9 + cheer * 1.1, 0.12 - s * 0.38 * run * this.back + raise * 0.2);
-    // Celebrating: the off hand lets go of a two-handed weapon and punches the air on its own side, clear of the face.
-    if (this.sculpted && !look.dual && this.win > 0.01) this.handL.lerp(v1.set(0.8, 0.62 + cheer * 0.3, 0.12), this.win);
+    // Weapon raised (special or win): the off hand lets go of a two-handed weapon and punches the air on its own side, clear of the face.
+    if (this.sculpted && !look.dual && aside > 0.01) this.handL.lerp(v1.set(0.8, 0.62 + cheer * 0.3, 0.12), aside);
     // A carried Scoop is held overhead with the free (or front) hand.
     if (this.carry > 0.01) this.handL.lerp(v1.set(0.42, 1.28, 0.05), this.carry);
     this.reach(b.armR, b.foreR, this.handR, -1);
