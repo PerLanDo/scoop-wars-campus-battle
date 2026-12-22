@@ -15,8 +15,8 @@ export interface SheetPaint {
   fade?: number;
   /** For sheets whose side view faces left: the axisZ to mirror about. */
   flip?: number;
-  /** Front view only: take the pixels from the sharper face in assets/faces (docs/FACE_UPGRADE.md) wherever it covers the part. */
-  hd?: boolean;
+  /** Front view only: take the pixels from the sharper face in assets/faces (docs/FACE_UPGRADE.md) wherever it covers the part; 'clean' is the one drawn without eyewear. */
+  hd?: boolean | 'clean';
 }
 type Pt = [number, number];
 
@@ -81,7 +81,7 @@ export async function renderSheet(d: Decal, w: number, h: number): Promise<Buffe
   const low = (p.flip === undefined ? cut : cut.flop()).png();
   if (!p.hd) return low.toBuffer();
   // Sharper face: its pixels replace the sheet's inside the outline, with a soft seam, and the sheet's own outline and fade stay.
-  const file = `assets/faces/${p.name}.jpg`, box = existsSync(file) && (JSON.parse(readFileSync('assets/faces/boxes.json', 'utf8')) as Record<string, number[]>)[p.name];
+  const file = `assets/faces/${p.name}${p.hd === 'clean' ? '_clean' : ''}.jpg`, box = existsSync(file) && (JSON.parse(readFileSync('assets/faces/boxes.json', 'utf8')) as Record<string, number[]>)[p.name];
   if (!box) throw new Error(`${p.name}: no sharper face in assets/faces`);
   const n = Math.round((box[2] - box[0]) * k), hi = await sharp(file).resize(n, n, { kernel: 'lanczos3' }).removeAlpha().raw().toBuffer();
   const px2 = await sharp(await low.toBuffer()).ensureAlpha().raw().toBuffer();

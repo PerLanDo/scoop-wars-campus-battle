@@ -17,11 +17,11 @@
 | :--- | :--- |
 | **Status** | All 14 fighters rebuilt from their own sheets and polished once, December 22. **Waiting for the user's approval** |
 | **Checked** | Every pose in `lab.html` for all 14, one two-browser match and one phone-size match with `?sculpt`, `npm test`, type check, build. All models are within budget (battle under 10.5k triangles, close-up under 60k) |
-| **Not done** | Real phones, sharper faces (below), the user's approval, then switching sculpts on |
+| **Not done** | Real phones, the user's approval, then switching sculpts on |
 | **Live game** | Still the painted fighters |
 | **How to continue** | Read `docs/SCULPTING.md` section 0 and `docs/SCULPT_BRIEF.md`. After approval follow `docs/SCULPTING.md` section 8 |
 
-**Sharper faces:** the user is making them with Gemini. `ced-m` is in and clearly better; the other 13 are pending. See `docs/FACE_UPGRADE.md`.
+**Sharper faces:** all 14 are in, made by the user with Gemini. See `docs/FACE_UPGRADE.md`.
 
 **Known differences from the sheets (small):**
 - [ ] **ccs:** paint seams in the bangs of `ccs-f` up close; shoes simpler than drawn.

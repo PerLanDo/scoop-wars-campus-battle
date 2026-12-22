@@ -1,5 +1,6 @@
 """Lines a sharper face up with its design sheet: python3 scripts/sculpt/tools/face.py <id> <image> [check.png]
 
+For the face without eyewear use <id>_clean, after <id>: it is lined up with the finished <id>.
 Writes assets/faces/<id>.jpg, 1536x1536, covering the 192x192 sheet square in assets/faces/boxes.json.
 Prints how far the image had to move and how well the face matches (1 is perfect).
 """
@@ -7,11 +8,12 @@ import json, sys
 import cv2, numpy as np
 
 id_, src = sys.argv[1:3]
-x0, y0, x1, y1 = json.load(open('assets/faces/boxes.json'))[id_]
-N, ref = 768, cv2.imread(f'assets/sheets/{id_.split("_")[0]}.jpg')[y0:y1, x0:x1]
+who, clean = id_.split('_')[0], id_.endswith('_clean')
+x0, y0, x1, y1 = json.load(open('assets/faces/boxes.json'))[who]
+N, ref = 768, cv2.imread(f'assets/faces/{who}.jpg') if clean else cv2.imread(f'assets/sheets/{who}.jpg')[y0:y1, x0:x1]
 hi = cv2.imread(src); h, w = hi.shape[:2]
 if h != w: sys.exit(f'FAIL: the image is {w}x{h}, it must be square')
-a = cv2.resize(ref, (N, N), interpolation=cv2.INTER_CUBIC); b = cv2.resize(hi, (N, N), interpolation=cv2.INTER_AREA)
+a = cv2.resize(ref, (N, N), interpolation=cv2.INTER_AREA if clean else cv2.INTER_CUBIC); b = cv2.resize(hi, (N, N), interpolation=cv2.INTER_AREA)
 soft = lambda i: cv2.GaussianBlur(cv2.cvtColor(i, cv2.COLOR_BGR2GRAY), (0, 0), 5).astype(np.float32)
 mask = np.zeros((N, N), np.uint8); cv2.ellipse(mask, (N // 2, int(N * .42)), (int(N * .24), int(N * .3)), 0, 0, 360, 255, -1)  # head only
 m = np.eye(2, 3, dtype=np.float32)

@@ -3,40 +3,12 @@ import { band, blend, leaf, both, bump, cap, cut, discX, ell, frontZ, inflate, l
 import type { Bone, Decal, Part, Sculpt, Weight } from './mesh.ts';
 import { brushes, renderSheet } from './sheet.ts';
 
-// CCS male. This file also holds what the CCS female shares with him: `behindVisor` (face paint), `headgear` and `outfit`.
+// CCS male. This file also holds what the CCS female shares with him: `headgear` and `outfit`.
 type Pt = [number, number];
 type Pair = (s: Solid, color: string, w: (side: 'L' | 'R') => Part['w'], o?: Partial<Part>) => void;
 const CX = 167, BACK = 862, AZ = 632;
 const SKIN = '#cf9067', HAIR = '#242226', BLUE = '#3469be', DEEP = '#2b5587', WHITE = '#dcdee5', SHIRT = '#34353a', PANTS = '#393839', GLOVE = '#2b2b2f', STEEL = '#8b929d', PLATE = '#59606b', CYAN = '#3fe3fa', DARK = '#3a3d44';
 
-/**
- * Face paint for a face drawn behind a visor. The visor is a 40% layer of light blue on the sheet, so it can be taken off again; its glowing rim,
- * and hair or gear in front of the skin, are filled in from the skin around them. The model's own glass then puts the tint back.
- * Every outline is in pixels of the picture at `at`; `to` maps those pixels to the front view.
- */
-export async function behindVisor(o: { name: string; at: [number, number, number, number]; to: (p: Pt) => Pt; visor: Pt[]; clear: Pt[]; fill: Pt[][]; face: Pt[]; soft?: number }): Promise<Decal> {
-  const [ax, ay, bx, by] = o.at, w = bx - ax, h = by - ay;
-  const poly = (list: Pt[][]) => sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="${ax} ${ay} ${w} ${h}"><rect x="${ax}" y="${ay}" width="${w}" height="${h}"/>${list.map((q) => `<polygon points="${q.join(' ')}" fill="#fff"/>`).join('')}</svg>`)).removeAlpha().extractChannel(0).raw().toBuffer();
-  const [visor, clear, fill, face, raw] = await Promise.all([poly([o.visor]), poly([o.clear]), poly(o.fill), poly([o.face]), sharp(`assets/sheets/${o.name}.jpg`).extract({ left: ax, top: ay, width: w, height: h }).removeAlpha().raw().toBuffer()]);
-  const px = Float32Array.from(raw), hole = new Uint8Array(w * h), veil = [34, 60, 89];
-  for (let i = 0; i < w * h; i++) {
-    if (clear[i] > 127) for (let k = 0; k < 3; k++) px[i * 3 + k] = Math.max(0, Math.min(255, (px[i * 3 + k] - veil[k]) / 0.6));
-    if (clear[i] > 127 && px[i * 3 + 2] > px[i * 3] + 12) { const q = px[i * 3 + 2]; if (q < 190) { px[i * 3 + 2] = Math.min(255, q * 1.5 + 12); px[i * 3 + 1] *= 1.2; } } // the iris is bluer than the glass
-    if ((visor[i] > 127 && clear[i] <= 127) || fill[i] > 127) { hole[i] = 1; px.set([207, 146, 106], i * 3); }
-  }
-  for (let it = 0; it < 500; it++) for (let i = w + 1; i < w * (h - 1) - 1; i++) if (hole[i]) { // smooth fill from the skin next to it
-    const near = [i - 1, i + 1, i - w, i + w].filter((n) => face[n] > 127); if (!near.length) continue;
-    for (let k = 0; k < 3; k++) px[i * 3 + k] = near.reduce((t, n) => t + px[n * 3 + k], 0) / near.length;
-  }
-  const png = (await sharp(Buffer.from(px.map(Math.round)), { raw: { width: w, height: h, channels: 3 } }).resize(w * 4, h * 4, { kernel: 'lanczos3' }).png().toBuffer()).toString('base64');
-  const [x0, y0] = o.to([ax, ay]), [x1, y1] = o.to([bx, by]), out = o.face.map(o.to), xs = out.map((p) => p[0]), ys = out.map((p) => p[1]);
-  const rect: Decal['rect'] = [Math.floor(Math.min(...xs)) - 2, Math.floor(Math.min(...ys)) - 2, Math.ceil(Math.max(...xs)) + 2, Math.ceil(Math.max(...ys)) + 2];
-  return {
-    view: 'front', rect, scale: 7, min: 0.4,
-    svg: `<defs><filter id="s" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="${o.soft ?? 1.5}"/></filter><mask id="m" maskUnits="userSpaceOnUse" x="${x0}" y="${y0}" width="${x1 - x0}" height="${y1 - y0}"><polygon points="${out.join(' ')}" fill="#fff" stroke="#000" stroke-width="3" filter="url(#s)"/></mask></defs>
-    <image x="${x0}" y="${y0}" width="${x1 - x0}" height="${y1 - y0}" preserveAspectRatio="none" mask="url(#m)" href="data:image/png;base64,${png}"/>`,
-  };
-}
 /** Sheet paint with its brightness changed: hair is lit again in the game, so it has to go in darker than drawn. */
 export const toned = async (d: Decal, gain: number, lift = 0): Promise<Decal> => {
   const [x0, y0, x1, y1] = d.rect, k = d.scale ?? 2.5, png = await renderSheet(d, Math.round((x1 - x0) * k), Math.round((y1 - y0) * k)), { data, info } = await sharp(png).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
@@ -244,19 +216,14 @@ const face = blend(7,
   ell([143, 265, 672], [14, 12, 9]), ell([191, 265, 672], [14, 12, 9]), // cheeks
   ell([CX, 287, 678.5], [12, 3, 5]), ell([CX, 293, 674], [11, 7.5, 8]), // lower lip, chin
 );
-const faceArt = await behindVisor({
-  name: 'ccs-m', at: [1100, 160, 1232, 304], to: ([x, y]) => [145 + (x - 1139.5) / 1.286, 233.5 + (y - 214) / 1.286],
-  visor: [[1100, 210], [1230, 210], [1230, 240], [1214, 254.5], [1182, 254.5], [1171, 246], [1165, 243.5], [1158, 246], [1147, 254.5], [1118, 254.5], [1100, 242]],
-  clear: [[1120, 217], [1211, 217], [1211, 239], [1205, 246.5], [1187, 246.5], [1176, 238.5], [1165, 235], [1154, 238.5], [1144, 246.5], [1124, 246.5], [1119, 240]],
-  fill: [[[1127, 172], [1154, 172], [1158, 178], [1147, 189], [1137, 203.5], [1131, 203], [1129, 190]], [[1186, 168], [1212, 172], [1212, 184], [1203, 194], [1190, 199], [1188, 198], [1193, 188], [1192, 178]], [[1156, 226], [1174, 226], [1174, 240], [1156, 240]], [[1193, 272], [1216, 272], [1216, 288], [1193, 288]], [[1100, 236], [1122, 246], [1126, 258], [1112, 264], [1100, 250]], [[1208, 252], [1230, 236], [1230, 264], [1206, 262]]],
-  face: [[1113, 206], [1114, 194], [1122, 188], [1132, 182], [1156, 179], [1192, 178], [1208, 183], [1214, 194], [1217, 206], [1218, 236], [1207, 254], [1201, 268], [1193, 280], [1179, 290], [1166, 294.5], [1153, 291], [1142, 281], [1133, 267], [1127, 254], [1118, 238]], soft: 2.2,
-});
+// Drawn without the visor; the outline goes around the bangs and the microphone.
+const faceArt = front([124, 202, 210, 302], { hd: 'clean', min: 0.4, scale: 9, trim: 1.2, fade: 2.2, clip: [[[128.1, 225.4], [131, 217], [137.6, 211.5], [139.1, 221.4], [142.8, 226.9], [149.5, 217.4], [158.5, 207], [170.4, 208], [185.3, 207], [186.3, 214.5], [184.3, 222.9], [193.2, 217.4], [199.2, 209.5], [203.7, 217.4], [205.2, 226.4], [205.2, 255.2], [202.7, 267.1], [199.2, 275], [190.3, 278], [188.8, 287], [178.3, 295], [165.4, 298.4], [155.5, 295], [144.5, 287], [135.6, 276], [131.1, 265], [129.1, 250]]] });
 const neck = loft([[268, CX, 23, 608, 664], [288, CX, 18.5, 610, 661], [304, CX, 18.5, 606, 659], [328, CX, 27, 604, 659]], 4);
 add(blend(5, face, neck), SKIN, (_x, y) => ['chest', 'head', smooth(322, 296, y)], { step: 1.3, rough: 0.62, err: 0.2, errLo: 1.6, decals: [faceArt, jawShade(CX, 302, 20)] });
 
 // ---------------------------------------------------------------- hair: a cap inside the drawn outline and one clump for every drawn spike
 const hairArt = await Promise.all([
-  front([86, 134, 228, 240], { trim: 2.2, scale: 4.5, clip: [[[88, 132], [226, 132], [222, 190], [225, 205], [222, 214], [214, 228], [208, 230], [206, 216], [201, 205], [196, 213], [185, 222], [189, 209], [184, 203], [163, 203], [150, 213], [142, 227], [139, 212], [128, 217], [122, 224], [121, 230], [111, 233], [88, 210]]] }),
+  front([86, 134, 228, 240], { hd: true, trim: 2.2, scale: 5.5, clip: [[[88, 132], [226, 132], [222, 190], [225, 205], [222, 214], [214, 228], [208, 230], [206, 216], [201, 205], [196, 213], [185, 222], [189, 209], [184, 203], [163, 203], [150, 213], [142, 227], [139, 212], [128, 217], [122, 224], [121, 230], [111, 233], [88, 210]]] }),
   back([794, 134, 938, 284], { trim: 2.2, scale: 3.5, clip: [[[795, 132], [936, 132], [936, 226], [917, 228], [903, 247], [898, 262], [886, 275], [884, 279], [838, 279], [824, 262], [818, 245], [812, 226], [807, 205], [803, 185]]] }),
   side([562, 134, 702, 284], { trim: 2.2, scale: 4, clip: [[[560, 132], [700, 132], [700, 218], [693, 216], [690, 208], [684, 214], [678, 226], [676, 212], [672, 209], [660, 217], [647, 228], [638, 231], [626, 228], [614, 230], [594, 193], [584, 194], [606, 237], [601, 245], [601, 256], [606, 266], [614, 272], [614, 278], [606, 278], [575, 226]]] }),
 ].map((d) => toned(d, 0.92, -14)));
