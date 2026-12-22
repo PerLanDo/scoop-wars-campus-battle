@@ -6,7 +6,7 @@ import './style.css';
 import type { RoomInfo } from '../../shared/protocol';
 import { Battle } from './game/Battle';
 import { Engine } from './game/Engine';
-import { preloadFighters } from './game/Hero';
+import { onlyFighters, preloadFighters } from './game/Hero';
 import { forgetRoom, joinRoom, lastRoom, me, net, socket } from './net';
 import { chatLog, closeDrawer, showLobby, showMenu, showPodium, showSplash } from './ui/screens';
 import { $, toast } from './util';
@@ -39,19 +39,21 @@ function endBattle() {
 function route(room: RoomInfo) {
   if (!entered || !engine) return;
   if (room.phase === 'lobby') {
+    preloadFighters(room.players.map((p) => [p.college, p.female]));
     endBattle();
     showLobby(room);
     engine.showcase.lobby(me()!.college, me()!.female);
     return;
   }
   closeDrawer();
-  if (!battle && room.phase !== 'podium') battle = new Battle(engine);
+  if (!battle && room.phase !== 'podium') { onlyFighters(room.roster.map((f): [number, boolean] => [f.i, f.female]).sort(([a], [b]) => +(b === me()!.college) - +(a === me()!.college))); battle = new Battle(engine); }
   if (room.phase !== 'podium') return;
   $('.podium')?.remove(); // the host may have changed, so redraw the buttons
   const table = battle?.standings() ?? [];
   if (!table.length) { showLobbyWait(); return; }
   if (!podiumShown) battle!.hideHud();
   podiumShown = true;
+  preloadFighters(); // the match is over, the connection is free again
   showPodium(table, room);
   engine.showcase.podium(table.slice(0, 3));
 }

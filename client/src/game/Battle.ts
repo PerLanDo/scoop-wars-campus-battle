@@ -1,18 +1,17 @@
 import * as THREE from 'three';
 import { COLLEGES } from '../../../shared/colleges';
 import type { FighterSnap, GameEvent, Phase, Snapshot } from '../../../shared/protocol';
+import { packCommand, roundCommand, unpack } from '../../../shared/wire';
 import { BASES, DT, domeRadius, stepMove, type Command, type MoveState } from '../../../shared/world';
 import { sfx } from '../audio';
-import { me, socket } from '../net';
+import { me, net, socket } from '../net';
 import { HUD } from '../ui/hud';
 import { lerp } from '../util';
 import { Effects } from './Effects';
 import type { Engine } from './Engine';
 import { FighterView, ScoopView, ShotView } from './Entities';
 import { Input } from './Input';
-
-/** Rivals are drawn this far in the past so there are always two snapshots to blend between. */
-const INTERP_MS = 100;
+import { COAST_MS, Timeline } from './Timeline';
 
 export class Battle {
   phase: Phase = 'countdown';
@@ -24,7 +23,7 @@ export class Battle {
   private shots = new Map<number, ShotView>();
   private snaps: Snapshot[] = [];
   private queue: { at: number; ev: GameEvent }[] = [];
-  private offset = NaN; // server time minus local time
+  private timeline = new Timeline();
   // Prediction of our own fighter
   private pred: MoveState | null = null;
   private prev = { x: 0, z: 0 };
@@ -40,7 +39,7 @@ export class Battle {
   private pulled = -1e4; // when we last showed our own shot
   private at = new THREE.Vector3();
   private college = me()!.college;
-  private onSnap = (s: Snapshot) => this.receive(s);
+  private onSnap = (b: ArrayBuffer | Uint8Array) => this.receive(unpack(b, net.room?.roster ?? []));
 
   constructor(private engine: Engine) {
     engine.scene.add(this.fx.group);
@@ -49,9 +48,7 @@ export class Battle {
   }
 
   private receive(s: Snapshot) {
-    const off = s.t - performance.now();
-    // Track the fastest deliveries; drift slowly so one late packet does not cause a jump.
-    this.offset = Number.isNaN(this.offset) || Math.abs(off - this.offset) > 500 ? off : off > this.offset ? off : lerp(this.offset, off, 0.02);
+    this.timeline.receive(s.t, performance.now());
     this.snaps.push(s);
     if (this.snaps.length > 40) this.snaps.shift();
     this.phase = s.phase;
@@ -98,8 +95,8 @@ export class Battle {
     }
     const { dash, ult } = i.take();
     if (ult && f.ult < 100) this.hud.nudgeUlt();
-    const c: Command = { seq: ++this.seq, mx: i.mx, mz: i.mz, ax: this.aim.x, az: this.aim.z, fire: i.fire, dash, ult, auto: i.auto };
-    socket.emit('input', c);
+    const c = roundCommand({ seq: ++this.seq, mx: i.mx, mz: i.mz, ax: this.aim.x, az: this.aim.z, fire: i.fire, dash, ult, auto: i.auto });
+    if (socket.connected) socket.emit('input', packCommand(c)); // stale moves are not worth queueing for a reconnect
     this.pending.push(c);
     if (this.pending.length > 60) this.pending.shift();
     const now = performance.now(), me = this.views.get(this.college);
@@ -122,7 +119,7 @@ export class Battle {
         while (this.acc >= DT) { this.acc -= DT; this.command(mine); }
       } else { this.input.take(); this.acc = 0; }
 
-      const now = performance.now() + this.offset - INTERP_MS;
+      const now = this.timeline.advance(performance.now());
       while (this.queue.length && this.queue[0].at <= now) this.play(this.queue.shift()!.ev);
       this.drawFighters(now, t, dt);
       this.drawScoops(last, t, dt);
@@ -155,7 +152,7 @@ export class Battle {
     let k = this.snaps.length - 1;
     while (k > 0 && this.snaps[k - 1].t > now) k--;
     const b = this.snaps[k], a = this.snaps[Math.max(0, k - 1)];
-    const u = b.t > a.t ? Math.max(0, Math.min(1, (now - a.t) / (b.t - a.t))) : 1;
+    const span = b.t - a.t, move = span > 0 ? Math.max(0, Math.min(1 + COAST_MS / span, (now - a.t) / span)) : 1, u = Math.min(1, move);
     // The intro swoops down from a wide view of the campus.
     const wide = this.phase === 'countdown' ? 1 + Math.min(1, Math.max(0, this.snaps.at(-1)!.left - 0.6) / 2.4) ** 2 * 0.75 : 1;
     this.engine.zoom += (wide - this.engine.zoom) * (1 - Math.exp(-6 * dt));
@@ -183,8 +180,8 @@ export class Battle {
         ({ x: ax, z: az } = this.input.fire && this.input.auto ? { x: f.ax, z: f.az } : this.aim);
       } else {
         const jump = Math.hypot(fb.x - fa.x, fb.z - fa.z) > 5; // respawn
-        x = jump ? fb.x : lerp(fa.x, fb.x, u);
-        z = jump ? fb.z : lerp(fa.z, fb.z, u);
+        x = jump ? fb.x : lerp(fa.x, fb.x, move);
+        z = jump ? fb.z : lerp(fa.z, fb.z, move);
       }
       v.update(f, x, z, ax, az, t, dt);
       if (own) {

@@ -8,10 +8,10 @@ export interface SculptArt { geo: THREE.BufferGeometry; map: THREE.Texture; /** 
  * Reads a fighter written by scripts/sculpt, resting as drawn on the sheet. `closeUp` is the detailed lobby model;
  * the other one is about seven times smaller to download and is what battles use.
  */
-export async function loadSculpt(key: string, closeUp: boolean): Promise<SculptArt> {
+export async function loadSculpt(key: string, closeUp: boolean, signal?: AbortSignal): Promise<SculptArt> {
   const file = `sculpt-${key}${closeUp ? '' : '-far'}`;
   const [buf, map] = await Promise.all([
-    fetch(asset(file, 'bin')).then((x) => { if (!x.ok) throw new Error(`${file}: ${x.status}`); return x.arrayBuffer(); }),
+    fetch(asset(file, 'bin'), { signal }).then((x) => { if (!x.ok) throw new Error(`${file}: ${x.status}`); return x.arrayBuffer(); }),
     new THREE.TextureLoader().loadAsync(asset(file)).then(async (t) => { await (t.image as HTMLImageElement).decode?.().catch(() => {}); return t; }), // unpacked off the main thread
   ]);
   map.colorSpace = THREE.SRGBColorSpace; map.flipY = false; map.anisotropy = 4;

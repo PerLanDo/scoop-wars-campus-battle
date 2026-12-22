@@ -87,6 +87,7 @@ export class CampusScene {
     for (const [key, geos] of this.batches) {
       const [kind, color] = key.split(' '), mesh = new THREE.Mesh(mergeGeometries(geos), surface(kind as Kind, color));
       mesh.castShadow = mesh.receiveShadow = true;
+      if (kind !== 'leaf') mesh.renderOrder = 0.3; // paths after what stands on them, see the lawn
       this.group.add(mesh);
     }
     this.batches.clear();
@@ -109,6 +110,7 @@ export class CampusScene {
     lawn.geometry.rotateX(-Math.PI / 2);
     lawn.position.y = -0.06;
     lawn.receiveShadow = true;
+    lawn.renderOrder = 0.6; // the costliest shading: drawn last of the scenery, so hidden parts are skipped
     this.group.add(lawn);
     this.flat(new THREE.RingGeometry(ARENA_R - 1.2, ARENA_R + 5, 96), 'asphalt', '#4c5056', 0.02);
     this.flat(new THREE.RingGeometry(ARENA_R - 1.7, ARENA_R - 1.2, 96), 'stone', '#c9bfa8', 0.03);

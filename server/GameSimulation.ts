@@ -114,7 +114,7 @@ export class GameSimulation {
     } else {
       // Each command is one tick of movement. The budget stops a modified client from
       // sending extra commands to run faster, while still absorbing network jitter.
-      f.budget = Math.min(8, f.budget + 1.05);
+      f.budget = Math.min(9, f.budget + 1.1); // a backlog after a signal drop clears in about two seconds
       f.silentT = f.queue.length ? 0 : f.silentT + DT;
       while (f.queue.length && f.budget >= 1) {
         f.budget--;

@@ -53,25 +53,53 @@ function sculptBones(look: Look, s: Sculpted) {
   bones.hips.updateMatrixWorld(true);
   return bones;
 }
+const line: (() => void)[] = [];
+let loading = 0, lanes = 1;
+/** Battle models load in turn, so that they do not crowd out game messages; several at once only while the connection proves fast. */
+async function inTurn<T>(job: () => Promise<T>): Promise<T> {
+  if (loading >= lanes) await new Promise<void>((go) => line.push(go));
+  loading++;
+  const t = performance.now();
+  try { return await job(); } finally {
+    loading--;
+    lanes = performance.now() - t < 700 ? 3 : 1;
+    for (let k = loading; k < lanes; k++) line.shift()?.();
+  }
+}
+let closeUps = new AbortController();
 const sculpts = new Map<string, Promise<SculptArt>>();
 const sculpt = (key: string, closeUp: boolean) => {
   const id = key + closeUp;
   let r = sculpts.get(id);
-  if (!r) { r = loadSculpt(key, closeUp); r.catch(() => sculpts.delete(id)); sculpts.set(id, r); }
+  if (!r) { r = closeUp ? loadSculpt(key, true, closeUps.signal) : inTurn(() => loadSculpt(key, false)); r.catch(() => sculpts.delete(id)); sculpts.set(id, r); }
   return r;
 };
 
-/** Downloads the battle models ahead of time, a few at once and the given ones first, so picking a fighter is instant. */
+let inMatch = false;
+let waiting: [college: number, female: boolean][] = [];
+/** Downloads the battle models ahead of time, the given ones first, so picking a fighter is instant and matches start with everyone visible. */
 export function preloadFighters(first: [college: number, female: boolean][] = []) {
-  const all = [...first, ...[false, true].flatMap((f) => COLLEGES.map((_, i) => [i, f] as [number, boolean]))];
+  inMatch = false;
+  fetchFighters([...first, ...[false, true].flatMap((f) => COLLEGES.map((_, i) => [i, f] as [number, boolean]))]);
+}
+function fetchFighters(list: [college: number, female: boolean][]) {
+  const mine = (waiting = list);
   const next = async (): Promise<void> => {
-    const f = all.shift();
+    const f = mine === waiting ? mine.shift() : undefined;
     if (!f) return;
     const key = fighterId(COLLEGES[f[0]].id, f[1]);
     await (sculpted.on ? sculpt(key, false) : rig(...f)).catch(() => {});
     return next();
   };
-  for (let k = 0; k < 3; k++) void next();
+  void next();
+}
+
+/** A match has begun: from here on only its own fighters may use the connection, in the given order. */
+export function onlyFighters(list: [college: number, female: boolean][]) {
+  inMatch = true; // no detailed lobby models until it is over
+  closeUps.abort();
+  closeUps = new AbortController();
+  fetchFighters(list);
 }
 
 interface Rig { geo: THREE.BufferGeometry; map: THREE.Texture }
@@ -251,7 +279,7 @@ export class Hero {
       this.pop = 0;
       if ('tips' in art) { const { R, L } = (art as SculptArt).tips; this.tipR.set(...R); this.tipL.set(...L); }
       if (model && closeUp) setTimeout(() => {
-        if (!this.disposed) sculpt(key, true).then((full) => { this.full = full; if (this.disposed) this.free(); else wear(full); }, () => {});
+        if (!this.disposed && !inMatch) sculpt(key, true).then((full) => { this.full = full; if (this.disposed) this.free(); else wear(full); }, () => {});
       }, 250);
     }).catch((e) => console.warn('Fighter art did not load', e));
   }

@@ -21,7 +21,10 @@ export class Engine {
   fps = 60;
   private quality = 1;
   private shake = 0;
-  private slow = 0;
+  private frames: number[] = [];
+  /** Resolution and frame time before the last step down, to check that it helped. */
+  private before: { quality: number; typical: number } | null = null;
+  private settled = false;
   private target = new THREE.Vector3();
   private v = new THREE.Vector3();
   private ray = new THREE.Raycaster();
@@ -102,16 +105,29 @@ export class Engine {
     this.renderer.render(this.showcase.scene, this.showcase.camera);
   }
 
-  /** Drops the finest ground shading, then lowers the resolution one step at a time, on phones that cannot hold a smooth frame rate. */
+  /** On devices that cannot hold a smooth frame rate, drops the finest ground shading, then lowers the resolution. Decides within a second. */
   private adapt(dt: number) {
     if (dt <= 0 || dt > 0.5) return;
     this.fps += (1 / dt - this.fps) * 0.03;
-    this.slow = this.fps < 42 ? this.slow + dt : 0;
-    if (this.slow > 1.5 && fine.value) { fine.value = 0; this.slow = 0; }
-    if (this.slow > 2 && this.quality > 0.5) {
-      this.quality -= 0.15;
-      this.slow = 0;
-      this.resize();
+    this.frames.push(dt);
+    if (this.frames.length < 12 || this.frames.reduce((a, b) => a + b) < 0.7) return;
+    const typical = this.frames.sort((a, b) => a - b)[this.frames.length >> 1]; // one long frame does not count
+    this.frames = [];
+    if (this.settled) return;
+    const was = this.before;
+    this.before = null;
+    // (0.1 s is the longest frame reported, so nothing can be told from it)
+    if (was && typical < 0.099 && typical > was.typical * 0.93) {
+      // Fewer pixels changed nothing, as with a battery saver that caps the screen at 30 fps: keep the picture sharp.
+      this.quality = was.quality;
+      this.settled = true;
+      return this.resize();
     }
+    if (typical < 1 / 42) return;
+    if (fine.value) { fine.value = 0; if (typical < 1 / 30) return; }
+    if (this.quality <= 0.5) return;
+    this.before = { quality: this.quality, typical };
+    this.quality = Math.max(0.5, this.quality * (typical > 1 / 30 ? 0.75 : 0.87));
+    this.resize();
   }
 }

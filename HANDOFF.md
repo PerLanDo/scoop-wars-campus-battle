@@ -57,6 +57,14 @@
 - **Cost:** game code takes the same time as before, but drawing takes about 25% longer on this machine, which has no graphics card. Confirm on a real phone.
 
 ---
+## 0c. Slow-Network Update (December 22, approved and live)
+
+* **Wire format:** `shared/wire.ts` packs snapshots (30 a second) into binary, about 8 KB/s per player instead of 54. A new `FighterSnap` or `GameEvent` field must be added to `pack` and `unpack`; `test/network.test.ts` fails otherwise. Names and looks travel in `RoomInfo.roster`.
+* **Rivals' timing:** `client/src/game/Timeline.ts` draws rivals 70-400 ms in the past, depending on how unevenly snapshots arrive.
+* **Downloads:** battle models load in turn (`inTurn` in `Hero.ts`). `onlyFighters` stops everything the current match does not need.
+* **Drawing:** the lawn and paths draw after the scenery, and `Engine.adapt` reacts within a second.
+* **Measured** at 400 kbps with signal drops: typical ping 1845 to 175 ms, time behind the match 1.7-2.9 s to 0.1-0.4 s. Not yet tested on real phones.
+
 ## 1. Project Context & Non-Negotiable Course Requirements
 
 This project is the final requirement for **ITE 183 — Web Systems and Technologies (Requirement 1: Lab 4 — In-Browser Graphics & Multiplayer Loop)** at **MSU-IIT**.
