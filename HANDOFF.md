@@ -13,15 +13,14 @@
 
 | | State on December 22 |
 | :--- | :--- |
-| **Live site and `main`** | Everything up to the slow-network update (PR #2, merge commit `4862c5b`) |
-| **On the working branch only** | Instant shooting, offline Android app (`c5cadc6`, section 0d) + **Refined ears & necks for all 14 sculpts and MLBB-style lobby, animations, combat/death/victory VFX & expanded audio** (section 0e). **Waiting for user approval to put live** |
+| **Live site and `main`** | Everything through sections 0d & 0e (instant shooting, offline Android APK, refined 14 sculpts with detailed ears/necks & eyebrow/CHS-F fixes, and MLBB-style lobby, animations, combat/death/victory VFX & audio) |
+| **On the working branch only** | None — synced with `main` and live on `https://scoop-wars.onrender.com` |
 | **Checked** | Type check (`0` errors), production + Brotli build, 19/19 tests, close-up & full-body visual inspection of all 14 sculpts, full live Lobby → 360° Drag → Battle → Podium Playwright verification (`0` console/page errors) |
 | **Never checked** | Real phones: frame rate, ping, installing the APK, how the new sounds feel on speakers. This machine has no graphics card or phone, and no one has listened to the Web Audio output on a real device |
 
 **Next steps, in order:**
-1. Get the user's approval on sections 0d & 0e. If yes: check that `/healthz` shows 0 players, push a commit without `[skip render]`, open and merge a pull request into `main`, then confirm the site serves the new build.
-2. The user tries the APK and a group match over mobile data, and reports the fps and ping shown under the minimap. Fix what that shows.
-3. Record the demo video on the **website** (the offline app has no multiplayer) and submit on MOLE before December 31, 11:59 PM PHT.
+1. Try the live game on real phones (`https://scoop-wars.onrender.com`) and the offline APK (`dist/scoop-wars-offline.apk`) over mobile data, and report the fps, ping, and audio feel. Fix anything that shows up.
+2. Record the demo video on the **website** (the offline app has no multiplayer) and submit on MOLE before December 31, 11:59 PM PHT.
 
 **Rules while working:**
 - Put `[skip render]` in every commit message until the user approves going live. Any push to this branch without it redeploys the live game and ends running matches. Merging to `main` does not redeploy.
@@ -73,7 +72,7 @@ All 14 are sculpted from their own design sheets, within budget (battle ~8.3k–
 
 ---
 
-## 0d. Instant Shooting and Offline Android App (December 22, NOT on the live site, waiting for the user)
+## 0d. Instant Shooting and Offline Android App (December 22, approved and live)
 
 * **Shooting:** `Battle.shoot` shows our own shot in the frame of the tap; the server still decides all damage, and its shot is matched to ours when it arrives (`own`). `Input.press` and `want` in `GameSimulation` keep very quick or slightly early taps from being lost.
 * **Measured** on a simulated slow link (about 450 ms ping), 10 taps each: a normal tap showed its shot after about 460 ms before, in the next frame now. Taps shorter than one frame fired 0 of 10 before, 10 of 10 now.
@@ -85,7 +84,7 @@ All 14 are sculpted from their own design sheets, within budget (battle ~8.3k–
 
 ---
 
-## 0e. Refined Ears & Necks + MLBB Lobby, Animations, VFX & Audio (December 22, NOT on the live site, waiting for the user)
+## 0e. Refined Ears & Necks + MLBB Lobby, Animations, VFX & Audio (December 22, approved and live)
 
 * **Refined 14 Sculpt Anatomy (`scripts/sculpt/parts.ts`, all 14 `scripts/sculpt/*.ts`):**
   * Added shared `refinedEar()` (swept-back pinna, raised curved helix rim, carved concha bowl & upper fossa, antihelix ridge, front tragus nub, tapered earlobe, skull-root fillet) across all 10 exposed-ear fighters (`coe-m/f`, `csm-m/f`, `ceba-m/f`, `ced-m/f`, `chs-m/f`) and tightened flush ear-cup seating for `ccs-m/f` and `cass-m/f`.
