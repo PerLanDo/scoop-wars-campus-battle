@@ -1,4 +1,5 @@
 import { COLLEGES } from '../../../shared/colleges';
+import { POWERS } from '../../../shared/powers';
 import type { Snapshot } from '../../../shared/protocol';
 import { ARENA_R, BASES, DASH_COOLDOWN, MAX_HP, domeRadius } from '../../../shared/world';
 import type { Engine } from '../game/Engine';
@@ -27,8 +28,11 @@ export class HUD {
   private announceQueue: AnnounceItem[] = [];
   private koFlashTimer = 0;
   private ultReadyTimer = 0;
+  private finishSplashTimer = 0;
+  private lastFinalSec = 0;
   private headline = 0; // time until which the current headline must stay up
   private lastBoard = '';
+  private lastBuffs = '';
   private views: Map<number, FighterView> | null = null;
   private snap: Snapshot | null = null;
 
@@ -36,8 +40,9 @@ export class HUD {
     this.root.id = 'hud';
     this.root.className = `hud ${isTouch ? 'touch' : 'desk'}`;
     this.root.innerHTML = `
-      <div id="hurt"></div><div id="koFlash" aria-hidden="true"><span>ELIMINATED</span></div><div id="plates"></div><div id="floats"></div>
+      <div id="hurt"></div><div id="koFlash" aria-hidden="true"><span>ELIMINATED</span></div><div id="finalVignette" aria-hidden="true"></div><div id="finalCount" aria-hidden="true"></div><div id="finishSplash" aria-hidden="true"><b>PRESS DEADLINE!</b><span>Tallying final edition…</span></div><div id="plates"></div><div id="floats"></div>
       <div class="me"><img alt="" /><div><b class="nm"></b><div class="bar hp"><i></i><span></span></div><div class="bar ult"><i></i></div></div></div>
+      <div class="buffs" aria-live="polite"></div>
       <div class="clock">2:00</div><ol class="board"></ol>
       <div class="side"><canvas width="236" height="236"></canvas><div class="meta"><span class="perf"></span><button class="snd"></button></div></div>
       <div class="feed"></div>
@@ -96,6 +101,23 @@ export class HUD {
       obj.textContent = s.phase !== 'playing' ? '' : f.dead > 0 ? `Out of print! Back in ${Math.ceil(f.dead)}` : f.carry ? `Carry the Scoop to your dome · ${Math.round(Math.hypot(BASES[own].x - f.x, BASES[own].z - f.z))} m` : '';
       this.root.classList.toggle('dead', s.phase === 'playing' && f.dead > 0);
       obj.classList.toggle('show', !!obj.textContent);
+
+      const active: { key: string; icon: string; label: string; color: string; glow: string }[] = [];
+      if (f.dead <= 0) {
+        if (f.shield) active.push({ key: 'shield', icon: POWERS.shield.icon, label: POWERS.shield.short, color: POWERS.shield.color, glow: POWERS.shield.glow });
+        if (f.power) active.push({ key: 'power', icon: POWERS.power.icon, label: POWERS.power.short, color: POWERS.power.color, glow: POWERS.power.glow });
+        if (f.rapid) active.push({ key: 'rapid', icon: POWERS.rapid.icon, label: POWERS.rapid.short, color: POWERS.rapid.color, glow: POWERS.rapid.glow });
+        if (f.haste) active.push({ key: 'haste', icon: POWERS.haste.icon, label: POWERS.haste.short, color: POWERS.haste.color, glow: POWERS.haste.glow });
+        if (f.armor) active.push({ key: 'armor', icon: POWERS.armor.icon, label: POWERS.armor.short, color: POWERS.armor.color, glow: POWERS.armor.glow });
+        if (f.boost) active.push({ key: 'boost', icon: '⚡', label: 'BOOST', color: '#f59e0b', glow: '#ffd54a' });
+      }
+      const buffKey = active.map((b) => b.key).join(',');
+      if (buffKey !== this.lastBuffs) {
+        this.lastBuffs = buffKey;
+        this.q('.buffs').innerHTML = active
+          .map((b) => `<span class="buff" data-buff="${b.key}" style="--bc:${b.color};--bg:${b.glow}"><i>${b.icon}</i><b>${b.label}</b></span>`)
+          .join('');
+      }
     }
     this.drawMap(s, own);
   }
@@ -173,6 +195,21 @@ export class HUD {
     for (const f of s.f) dot(BASES[f.i].x, BASES[f.i].z, domeRadius(f.pubs) * k, `${COLLEGES[f.i].glow}77`, COLLEGES[f.i].glow);
     dot(0, 0, 7, '#8B0000');
     for (const [, x, z] of s.s) dot(x, z, 6, '#ffd54a', '#7a4d00');
+    for (const [, kind, x, z] of s.p) {
+      const def = POWERS[kind];
+      const px = x * k, pz = z * k, r = 7;
+      g.save();
+      g.translate(px, pz);
+      g.rotate(Math.PI / 4);
+      g.shadowColor = def.glow;
+      g.shadowBlur = 10;
+      g.fillStyle = def.glow;
+      g.strokeStyle = '#ffffff';
+      g.lineWidth = 2;
+      g.fillRect(-r / 2, -r / 2, r, r);
+      g.strokeRect(-r / 2, -r / 2, r, r);
+      g.restore();
+    }
     for (const f of s.f) if (f.dead <= 0) dot(f.x, f.z, f.i === own ? 9 : 7, f.i === own ? '#ffffff' : COLLEGES[f.i].glow, f.carry ? '#ffd54a' : '#0b1220');
   }
 
@@ -313,5 +350,36 @@ export class HUD {
       btn.classList.remove('just-ready');
       toastEl.classList.remove('show');
     }, 1250);
+  }
+
+  /** Final-10s arena tension vignette + big slam countdown numerals for 5..1. */
+  setFinalSeconds(sec: number): void {
+    this.q('#finalVignette').classList.toggle('climax', sec > 0 && sec <= 10);
+    const num = this.q('#finalCount');
+    if (sec >= 1 && sec <= 5) {
+      if (sec !== this.lastFinalSec) {
+        this.lastFinalSec = sec;
+        num.textContent = String(sec);
+        num.classList.remove('on', 'slam');
+        void num.offsetWidth;
+        num.classList.add('on', 'slam');
+      }
+    } else if (this.lastFinalSec !== 0) {
+      this.lastFinalSec = 0;
+      num.classList.remove('on', 'slam');
+      num.textContent = '';
+    }
+  }
+
+  /** Dramatic "PRESS DEADLINE!" match-finish climax splash (~1.1s). */
+  finishSplash(): void {
+    const el = this.q('#finishSplash');
+    el.classList.remove('on');
+    void el.offsetWidth;
+    el.classList.add('on');
+    clearTimeout(this.finishSplashTimer);
+    this.finishSplashTimer = window.setTimeout(() => {
+      if (this.root.isConnected) el.classList.remove('on');
+    }, 1150);
   }
 }

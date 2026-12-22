@@ -13,14 +13,15 @@
 
 | | State on December 22 |
 | :--- | :--- |
-| **Live site and `main`** | Everything through sections 0d & 0e (instant shooting, offline Android APK, refined 14 sculpts with detailed ears/necks & eyebrow/CHS-F fixes, and MLBB-style lobby, animations, combat/death/victory VFX & audio) |
-| **On the working branch only** | None — synced with `main` and live on `https://scoop-wars.onrender.com` |
-| **Checked** | Type check (`0` errors), production + Brotli build, 19/19 tests, close-up & full-body visual inspection of all 14 sculpts, full live Lobby → 360° Drag → Battle → Podium Playwright verification (`0` console/page errors) |
-| **Never checked** | Real phones: frame rate, ping, installing the APK, how the new sounds feel on speakers. This machine has no graphics card or phone, and no one has listened to the Web Audio output on a real device |
+| **Live site and `main`** | Everything through sections 0d & 0e (including dynamic procedural BGM, PR #4) |
+| **On the working branch only** | **Section 0f:** 6 Arena Power-Ups (`shield`, `+55% power`, `2× bullet speed`, `+42% faster walk`, `50% bullet resistance`, `ult+heal`), Boot & Match-Start Loading Screens, Persistent Career Profile ("Press Dossier"), Final-10s & `"PRESS DEADLINE!"` Finish Climax Animation, and Intense Final-10s BGM. **Waiting for user approval to deploy live** |
+| **Checked** | Type check (`0` errors), production + Brotli build, **20/20 unit tests** (including power-up mechanics & binary wire size), Playwright E2E verification across Boot Loader, Main Menu Career Strip, Press Dossier tabs, Match Loader, Battle Power-Ups, Finish Climax, Podium & `localStorage` persistence (`0` console/page errors) |
+| **Never checked** | Real phones: frame rate, ping, installing the APK, how the new sounds/BGM feel on speakers. This machine has no graphics card or phone, and no one has listened to the Web Audio output on a real device |
 
 **Next steps, in order:**
-1. Try the live game on real phones (`https://scoop-wars.onrender.com`) and the offline APK (`dist/scoop-wars-offline.apk`) over mobile data, and report the fps, ping, and audio feel. Fix anything that shows up.
-2. Record the demo video on the **website** (the offline app has no multiplayer) and submit on MOLE before December 31, 11:59 PM PHT.
+1. Get user approval on section 0f to deploy live (`git push` without `[skip render]` + merge PR into `main`).
+2. Try the live game on real phones (`https://scoop-wars.onrender.com`) and the offline APK (`dist/scoop-wars-offline.apk`) over mobile data, and report the fps, ping, and audio feel. Fix anything that shows up.
+3. Record the demo video on the **website** (the offline app has no multiplayer) and submit on MOLE before December 31, 11:59 PM PHT.
 
 **Rules while working:**
 - Put `[skip render]` in every commit message until the user approves going live. Any push to this branch without it redeploys the live game and ends running matches. Merging to `main` does not redeploy.
@@ -101,6 +102,29 @@ All 14 are sculpted from their own design sheets, within budget (battle ~8.3k–
 * **Expanded Procedural Web Audio & Dynamic BGM (`client/src/audio.ts`, `client/src/main.ts`):**
   * Added zero-download Web Audio synthesis: `heroPick(college)` (7 unique college stingers), `lockIn()`, `ult(college)` (7 unique Special Issue sounds), escalating `kill(streak)`, `announce(tier)`, `death()`, `victory()`, `defeat()`, `respawn()`, `ultReady()`, `healPulse()`, `firework()`, and `countdownTick(urgent)`.
   * Added dynamic procedural background music (`bgm`) with adaptive tracks for `lobby` (114 BPM heroic synth), `battle` (134 BPM driving arena groove), `podium` (122 BPM victory loop), and `defeat` (94 BPM cool-down), muted via the existing sound toggle and auto-suspended when the tab is hidden.
+
+---
+
+## 0f. Arena Power-Ups, Loading Screens, Saved Career Data & Finish Climax (December 22, NOT on the live site, waiting for approval)
+
+* **6 Arena Power-Up Orbs (`shared/powers.ts`, `shared/protocol.ts`, `shared/wire.ts`, `server/GameSimulation.ts`, `server/bot.ts`):**
+  * Up to 4 glowing 3D power-up crystals (`PowerView` in `Entities.ts`) spawn around the mid-outer campus ring (`r = 16.5..24`) and appear as colored diamond gems on the minimap:
+    1. **Aegis Barrier (`shield`, 8s):** Cyan energy dome absorbing 65% incoming damage.
+    2. **Weapon Overcharge (`power`, 8s):** +55% weapon damage (`1.55×`).
+    3. **Hyper Velocity (`rapid`, 8s):** **2× bullet speed**, faster fire rate (`0.72×` fireCd), and +25% reach (predicted client-side in `Battle.shoot`).
+    4. **Turbo Sprint (`haste`, 8s):** +42% faster walk speed and 2× faster dash recharge.
+    5. **Iron Press (`armor`, 9s):** 50% enemy bullet resistance, slow immunity, and +750 instant HP.
+    6. **Breaking Surge (`ult`, instant):** +45% Special Issue charge and +1200 instant HP.
+  * Wire format updated (`FLAGS` packed as `u16`, `s.p` packed compactly; `test/network.test.ts` confirms average snapshot stays `< 400` bytes; `test/simulation.test.ts` adds test #20 verifying all power-up multipliers).
+  * Active buffs render as glowing HUD pills (`.buffs`), 3D fighter aura rings/domes (`FighterView`), ambient buff particles (`Effects.buffAura`), pickup bursts (`Effects.powerPickup`), and unique pickup SFX (`sfx.powerUp`).
+* **Start-Up & Match-Start Loading Screens (`client/src/ui/screens.ts`, `client/src/main.ts`, `client/src/style.css`):**
+  * **Boot Loader (`showBootLoader`):** Animated logo, dual spinning crest rings, live progress bar (`0% -> 100%`), and rotating Press Tips while WebGL2 & campus assets initialize.
+  * **Match Loader (`showMatchLoader`):** MLBB-style 7-college VS roster loading overlay with portraits, crests, player/bot names, `"YOU"` badge, progress bar, and power-up tips when starting a match.
+* **Persistent Saved Career Data & Creative UI (`client/src/stats.ts`, `client/src/ui/screens.ts`):**
+  * Saves lifetime stats in `localStorage` (`scoop_wars_career_v1`): **Hours/Time Played**, **Characters Played (`X / 14`)**, **Matches & Win Rate**, **Total KOs**, **Deaths & K/D Ratio**, **Best Kill Streak**, **Scoops Published**, **Power-Ups Grabbed**, **Highest Score**, and **Favorite Fighter**.
+  * Added glassmorphic **Press Pass Career Strip** on the Main Menu, **Career** & **Power-Ups** buttons in the Lobby header, and a tabbed **Press Dossier** modal (*Overview*, *14 Fighters*, *Power-Ups*).
+* **Final-10s Tension & Match-Finish Climax Animation (`Battle.ts`, `hud.ts`, `Effects.ts`, `audio.ts`, `main.ts`):**
+  * Pulsing crimson/gold arena vignette (`#finalVignette.climax`), giant slam countdown numerals (`5..1`), and intense 148 BPM battle BGM (`bgm.setIntense(true)`) during the final 10 seconds, followed by a dramatic `"PRESS DEADLINE!"` full-screen finish splash (`#finishSplash`), golden `Effects.finishBurst`, and `sfx.matchFinish()` gong before revealing the Podium.
 
 ---
 

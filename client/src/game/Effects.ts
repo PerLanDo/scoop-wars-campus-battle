@@ -314,6 +314,163 @@ export class Effects {
     });
   }
 
+  /** Dramatic power-up pickup explosion: dual shockwave rings, rising beam, and 22 star sparks + white flash. */
+  powerPickup(x: number, z: number, color: string): void {
+    // Dual expanding shockwave rings
+    this.ring(x, z, '#ffffff', 3.4, 0.28);
+    this.ring(x, z, color, 6.2, 0.58);
+
+    // Ascending vertical glowing light beam + bright white inner core
+    this.fade(this.beamGeo, color, x, 0.1, z, 0.62, 0.64, (m, k) => {
+      const r = 1.25 * (1 - k * 0.72);
+      m.position.y = 0.1 + k * 4.2;
+      m.scale.set(r, 3.2 + k * 7.2, r);
+    });
+    this.fade(this.beamGeo, '#ffffff', x, 0.15, z, 0.36, 0.72, (m, k) => {
+      const r = 0.48 * (1 - k * 0.8);
+      m.position.y = 0.15 + k * 5.2;
+      m.scale.set(r, 3.8 + k * 7.6, r);
+    });
+
+    // Core white flash + colored bloom
+    this.sprites.puff(x, 1.55, z, 0, 0, 0, '#ffffff', { life: 0.16, from: 2.3, to: 3.9, frame: STAR });
+    this.sprites.puff(x, 1.55, z, 0, 0, 0, color, { life: 0.32, from: 3.2, to: 1.1, alpha: 0.8, frame: GLOW });
+
+    // 22 rising/bursting star sparks in color + white flash accents
+    for (let i = 0; i < 22; i++) {
+      const a = (i / 22) * Math.PI * 2 + (Math.random() - 0.5) * 0.3;
+      const spd = 3.2 + Math.random() * 6.8;
+      const up = 4.2 + Math.random() * 6.4;
+      const isStar = i % 2 === 0;
+      this.sprites.puff(
+        x + Math.cos(a) * 0.35,
+        1.1 + Math.random() * 0.7,
+        z + Math.sin(a) * 0.35,
+        Math.cos(a) * spd,
+        up,
+        Math.sin(a) * spd,
+        i % 4 === 0 ? '#ffffff' : color,
+        {
+          life: 0.55 + Math.random() * 0.25,
+          from: isStar ? 0.38 : 0.24,
+          to: 0.04,
+          alpha: 0.96,
+          frame: isStar ? STAR : STREAK,
+          drag: 2.0,
+          gravity: 6.5,
+          stretch: isStar ? 0 : 0.065,
+        },
+      );
+    }
+  }
+
+  /** Lightweight ambient energy sparks/streaks emitted periodically around buffed fighters. */
+  buffAura(x: number, z: number, color: string, kind: 'power' | 'rapid' | 'haste' | 'armor'): void {
+    if (kind === 'power') {
+      // Rising fiery embers
+      for (let i = 0; i < 3; i++) {
+        const a = Math.random() * Math.PI * 2;
+        const rad = 0.45 + Math.random() * 0.65;
+        this.sprites.puff(
+          x + Math.cos(a) * rad,
+          0.45 + Math.random() * 0.8,
+          z + Math.sin(a) * rad,
+          Math.cos(a) * 0.7,
+          2.6 + Math.random() * 2.2,
+          Math.sin(a) * 0.7,
+          i === 0 ? '#ffedd5' : color,
+          { life: 0.48, from: 0.28, to: 0.05, alpha: 0.9, frame: i === 0 ? STAR : GLOW, drag: 1.2, gravity: 0 },
+        );
+      }
+      return;
+    }
+    if (kind === 'rapid') {
+      // Electric speed glints darting around fighter
+      for (let i = 0; i < 3; i++) {
+        const a = Math.random() * Math.PI * 2;
+        const rad = 0.65 + Math.random() * 0.55;
+        const spd = 4.2 + Math.random() * 3.4;
+        this.sprites.puff(
+          x + Math.cos(a) * rad,
+          0.9 + Math.random() * 1.1,
+          z + Math.sin(a) * rad,
+          -Math.sin(a) * spd,
+          (Math.random() - 0.35) * 2.0,
+          Math.cos(a) * spd,
+          i === 0 ? '#ffffff' : color,
+          { life: 0.22, from: 0.24, to: 0.04, alpha: 0.95, frame: i === 0 ? STAR : STREAK, drag: 2.5, gravity: 0, stretch: i === 0 ? 0 : 0.08 },
+        );
+      }
+      return;
+    }
+    if (kind === 'haste') {
+      // Breezy swirling wind streaks
+      for (let i = 0; i < 3; i++) {
+        const a = Math.random() * Math.PI * 2;
+        const rad = 0.7 + Math.random() * 0.6;
+        const spd = 4.6 + Math.random() * 2.6;
+        this.sprites.puff(
+          x + Math.cos(a) * rad,
+          0.35 + Math.random() * 0.9,
+          z + Math.sin(a) * rad,
+          -Math.sin(a) * spd,
+          0.7 + Math.random() * 0.8,
+          Math.cos(a) * spd,
+          i === 0 ? '#ecfdf5' : color,
+          { life: 0.3, from: 0.22, to: 0.04, alpha: 0.86, frame: STREAK, drag: 2.2, gravity: 0, stretch: 0.1 },
+        );
+      }
+      return;
+    }
+    // armor: floating violet crystalline shield motes
+    for (let i = 0; i < 2; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const rad = 0.9 + Math.random() * 0.45;
+      this.sprites.puff(
+        x + Math.cos(a) * rad,
+        0.75 + Math.random() * 1.1,
+        z + Math.sin(a) * rad,
+        -Math.sin(a) * 1.2,
+        1.1 + Math.random() * 0.9,
+        Math.cos(a) * 1.2,
+        i === 0 ? '#ede9fe' : color,
+        { life: 0.52, from: 0.32, to: 0.08, alpha: 0.88, frame: STAR, drag: 1.4, gravity: 0 },
+      );
+    }
+  }
+
+  /** Epic golden + white shockwave rings & firework sparks when the match finishes. */
+  finishBurst(x: number, z: number): void {
+    // Triple expanding golden + white shockwave rings
+    this.ring(x, z, '#ffffff', 5.5, 0.34);
+    this.ring(x, z, '#fde047', 10.5, 0.68);
+    this.ring(x, z, '#f59e0b', 15.0, 0.96);
+
+    // Radiant vertical golden + white celebration pillar
+    this.beam(x, z, '#fde047', 2.4, 14, 0.85);
+    this.beam(x, z, '#ffffff', 1.0, 16, 0.5);
+
+    // Central bright flash + celebratory flying newspapers
+    this.sprites.puff(x, 1.8, z, 0, 0, 0, '#ffffff', { life: 0.22, from: 3.4, to: 5.6, frame: STAR });
+    this.sprites.puff(x, 1.8, z, 0, 0, 0, '#fde047', { life: 0.45, from: 4.8, to: 1.5, alpha: 0.85, frame: GLOW });
+    this.news(x, z, 18);
+
+    // High aerial golden firework burst + low radial firework sparks
+    this.firework(x, 4.2, z, '#fde047');
+    for (let i = 0; i < 28; i++) {
+      const a = (i / 28) * Math.PI * 2 + (Math.random() - 0.5) * 0.2;
+      const spd = 5.5 + Math.random() * 9.5;
+      const up = 4.5 + Math.random() * 8.5;
+      const tint = i % 3 === 0 ? '#ffffff' : i % 3 === 1 ? '#fde047' : '#f59e0b';
+      this.sprites.puff(
+        x, 1.6, z,
+        Math.cos(a) * spd, up, Math.sin(a) * spd,
+        tint,
+        { life: 0.85 + Math.random() * 0.35, from: 0.3, to: 0.05, alpha: 0.98, frame: i % 2 === 0 ? STAR : STREAK, drag: 1.8, gravity: 7.5, stretch: i % 2 === 0 ? 0 : 0.08 },
+      );
+    }
+  }
+
   private removeRing(m: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>) { this.group.remove(m); m.material.dispose(); }
 
   private step(list: Bit[], mesh: THREE.InstancedMesh, dt: number, gravity: number, drag: number) {

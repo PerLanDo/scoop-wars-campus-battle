@@ -1,15 +1,16 @@
 import { COLLEGES, type ShotType } from './colleges.ts';
+import { POWER_KINDS } from './powers.ts';
 import type { FighterSnap, GameEvent, Phase, RosterEntry, Snapshot } from './protocol.ts';
 import type { Command } from './world.ts';
 
 /**
- * Compact form of the messages sent 30 times a second. A full 7-player snapshot is about 250 bytes
+ * Compact form of the messages sent 30 times a second. A full 7-player snapshot is about 270 bytes
  * instead of 1800 as JSON, so it fits in one packet and leaves room on slow mobile connections.
  * Names and looks never change mid-match, so they travel in RoomInfo.roster instead.
  */
 const PHASES: Phase[] = ['lobby', 'countdown', 'playing', 'podium'];
 const TYPES = [...new Set(COLLEGES.map((c) => c.shot))] as ShotType[];
-const FLAGS = ['carry', 'slow', 'stun', 'shield', 'boost'] as const;
+const FLAGS = ['carry', 'slow', 'stun', 'shield', 'boost', 'power', 'rapid', 'haste', 'armor'] as const;
 const SHOT = 0, END = 1, DMG = 2, OTHER = 3;
 
 const buf = new DataView(new ArrayBuffer(65536)); // reused; pack() copies the used part out
@@ -47,11 +48,13 @@ export function pack(s: Snapshot): Uint8Array {
   w.u8(s.f.length);
   for (const f of s.f) {
     w.u8(f.i); w.cm(f.x); w.cm(f.z); w.i8(f.ax * 127); w.i8(f.az * 127); w.u16(f.hp); w.u8(f.ult);
-    w.u8(FLAGS.reduce((n, k, i) => n | (f[k] ? 1 << i : 0), 0));
+    w.u16(FLAGS.reduce((n, k, i) => n | (f[k] ? 1 << i : 0), 0));
     w.u8(Math.ceil(f.dead * 10)); w.u16(f.score); w.u8(f.pubs); w.u8(f.kos); w.u8(f.deaths);
   }
   w.u8(s.s.length);
   for (const [id, x, z] of s.s) { w.u32(id); w.cm(x); w.cm(z); }
+  w.u8(s.p.length);
+  for (const [id, kind, x, z] of s.p) { w.u32(id); w.u8(POWER_KINDS.indexOf(kind)); w.cm(x); w.cm(z); }
   w.u16(s.ev.length);
   for (const e of s.ev) {
     if (e.e === 'shot') { w.u8(SHOT); w.u32(e.id); w.u8(e.i); w.cm(e.x); w.cm(e.z); w.cm(e.vx); w.cm(e.vz); w.u16(e.life * 1000); w.u8(TYPES.indexOf(e.type)); }
@@ -75,14 +78,15 @@ export function withSelf(shared: Uint8Array, me: Snapshot['me']): Uint8Array {
 export function unpack(data: ArrayBuffer | Uint8Array, roster: RosterEntry[]): Snapshot {
   const r = new Reader(data instanceof Uint8Array ? new DataView(data.buffer, data.byteOffset, data.byteLength) : new DataView(data));
   const list = <T>(n: number, one: () => T) => Array.from({ length: n }, one);
-  const s: Snapshot = { t: r.u32(), phase: PHASES[r.u8()], left: r.u16() / 100, f: [], s: [], ev: [] };
+  const s: Snapshot = { t: r.u32(), phase: PHASES[r.u8()], left: r.u16() / 100, f: [], s: [], p: [], ev: [] };
   s.f = list(r.u8(), (): FighterSnap => {
     const i = r.u8(), who = roster.find((q) => q.i === i);
     const f = { i, n: who?.n ?? COLLEGES[i].id, bot: who?.bot ?? false, female: who?.female ?? false, x: r.cm(), z: r.cm(), ax: r.i8() / 127, az: r.i8() / 127, hp: r.u16(), ult: r.u8() };
-    const flags = r.u8(), [carry, slow, stun, shield, boost] = FLAGS.map((_, k) => !!(flags & (1 << k)));
-    return { ...f, carry, slow, stun, shield, boost, dead: r.u8() / 10, score: r.u16(), pubs: r.u8(), kos: r.u8(), deaths: r.u8() };
+    const flags = r.u16(), [carry, slow, stun, shield, boost, power, rapid, haste, armor] = FLAGS.map((_, k) => !!(flags & (1 << k)));
+    return { ...f, carry, slow, stun, shield, boost, power, rapid, haste, armor, dead: r.u8() / 10, score: r.u16(), pubs: r.u8(), kos: r.u8(), deaths: r.u8() };
   });
   s.s = list(r.u8(), () => [r.u32(), r.cm(), r.cm()]);
+  s.p = list(r.u8(), () => [r.u32(), POWER_KINDS[r.u8()] ?? 'shield', r.cm(), r.cm()]);
   s.ev = list(r.u16(), (): GameEvent => {
     switch (r.u8()) {
       case SHOT: return { e: 'shot', id: r.u32(), i: r.u8(), x: r.cm(), z: r.cm(), vx: r.cm(), vz: r.cm(), life: r.u16() / 1000, type: TYPES[r.u8()] };

@@ -1,6 +1,7 @@
 import type { PackedCommand } from './wire.ts';
 import type { MoveState } from './world.ts';
 import type { ShotType } from './colleges.ts';
+import type { PowerKind } from './powers.ts';
 
 export type Phase = 'lobby' | 'countdown' | 'playing' | 'podium';
 
@@ -22,6 +23,7 @@ export interface FighterSnap {
   x: number; z: number; ax: number; az: number;
   hp: number; ult: number;
   carry: boolean; slow: boolean; stun: boolean; shield: boolean; boost: boolean;
+  power: boolean; rapid: boolean; haste: boolean; armor: boolean;
   dead: number; // seconds until respawn, 0 when alive
   score: number; pubs: number; kos: number; deaths: number;
 }
@@ -34,6 +36,7 @@ export type GameEvent =
   | { e: 'ko'; i: number; by: number; drop: boolean; x: number; z: number }
   | { e: 'pub'; i: number }
   | { e: 'pick'; i: number }
+  | { e: 'power'; i: number; kind: PowerKind; x: number; z: number }
   | { e: 'dash'; i: number }
   | { e: 'ult'; i: number; x: number; z: number }
   | { e: 'spawn'; i: number }
@@ -45,6 +48,7 @@ export interface Snapshot {
   left: number; // seconds left in the countdown or match
   f: FighterSnap[];
   s: [id: number, x: number, z: number][]; // loose Scoops
+  p: [id: number, kind: PowerKind, x: number, z: number][]; // arena power-up orbs
   ev: GameEvent[];
   /** Own-fighter state for prediction, only sent to that player. */
   me?: { ack: number; move: MoveState; speed: number };

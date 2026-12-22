@@ -1,4 +1,5 @@
 import { COLLEGES, type ShotType } from '../shared/colleges.ts';
+import { POWER_KINDS, POWERS, type PowerKind } from '../shared/powers.ts';
 import type { FighterSnap, GameEvent, Phase, Snapshot } from '../shared/protocol.ts';
 import {
   BASES, COUNTDOWN_SECONDS, DT, FIGHTER_R, MATCH_SECONDS, MAX_HP, RESPAWN_SECONDS, SPAWNS, ULT_RADIUS,
@@ -9,18 +10,23 @@ import { botCommand, newBrain, type BotBrain } from './bot.ts';
 
 const SCOOP_COUNT = 4;
 const SCOOP_PICKUP_R = 1.8;
+const POWER_COUNT = 4;
+const POWER_PICKUP_R = 1.9;
+const POWER_RESPAWN_T = 6.5;
 const PUBLISH_SCORE = 100;
 const KO_SCORE = 25;
 const TRIGGER_MEMORY = 0.1; // seconds; covers uneven delivery, so a tap is never lost
 const ROCKET_SPLASH_R = 4;
 const DOME_HEAL_PER_SEC = 550;
 const SHIELD_DAMAGE = 0.35;
+const ARMOR_DAMAGE = 0.5;
 
 export interface Fighter extends MoveState {
   i: number; name: string; bot: boolean; female: boolean; brain: BotBrain;
   ax: number; az: number;
   hp: number; ult: number; carry: boolean;
-  fireCd: number; slowT: number; stunT: number; shieldT: number; boostT: number; respawnT: number;
+  fireCd: number; slowT: number; stunT: number; shieldT: number; boostT: number;
+  powerT: number; rapidT: number; hasteT: number; armorT: number; respawnT: number;
   score: number; pubs: number; kos: number; deaths: number;
   queue: Command[]; budget: number; ack: number; last: Command | null; silentT: number;
   /** Latest pull of the trigger, honoured for a moment if the weapon is about to be ready. */
@@ -29,6 +35,7 @@ export interface Fighter extends MoveState {
 /** Who fills a seat. `female` picks the character art and never affects the rules. */
 export interface Entry { college: number; name: string; bot: boolean; female?: boolean }
 export interface Scoop extends Vec { id: number }
+export interface PowerUp extends Vec { id: number; kind: PowerKind }
 interface Shot extends Vec {
   id: number; owner: number; type: ShotType; dmg: number; vx: number; vz: number; life: number; hit: Set<number>;
 }
@@ -40,11 +47,13 @@ const dist = (a: Vec, b: Vec) => Math.hypot(a.x - b.x, a.z - b.z);
 export class GameSimulation {
   fighters: Fighter[] = [];
   scoops: Scoop[] = [];
+  powers: PowerUp[] = [];
   phase: Phase = 'countdown';
   left = COUNTDOWN_SECONDS;
   private shots: Shot[] = [];
   private events: GameEvent[] = [];
   private time = 0;
+  private powerTimer = 1.5;
   private nextId = 1;
   private leader = -1;
 
@@ -54,7 +63,7 @@ export class GameSimulation {
       this.fighters.push({
         i: e.college, name: e.name, bot: e.bot, female: e.female === true, brain: newBrain(), x: s.x, z: s.z, ax: -s.x / d, az: -s.z / d,
         dashT: 0, dashCd: 0, dashX: 0, dashZ: 0, hp: MAX_HP, ult: 30, carry: false,
-        fireCd: 0, slowT: 0, stunT: 0, shieldT: 0, boostT: 0, respawnT: 0,
+        fireCd: 0, slowT: 0, stunT: 0, shieldT: 0, boostT: 0, powerT: 0, rapidT: 0, hasteT: 0, armorT: 0, respawnT: 0,
         score: 0, pubs: 0, kos: 0, deaths: 0, queue: [], budget: 0, ack: 0, last: null, silentT: 0, want: null, wantT: 0,
       });
     }
@@ -93,12 +102,20 @@ export class GameSimulation {
     for (const f of this.fighters) this.tickFighter(f);
     this.tickShots();
     while (this.scoops.length + this.fighters.filter((f) => f.carry).length < SCOOP_COUNT) this.spawnScoop();
+    if (this.powers.length < POWER_COUNT) {
+      this.powerTimer -= DT;
+      if (this.powerTimer <= 0) {
+        this.spawnPower();
+        this.powerTimer = this.powers.length < POWER_COUNT ? 2.2 : POWER_RESPAWN_T;
+      }
+    }
     this.checkLeader();
   }
 
   private speedMul(f: Fighter) {
     if (f.stunT > 0) return 0;
-    return (f.carry ? 0.85 : 1) * (f.slowT > 0 ? 0.55 : 1) * (f.boostT > 0 ? 1.35 : 1);
+    const slow = f.slowT > 0 && f.armorT <= 0 ? 0.55 : 1;
+    return (f.carry ? 0.85 : 1) * slow * (f.boostT > 0 ? 1.35 : 1) * (f.hasteT > 0 ? 1.42 : 1);
   }
 
   private tickFighter(f: Fighter) {
@@ -108,7 +125,8 @@ export class GameSimulation {
       if (f.respawnT <= 0) this.respawn(f);
       return;
     }
-    for (const k of ['fireCd', 'slowT', 'stunT', 'shieldT', 'boostT'] as const) f[k] = Math.max(0, f[k] - DT);
+    for (const k of ['fireCd', 'slowT', 'stunT', 'shieldT', 'boostT', 'powerT', 'rapidT', 'hasteT', 'armorT'] as const) f[k] = Math.max(0, f[k] - DT);
+    if (f.hasteT > 0 && f.dashCd > 0) f.dashCd = Math.max(0, f.dashCd - DT);
     f.ult = Math.min(100, f.ult + 3 * DT);
 
     if (f.bot) {
@@ -139,6 +157,21 @@ export class GameSimulation {
       const k = this.scoops.findIndex((s) => dist(s, f) < SCOOP_PICKUP_R);
       if (k >= 0) { this.scoops.splice(k, 1); f.carry = true; this.events.push({ e: 'pick', i: f.i }); }
     }
+    for (let pk = this.powers.findIndex((p) => dist(p, f) < POWER_PICKUP_R); pk >= 0; pk = this.powers.findIndex((p) => dist(p, f) < POWER_PICKUP_R)) {
+      const p = this.powers.splice(pk, 1)[0];
+      this.applyPower(f, p.kind, p.x, p.z);
+    }
+  }
+
+  private applyPower(f: Fighter, kind: PowerKind, x: number, z: number) {
+    const dur = POWERS[kind].duration;
+    if (kind === 'shield') f.shieldT = Math.max(f.shieldT, dur);
+    else if (kind === 'power') f.powerT = Math.max(f.powerT, dur);
+    else if (kind === 'rapid') f.rapidT = Math.max(f.rapidT, dur);
+    else if (kind === 'haste') f.hasteT = Math.max(f.hasteT, dur);
+    else if (kind === 'armor') { f.armorT = Math.max(f.armorT, dur); f.slowT = 0; this.heal(f, 750); }
+    else if (kind === 'ult') { f.ult = Math.min(100, f.ult + 45); this.heal(f, 1200); }
+    this.events.push({ e: 'power', i: f.i, kind, x: r2(x), z: r2(z) });
   }
 
   private apply(f: Fighter, c: Command) {
@@ -163,14 +196,17 @@ export class GameSimulation {
   private fire(f: Fighter, c: Command) {
     if (f.fireCd > 0) return false;
     const col = COLLEGES[f.i];
-    f.fireCd = col.fireCd * (f.boostT > 0 ? 0.55 : 1);
+    f.fireCd = col.fireCd * (f.boostT > 0 ? 0.55 : 1) * (f.rapidT > 0 ? 0.72 : 1);
     if (c.auto) {
       const t = this.target(f, col.range + 2);
       if (t) { const d = dist(t, f) || 1; f.ax = (t.x - f.x) / d; f.az = (t.z - f.z) / d; }
     }
     const a = Math.atan2(f.az, f.ax);
+    const dmg = Math.round(col.dmg * (f.powerT > 0 ? 1.55 : 1));
+    const speed = col.speed * (f.rapidT > 0 ? 2 : 1);
+    const range = col.range * (f.rapidT > 0 ? 1.25 : 1);
     for (const [da, side] of col.volley) {
-      this.shoot(f, a + da, side, col.shot, col.dmg, col.speed, col.range);
+      this.shoot(f, a + da, side, col.shot, dmg, speed, range);
     }
     return true;
   }
@@ -236,7 +272,9 @@ export class GameSimulation {
 
   damage(v: Fighter, amount: number, by: number) {
     if (v.respawnT > 0) return;
-    const n = Math.round(amount * (v.shieldT > 0 ? SHIELD_DAMAGE : 1));
+    const shieldMul = v.shieldT > 0 ? SHIELD_DAMAGE : 1;
+    const armorMul = v.armorT > 0 ? ARMOR_DAMAGE : 1;
+    const n = Math.round(amount * shieldMul * armorMul);
     v.hp -= n;
     this.events.push({ e: 'dmg', i: v.i, by, n });
     const a = this.fighter(by);
@@ -265,6 +303,18 @@ export class GameSimulation {
     this.scoops.push({ id: this.nextId++, ...p });
   }
 
+  private spawnPower() {
+    let p = { x: 0, z: 18 };
+    for (let tries = 0; tries < 8; tries++) {
+      const a = this.rand() * Math.PI * 2, r = 16.5 + this.rand() * 7.5;
+      p = { x: Math.cos(a) * r, z: Math.sin(a) * r };
+      resolveCollisions(p, 1.3);
+      if (this.powers.every((q) => dist(q, p) > 7)) break;
+    }
+    const kind = POWER_KINDS[Math.floor(this.rand() * POWER_KINDS.length)];
+    this.powers.push({ id: this.nextId++, kind, ...p });
+  }
+
   private publish(f: Fighter) {
     f.carry = false; f.pubs++; f.score += PUBLISH_SCORE;
     f.ult = Math.min(100, f.ult + 25);
@@ -275,6 +325,7 @@ export class GameSimulation {
     const s = SPAWNS[f.i];
     Object.assign(f, {
       x: s.x, z: s.z, hp: MAX_HP, respawnT: 0, dashT: 0, dashCd: 0, fireCd: 0, slowT: 0, stunT: 0, boostT: 0,
+      powerT: 0, rapidT: 0, hasteT: 0, armorT: 0,
       shieldT: 1.2, // brief spawn protection
     });
     this.events.push({ e: 'spawn', i: f.i });
@@ -333,10 +384,12 @@ export class GameSimulation {
     return {
       t: Math.round(this.time), phase: this.phase, left: r2(this.left), ev,
       s: this.scoops.map((s) => [s.id, r2(s.x), r2(s.z)]),
+      p: this.powers.map((p) => [p.id, p.kind, r2(p.x), r2(p.z)]),
       f: this.fighters.map((f): FighterSnap => ({
         i: f.i, n: f.name, bot: f.bot, female: f.female, x: r2(f.x), z: r2(f.z), ax: r2(f.ax), az: r2(f.az),
         hp: Math.round(f.hp), ult: Math.floor(f.ult), carry: f.carry,
-        slow: f.slowT > 0, stun: f.stunT > 0, shield: f.shieldT > 0, boost: f.boostT > 0,
+        slow: f.slowT > 0 && f.armorT <= 0, stun: f.stunT > 0, shield: f.shieldT > 0, boost: f.boostT > 0,
+        power: f.powerT > 0, rapid: f.rapidT > 0, haste: f.hasteT > 0, armor: f.armorT > 0,
         dead: r2(Math.max(0, f.respawnT)), score: f.score, pubs: f.pubs, kos: f.kos, deaths: f.deaths,
       })),
     };

@@ -1,4 +1,7 @@
+import type { PowerKind } from '../../shared/powers';
+
 /** Small procedural sound kit: no audio files to download. */
+const BGM_LEVEL = 0.24;
 let ctx: AudioContext | null = null;
 let out: GainNode;
 let bgmGain: GainNode;
@@ -12,17 +15,21 @@ export function setMuted(m: boolean) {
   try { localStorage.setItem('muted', m ? '1' : '0'); } catch { /* storage blocked */ }
   if (ctx) {
     out.gain.value = m ? 0 : 0.35;
-    if (bgmGain) bgmGain.gain.setTargetAtTime(m ? 0 : 0.21, ctx.currentTime, 0.04);
+    if (bgmGain) bgmGain.gain.setTargetAtTime(m ? 0 : BGM_LEVEL, ctx.currentTime, 0.04);
   }
 }
 /** Must be called from a tap or click, or browsers keep audio locked. */
 export function unlockAudio() {
-  if (ctx) { void ctx.resume(); return; }
+  if (ctx) {
+    void ctx.resume();
+    if (wantedMode !== 'none') startScheduler();
+    return;
+  }
   ctx = new AudioContext({ latencyHint: 'interactive' });
   out = ctx.createGain();
   out.gain.value = muted ? 0 : 0.35;
   bgmGain = ctx.createGain();
-  bgmGain.gain.value = muted ? 0 : 0.21;
+  bgmGain.gain.value = muted ? 0 : BGM_LEVEL;
   const limit = ctx.createDynamicsCompressor(); // keeps a big fight loud without crackling
   bgmGain.connect(out);
   out.connect(limit).connect(ctx.destination);
@@ -482,6 +489,82 @@ export const sfx = {
       tone('triangle', 880, 660, 0.065, 0.2);
     }
   },
+
+  /** Distinct, crisp, joyful arcade pickup sound per arena power-up kind. */
+  powerUp(kind: PowerKind): void {
+    if (!ctx || muted) return;
+    switch (kind) {
+      case 'shield': // crystal barrier chime
+        hissSweep(1400, 4600, 0.22, 0.16, 0, 2.2);
+        chord('sine', [783.99, 1046.5, 1318.51, 1567.98], 0.46, 0.16, 0.01, 0.032, 0.006);
+        chord('triangle', [523.25, 783.99], 0.38, 0.12, 0.03, 0.02, 0.02, 2400);
+        break;
+      case 'power': // fiery power-chord surge
+        tone('sine', 145, 42, 0.26, 0.56);
+        hissSweep(380, 2900, 0.24, 0.28, 0, 1.4);
+        [220, 329.63, 440, 659.25].forEach((f, i) => {
+          voice('sawtooth', f, f * 1.02, 0.36, 0.12, 0.02 + i * 0.022, 0.01, 2800);
+          voice('triangle', f * 2, f * 2, 0.24, 0.09, 0.04 + i * 0.022, 0.008);
+        });
+        break;
+      case 'rapid': // electric double-zip arpeggio
+        hiss(3600, 0.04, 0.22);
+        [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
+          tone('square', f, f * 1.04, 0.065, 0.09, i * 0.032);
+          tone('triangle', f * 2, f * 2.02, 0.075, 0.11, i * 0.032);
+        });
+        [783.99, 987.77, 1174.66, 1567.98].forEach((f, i) => {
+          tone('square', f, f * 1.03, 0.08, 0.09, 0.15 + i * 0.032);
+          tone('sine', f * 2, f * 2, 0.12, 0.13, 0.15 + i * 0.032);
+        });
+        break;
+      case 'haste': // breezy upward whoosh + sparkle
+        hissSweep(600, 4800, 0.3, 0.3, 0, 1.7);
+        voice('sine', 392, 1174.66, 0.24, 0.2, 0, 0.015);
+        [1046.5, 1318.51, 1567.98, 2093].forEach((f, i) =>
+          voice('sine', f, f * 1.02, 0.22, 0.13, 0.09 + i * 0.04, 0.005));
+        break;
+      case 'armor': // resonant metallic fortify chime
+        tone('sine', 130, 40, 0.3, 0.58);
+        hiss(2600, 0.06, 0.28);
+        [392, 587.33, 880, 1174.66].forEach((f, i) => {
+          voice('triangle', f, f * 0.996, 0.52 - i * 0.05, 0.17, 0.015 + i * 0.028, 0.006);
+          voice('sine', f * 1.5, f * 1.495, 0.36, 0.08, 0.02 + i * 0.028, 0.006);
+        });
+        break;
+      case 'ult': // heroic radiant swell
+        tone('sine', 140, 48, 0.34, 0.52);
+        hissSweep(900, 5200, 0.36, 0.24, 0, 1.3);
+        chord('sawtooth', [261.63, 392, 523.25], 0.48, 0.11, 0.02, 0.02, 0.04, 2600);
+        [523.25, 659.25, 783.99, 1046.5, 1318.51, 1567.98].forEach((f, i) =>
+          voice('triangle', f, f, 0.42, 0.14, 0.03 + i * 0.042, 0.008));
+        break;
+    }
+  },
+
+  /** Dramatic "TIME'S UP / PRESS DEADLINE!" gong + brassy finale flourish played right before podium. */
+  matchFinish(): void {
+    if (!ctx || muted) return;
+    // Deep resonant deadline gong + shimmering cymbal crash
+    tone('sine', 125, 34, 0.85, 0.72);
+    hissSweep(1400, 5200, 0.65, 0.3, 0, 0.8);
+    [196, 293.66, 415.3, 587.33, 830.61].forEach((f, i) =>
+      voice('triangle', f, f * 0.99, 1.05 - i * 0.1, 0.17 / (1 + i * 0.22), 0.01, 0.008));
+
+    // Crisp brassy finale flourish
+    const hits: [freqs: number[], delay: number, dur: number][] = [
+      [[261.63, 392.0, 523.25], 0.18, 0.18],
+      [[293.66, 440.0, 587.33], 0.34, 0.18],
+      [[392.0, 493.88, 587.33, 783.99, 1046.5], 0.5, 0.75],
+    ];
+    hits.forEach(([freqs, d, dur]) => {
+      freqs.forEach((f) => {
+        voice('sawtooth', f, f, dur, 0.1, d, 0.018, 2900);
+        voice('triangle', f * 0.5, f * 0.5, dur, 0.1, d, 0.018);
+      });
+    });
+    chord('sine', [1046.5, 1567.98, 2093], 0.55, 0.1, 0.54, 0.04, 0.008);
+  },
 };
 
 // ---------------------------------------------------------------- dynamic procedural background music
@@ -496,6 +579,7 @@ const N = {
 
 let wantedMode: MusicMode = 'none';
 let activeMode: MusicMode = 'none';
+let intense = false;
 let bgmTimer: number | null = null;
 let nextStepAt = 0;
 let stepIdx = 0;
@@ -620,7 +704,7 @@ const DEFEAT_CHORDS = [
 const DEFEAT_BASS = [N.A1, N.F2, N.D2, N.E2];
 
 function stepDuration(mode: MusicMode): number {
-  if (mode === 'battle') return 60 / 134 / 4; // ~134 BPM 16th note
+  if (mode === 'battle') return 60 / (intense ? 148 : 134) / 4; // 134 BPM -> 148 BPM intense 16th note
   if (mode === 'podium') return 60 / 122 / 4; // ~122 BPM 16th note
   if (mode === 'defeat') return 60 / 94 / 4;  // ~94 BPM 16th note
   return 60 / 114 / 4;                        // ~114 BPM 16th note (lobby)
@@ -650,19 +734,21 @@ function scheduleStep(mode: MusicMode, step: number, t: number, sd: number) {
     const leadIdx = step % 32;
     const lead = phrase === 0 ? BATTLE_LEAD_A[leadIdx] : BATTLE_LEAD_B[leadIdx];
 
-    if (beatStep === 0) bgmPad(t, BATTLE_CHORDS[ch], sd * 14.5, 0.055, 1300);
+    if (beatStep === 0) bgmPad(t, BATTLE_CHORDS[ch], sd * 14.5, intense ? 0.068 : 0.055, intense ? 1650 : 1300);
     // Driving octave synth bass
     const bassFreq = beatStep % 2 === 0 ? BATTLE_BASS[ch] : BATTLE_BASS[ch] * 2;
-    bgmTone(t, 'sawtooth', bassFreq, sd * 0.92, beatStep % 2 === 0 ? 0.22 : 0.14, 540, 0.005);
+    bgmTone(t, 'sawtooth', bassFreq, sd * 0.92, beatStep % 2 === 0 ? (intense ? 0.25 : 0.22) : (intense ? 0.17 : 0.14), intense ? 720 : 540, 0.005);
 
     if (lead > 0) {
-      bgmTone(t, 'square', lead, sd * 1.85, 0.085, 1950, 0.006);
+      bgmTone(t, 'square', lead, sd * 1.85, intense ? 0.095 : 0.085, intense ? 2400 : 1950, 0.006);
       bgmTone(t, 'triangle', lead * 0.5, sd * 1.85, 0.065, 1600, 0.006);
     }
-    if (beatStep % 4 === 0) bgmKick(t, 0.44);
-    if (beatStep === 4 || beatStep === 12) bgmSnare(t, 0.21);
-    else if (phrase === 1 && beatStep === 15) bgmSnare(t, 0.11);
-    bgmHat(t, beatStep % 2 === 0 ? 0.045 : 0.078, beatStep === 14);
+    if (beatStep % 4 === 0) bgmKick(t, intense ? 0.48 : 0.44);
+    else if (intense && (beatStep === 10 || beatStep === 14)) bgmKick(t, 0.34);
+    if (beatStep === 4 || beatStep === 12) bgmSnare(t, intense ? 0.24 : 0.21);
+    else if ((phrase === 1 || intense) && beatStep === 15) bgmSnare(t, 0.13);
+    bgmHat(t, beatStep % 2 === 0 ? (intense ? 0.068 : 0.045) : (intense ? 0.105 : 0.078), intense ? (beatStep === 6 || beatStep === 14) : beatStep === 14);
+    if (intense && beatStep % 4 === 2) bgmHat(t + sd * 0.5, 0.06, false);
     return;
   }
 
@@ -718,23 +804,40 @@ function startScheduler() {
 export const bgm = {
   play(mode: MusicMode): void {
     wantedMode = mode;
+    if (mode !== 'battle') intense = false;
     if (mode === 'none') { this.stop(); return; }
     if (!ctx) return;
     if (activeMode !== mode && bgmGain && !muted) {
       bgmGain.gain.cancelScheduledValues(ctx.currentTime);
       bgmGain.gain.setValueAtTime(0.02, ctx.currentTime);
-      bgmGain.gain.setTargetAtTime(0.21, ctx.currentTime, 0.18);
+      bgmGain.gain.setTargetAtTime(BGM_LEVEL, ctx.currentTime, 0.18);
     }
     startScheduler();
+  },
+  setIntense(on: boolean): void {
+    intense = on;
   },
   stop(): void {
     wantedMode = 'none';
     activeMode = 'none';
+    intense = false;
     if (bgmTimer !== null) {
       clearInterval(bgmTimer);
       bgmTimer = null;
     }
   },
 };
+
+// One-time global user gesture unlock so background music always starts reliably.
+if (typeof window !== 'undefined') {
+  const autoUnlock = () => {
+    if (wantedMode === 'none') return;
+    if (!ctx || ctx.state !== 'running') unlockAudio();
+    window.removeEventListener('pointerdown', autoUnlock, true);
+    window.removeEventListener('keydown', autoUnlock, true);
+  };
+  window.addEventListener('pointerdown', autoUnlock, true);
+  window.addEventListener('keydown', autoUnlock, true);
+}
 
 
