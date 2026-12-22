@@ -179,6 +179,7 @@ export class Hero {
   private dash = 0;
   private carry = 0;
   private stun = 0;
+  private clear = 0; // how far a raised two-handed weapon moves aside, so the face stays visible
   private win = 0;
   private dead = -1; // seconds since knocked out, -1 when alive
   private pop = 1;
@@ -188,14 +189,14 @@ export class Hero {
 
   /** `seeThrough` shows a flat silhouette wherever scenery hides the fighter. */
   constructor(readonly i: number, female = false, private baseScale = 1.22, seeThrough = false, closeUp = false) {
-    const key = sculpted.all ? 'ccs-m' : `${COLLEGES[i].id.toLowerCase()}-${female ? 'f' : 'm'}`, model = sculpted.on ? SCULPTS[key] : undefined;
+    const key = `${COLLEGES[i].id.toLowerCase()}-${female ? 'f' : 'm'}`, model = sculpted.on ? SCULPTS[key] : undefined;
     this.look = model ? { ...LOOKS[i], hold: model.hold, ...(model.gripL ? { gripL: model.gripL } : {}) } : LOOKS[i];
     this.b = model ? sculptBones(this.look, model) : makeBones(this.look);
     this.skeleton = new THREE.Skeleton(NAMES.map((n) => this.b[n]));
     if (model) {
       for (const n of ['gunR', 'gunL'] as const) this.skeleton.boneInverses[NAMES.indexOf(n)].identity(); // weapons are modelled around their grip
       this.hipY = this.b.hips.position.y; this.upper = this.b.foreL.position.length(); this.lower = (Math.hypot(...[0, 1, 2].map((k) => model.hand[k] - model.elbow[k]))) * model.scale;
-      this.tiltUp = 0.16; this.wide = 0.86;
+      this.tiltUp = 0.16; this.wide = 0.86; this.clear = model.gripL ? 0.24 : 0;
     }
     this.group.add(this.b.hips);
     this.group.scale.setScalar(baseScale);
@@ -276,10 +277,10 @@ export class Hero {
     leg(b.thighR, b.shinR, -s, -c, -1);
 
     // Weapon, then hands onto its grips
-    const [hx, hy, hz] = look.hold, sway = s * 0.05 * run, up = raise * 0.5 + this.win * 0.55;
+    const [hx, hy, hz] = look.hold, sway = s * 0.05 * run, up = raise * (0.5 - this.clear) + this.win * 0.55;
     const pull = this.recoil * this.recoil * look.kick;
     const place = (g: THREE.Bone, side: number, kick: number) => {
-      g.position.set(hx * side + sway * 0.4 - side * this.win * Math.max(0, this.wide + hx), hy + Math.abs(c) * 0.04 * run + up + breath * 0.012, hz - kick * 0.28 - up * 0.25);
+      g.position.set(hx * side + sway * 0.4 - side * (this.win * Math.max(0, this.wide + hx) + raise * this.clear), hy + Math.abs(c) * 0.04 * run + up + breath * 0.012, hz - kick * 0.28 - up * 0.25);
       g.rotation.set(-kick * 0.35 - raise * 0.9 - this.win * 1.1 + this.stun * 0.5 + this.dash * 0.2, 0, side * raise * 0.2);
     };
     place(b.gunR, 1, pull);

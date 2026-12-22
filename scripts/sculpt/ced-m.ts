@@ -1,248 +1,140 @@
-import { band, blend, both, bump, cap, cut, discX, ell, frontZ, inflate, lerp, loft, rbox, skin, slab, smooth, strand, tilt, union, type F, type Solid, type V3 } from './sdf.ts';
+import { band, blend, both, bump, cap, cut, discX, ell, frontZ, inflate, leaf, lerp, loft, rbox, slab, smooth, strand, tilt, turnY, union, type F, type Solid } from './sdf.ts';
 import type { Decal, Part, Sculpt } from './mesh.ts';
-import { addBoots, addCurvedPauldron, addHands, addHead, addHollowCollar, addKneePad, addPants, makeBuilder, makeHairHelpers, makeWeaponHelper } from './parts.ts';
+import { makeBuilder, makeWeaponHelper } from './parts.ts';
+import { brushes } from './sheet.ts';
 
-const CX = 179, BACK = 895, AZ = 671, SOLE = 703, SCALE = 0.0051;
-const B = makeBuilder(CX, BACK, AZ, false);
-const { add, pair, x0 } = B;
+// The reference for sheet-painted fighters: every width below is measured with tools/trace.py and tools/grid.py, and the surface paint comes from the sheet.
+const CX = 180, BACK = 895, AZ = 671, SOLE = 703, SCALE = 0.0053;
+const B = makeBuilder(CX, BACK, AZ), { add, pair, x0 } = B, { front, side, back } = brushes('ced-m', CX, AZ, BACK);
 
-const SKIN = '#dfa16e', HAIR = '#3b2920', HAIR2 = '#50392c', HAIR_DK = '#2a1d16';
-const WHITE = '#f1f4f9', WHITE_SH = '#d6deec';
-const NAVY = '#1c335e', NAVY_DK = '#11203d', NAVY_LT = '#2c4f8a', PANTS = '#243048';
-const GOLD = '#d4af37', GOLD_DK = '#a68222', CYAN = '#24d8ff', CYAN_LT = '#b2f6ff';
-const LEATHER = '#5d412d', LEATHER_DK = '#412c1e', STEEL = '#8f9eb2', GUN_DK = '#243147';
+const SKIN = '#d99a68', HAIR = '#3b2c25', WHITE = '#dcdde4', SHADE = '#b9bccb', NAVY = '#2e4263', NAVY_DK = '#1c2740', NAVY_LT = '#4c6189', PANTS = '#2b3446';
+const GOLD = '#c39a4e', CYAN = '#24d8ff', CYAN_LT = '#d5fbff', LEATHER = '#54433a', STEEL = '#8f9eb2', GUN_DK = '#243147';
+const armW = B.armW(306, 380), legW = B.legW(474, 552), pantsW = B.pantsW(474, 552);
 
-const armW = B.armW(304, 376);
-const legW = B.legW(472, 550);
-const pantsW = B.pantsW(472, 550);
-
-// ---------------------------------------------------------------- head (warm closed smile) & 16+ voluminous swept dark-brown hair clumps
-addHead(B, {
-  cx: CX, axisZ: AZ, chinY: 271, neckBotY: 304, headH: 98, eyeY: 225, smile: 'closed',
-  skin: SKIN, irisDark: '#26140c', irisMid: '#5a321a', irisLight: '#945e38', browColor: '#2d1e16',
-});
-
-const hairline: F = (x, y, z) => {
-  const u = x0(x), line = u < 24 ? 196 + (u / 24) * 5 : lerp(201, 224, smooth(24, 38, u));
-  return z > AZ + 8 ? Math.min((y - line) * 0.9, 40) : Math.max(y - lerp(254, 224, smooth(AZ - 28, AZ + 8, z)), -40);
-};
-const mane = both(loft([
-  [156, CX, 22, AZ - 28, AZ + 40], [170, CX, 39, AZ - 42, AZ + 56], [188, CX, 46, AZ - 48, AZ + 58],
-  [210, CX, 47, AZ - 48, AZ + 57], [230, CX, 44, AZ - 46, AZ + 52], [248, CX, 37, AZ - 38, AZ + 42],
-  [262, CX, 28, AZ - 28, AZ + 28],
-], 6), { f: hairline }, 5);
-const { lock, drape } = makeHairHelpers(CX, AZ, mane, [CX, 206, AZ]);
-const lk = lock(0.52, 1);
-
-// 16 voluminous swept clumps matching ced-m.jpg (parted right-of-center, sweeping up & viewer-left with spiky layered crown)
-const locksA: Solid[] = [
-  // Tall swept hero quiff sweeping up & to viewer's left (-x)
-  lk([CX + 10, 190, AZ + 44, 10], [CX - 10, 172, AZ + 36, 21], [CX - 30, 162, AZ + 20, 18], [CX - 46, 158, AZ + 6, 0]),
-  // Upper-right flared crest tuft
-  lk([CX + 14, 190, AZ + 42, 10], [CX + 30, 176, AZ + 28, 17], [CX + 46, 172, AZ + 12, 12], [CX + 56, 172, AZ - 2, 0]),
-  // Center-back crown sweep
-  lk([CX + 2, 182, AZ + 20, 12], [CX - 4, 164, AZ - 8, 21], [CX - 8, 166, AZ - 36, 15], [CX - 12, 174, AZ - 54, 0]),
-  // Left-side layered flare
-  lk([CX - 22, 198, AZ + 40, 10], [CX - 44, 192, AZ + 24, 16], [CX - 56, 194, AZ + 8, 11], [CX - 62, 200, AZ - 6, 0]),
-  // Right-side layered flare
-  lk([CX + 22, 198, AZ + 40, 10], [CX + 44, 194, AZ + 22, 15], [CX + 56, 200, AZ + 6, 10], [CX + 60, 210, AZ - 8, 0]),
-  // Swept center-left forehead bang
-  lk([CX + 8, 190, AZ + 48, 9.5], [CX - 6, 200, AZ + 54, 12], [CX - 16, 212, AZ + 54, 8], [CX - 22, 224, AZ + 50, 0]),
-  // Swept right forehead bang
-  lk([CX + 12, 190, AZ + 48, 9], [CX + 26, 200, AZ + 52, 12], [CX + 34, 214, AZ + 48, 8], [CX + 34, 228, AZ + 42, 0]),
-  // Rear-left upper crown clump
-  lk([CX - 12, 184, AZ + 14, 11], [CX - 30, 174, AZ - 12, 18], [CX - 40, 182, AZ - 34, 12], [CX - 44, 194, AZ - 48, 0]),
+// ---------------------------------------------------------------- head
+const skull = loft([[172, CX, 18, 652, 690], [190, CX, 26.5, 640, 703], [206, CX, 28, 638, 706], [222, CX, 28, 640, 708], [234, CX, 27.5, 643, 705.5], [246, CX, 25.5, 652, 705], [255, CX, 20.5, 662, 704], [262, CX, 14, 672, 703], [268, CX, 7, 682, 699]], 4);
+const face = blend(5, cut(cut(skull, ell([CX - 14.5, 228, 712], [9, 6, 6]), 5), ell([CX + 14.5, 228, 712], [9, 6, 6]), 5),
+  cap([CX, 228, 703.5], [CX, 239, 707.5], 2, 3), ell([CX, 241.5, 707.5], [5, 3.6, 5]), ell([CX, 251, 703], [9, 3, 4]), ell([CX, 263, 698], [7, 4.5, 5.5]));
+const faceArt = [
+  front([150, 198, 210, 271], { min: 0.5, scale: 6, trim: 1.8, fade: 2, clip: [[[165, 207], [180, 203], [202, 202], [207, 213], [207, 232], [204, 248], [197, 259], [188, 266], [180, 268.5], [171, 266], [161, 257], [155, 246], [152, 232], [152, 214], [158, 207], [163, 215]]] }),
 ];
-const locksB: Solid[] = [
-  // Highest central cowlick spike
-  lk([CX + 6, 188, AZ + 40, 10], [CX, 166, AZ + 22, 22], [CX - 4, 154, AZ + 2, 16], [CX - 8, 148, AZ - 16, 0]),
-  // High right-back swept peak
-  lk([CX + 12, 186, AZ + 36, 10], [CX + 22, 168, AZ + 14, 19], [CX + 30, 162, AZ - 10, 14], [CX + 36, 160, AZ - 28, 0]),
-  // Mid-left temple sweep
-  lk([CX - 16, 196, AZ + 44, 10], [CX - 36, 202, AZ + 26, 16], [CX - 48, 214, AZ + 10, 11], [CX - 54, 228, AZ - 4, 0]),
-  // Mid-right temple sweep
-  lk([CX + 18, 196, AZ + 44, 9.5], [CX + 36, 204, AZ + 26, 15], [CX + 48, 216, AZ + 10, 10], [CX + 52, 230, AZ - 4, 0]),
-  // Soft forehead parting fill tuft
-  lk([CX + 8, 192, AZ + 49, 8.5], [CX + 4, 202, AZ + 54, 11], [CX + 2, 214, AZ + 54, 7.5], [CX, 224, AZ + 51, 0]),
-  // Left cheek-framing bang lock
-  lk([CX - 10, 194, AZ + 48, 9], [CX - 28, 206, AZ + 48, 12], [CX - 38, 220, AZ + 42, 8], [CX - 42, 234, AZ + 34, 0]),
-  // Rear-right upper crown clump
-  lk([CX + 14, 184, AZ + 12, 11], [CX + 30, 176, AZ - 14, 17], [CX + 40, 184, AZ - 34, 12], [CX + 44, 196, AZ - 48, 0]),
-  // Lower-back swept nape plume
-  lk([CX, 188, AZ - 4, 12], [CX + 6, 184, AZ - 32, 18], [CX + 8, 196, AZ - 48, 13], [CX + 6, 210, AZ - 56, 0]),
+add(face, SKIN, 'head', { step: 1.1, rough: 0.62, err: 0.16, errLo: 1.2, decals: faceArt });
+pair(cut(ell([CX + 30.5, 233, 661], [6, 12, 9]), ell([CX + 37, 232, 663], [4, 7, 5]), 2), SKIN, () => 'head', { step: 1.1, rough: 0.62, decals: [side([650, 219, 674, 247], { min: 0.9, scale: 4, clip: [[[656, 226], [662, 221], [669, 225], [671, 233], [669, 243], [664, 244], [657, 237]]] })] });
+add(loft([[246, CX, 18, 650, 690], [262, CX, 18.5, 648, 692], [276, CX, 20, 646, 692]], 3), SKIN, (_x, y) => ['chest', 'head', smooth(276, 256, y)], { step: 1.5, rough: 0.65 });
+
+// ---------------------------------------------------------------- hair: a cap that fills the drawn outline, then one clump for each drawn spike
+const hairArt = [
+  front([128, 156, 228, 240], { trim: 2.6, scale: 5, clip: [[[128, 160], [224, 160], [224, 214], [213, 236], [207, 220], [205, 206], [200, 200], [168, 200], [165, 213], [161, 209], [155, 212], [152, 232], [146, 224], [128, 216]]] }),
+  back([846, 156, 946, 262], { trim: 2.6, scale: 4, clip: [[[846, 156], [946, 156], [946, 222], [926, 222], [917, 250], [872, 250], [863, 222], [846, 222]]] }),
+  side([618, 156, 724, 262], { trim: 2.6, scale: 4, clip: [[[620, 160], [722, 160], [716, 214], [709, 202], [698, 214], [694, 206], [684, 212], [677, 222], [675, 234], [671, 233], [669, 224], [662, 221], [656, 226], [656, 238], [660, 245], [651, 254], [640, 250], [620, 224]]] }),
 ];
-// 12 back drapes smoothing the crown into the nape
-for (let k = 0; k < 12; k++) (k % 2 ? locksA : locksB).push(drape((k / 11 - 0.5) * 3.2, 176, 226 - (k % 3) * 4, 13, 0.8));
-add(inflate(mane, -1), HAIR_DK, 'head', { step: 1.6, rough: 0.8 });
-add(union(...locksA), HAIR, 'head', { step: 1.15, rough: 0.5 });
-add(union(...locksB), HAIR2, 'head', { step: 1.15, rough: 0.46 });
+const hairline: F = (x, y, z) => { const u = x0(x); return z > 682 ? y - lerp(200, 208, smooth(14, 27, u)) : y - lerp(252, 234, smooth(648, 672, z)); };
+const capHair = both(loft([[169, CX, 14, 656, 694], [176, CX, 26, 645, 704], [187, CX, 33, 638, 711], [200, CX, 34.5, 636, 711.5], [214, CX, 33, 636, 708], [230, CX, 30, 640, 700], [246, CX, 23, 648, 688], [256, CX, 17, 653, 676]], 4), { f: hairline }, 3);
+const lk = (...p: [number, number, number, number][]) => leaf(p, [CX, 212, 671], 0.55, 8, 1);
+const mop = union(capHair,
+  lk([188, 184, 700, 8], [180, 173, 690, 10], [174, 169, 680, 7], [170, 164, 672, 0]), lk([190, 188, 702, 8], [201, 178, 692, 9], [200, 172, 682, 6], [193, 166, 676, 0]),
+  lk([180, 184, 698, 9], [163, 176, 684, 11], [155, 174, 668, 7], [149, 170, 652, 0]), lk([172, 188, 700, 9], [154, 184, 686, 11], [146, 186, 668, 7], [136, 184, 652, 0]),
+  lk([168, 192, 702, 9], [152, 194, 690, 11], [144, 199, 676, 7], [132, 201, 664, 0]), lk([160, 198, 698, 7], [150, 205, 682, 8], [145, 209, 670, 6], [137, 213, 660, 0]),
+  lk([190, 190, 703, 8], [207, 190, 690, 10], [214, 193, 676, 7], [221, 194, 664, 0]), lk([194, 196, 702, 7], [209, 199, 688, 8], [214, 204, 676, 6], [220, 210, 668, 0]),
+  lk([186, 190, 706, 8], [172, 194, 711, 8], [165, 204, 710, 5.5], [164, 215, 706, 0]), lk([188, 190, 706, 7], [198, 194, 711, 7], [204, 201, 710, 5], [207, 212, 706, 0]), lk([180, 188, 706, 8], [186, 194, 713, 7], [194, 200, 713, 4], [198, 205, 711, 0]),
+  lk([180, 180, 664, 11], [178, 182, 646, 11], [176, 187, 636, 7], [172, 190, 627, 0]), lk([190, 188, 656, 10], [194, 196, 642, 10], [196, 204, 634, 6], [198, 210, 626, 0]), lk([168, 188, 656, 10], [164, 198, 641, 10], [162, 206, 634, 6], [160, 213, 626, 0]), lk([180, 194, 648, 10], [181, 205, 637, 9], [182, 214, 633, 5], [183, 222, 631, 0]));
+add(mop, HAIR, 'head', { step: 1.1, rough: 0.55, err: 0.24, errLo: 1.6, decals: hairArt, guide: capHair });
 
-// ---------------------------------------------------------------- torso (white scholar jacket + navy turtleneck + 3D Sidlak starlight crest + harness)
-const starPoly = (cx: number, cy: number, rx: number, ry: number, waist: number): [number, number][] => [
-  [cx, cy - ry], [cx + waist, cy - waist * 1.15], [cx + rx, cy], [cx + waist, cy + waist * 1.15],
-  [cx, cy + ry], [cx - waist, cy + waist * 1.15], [cx - rx, cy], [cx - waist, cy - waist * 1.15],
-];
-const starSvg = (x: number, y: number, s: number) => `
-  <radialGradient id="sg"><stop offset="0" stop-color="${CYAN}" stop-opacity=".65"/><stop offset="1" stop-color="${CYAN}" stop-opacity="0"/></radialGradient>
-  <circle cx="${x}" cy="${y}" r="${34 * s}" fill="url(#sg)"/>
-  <polygon points="${starPoly(x, y, 27 * s, 36 * s, 8.5 * s).map((p) => p.join(',')).join(' ')}" fill="${GOLD}" stroke="${NAVY_DK}" stroke-width="${2.4 * s}" stroke-linejoin="round"/>
-  <polygon points="${starPoly(x, y, 18 * s, 25 * s, 5.2 * s).map((p) => p.join(',')).join(' ')}" fill="${CYAN}" stroke="${GOLD_DK}" stroke-width="${1.2 * s}"/>
-  <polygon points="${starPoly(x, y, 10 * s, 14 * s, 2.8 * s).map((p) => p.join(',')).join(' ')}" fill="${CYAN_LT}"/>`;
+// ---------------------------------------------------------------- jacket
+const torso = loft([[270, CX, 27, 646, 688], [280, CX, 42, 634, 693], [292, CX, 55, 629, 697], [312, CX, 56, 627, 703], [340, CX, 52, 627, 709], [370, CX, 50, 628, 710], [400, CX, 52, 629, 711], [414, CX, 53, 630, 711], [434, CX, 51, 632, 708]], 4);
+add(torso, WHITE, 'chest', { step: 1.4, rough: 0.6, err: 0.26, decals: [
+  front([122, 268, 238, 436], { min: 0.6, scale: 3, hide: [[[60, 380], [126, 380], [126, 440], [60, 440]]], clip: [[[158, 262], [202, 262], [214, 272], [212, 300], [232, 306], [233, 436], [128, 436], [126, 320], [134, 280], [148, 272]]] }),
+  back([838, 268, 952, 432], { min: 0.6, scale: 3, clip: [[[862, 266], [930, 266], [944, 282], [956, 300], [954, 312], [948, 330], [949, 432], [861, 432], [866, 330], [868, 300]]] }),
+] });
+const ring = loft([[250, CX, 45, 636, 706], [270, CX, 41, 634, 700], [292, CX, 37, 630, 694]], 1);
+const lip: F = (_x, y, z) => 253 + Math.max(0, z - 638) * 0.36 - y, gap: F = (x, y, z) => (z > 676 ? lerp(24, 6, smooth(258, 292, y)) - x0(x) : -9);
+add(both(cut(ring, inflate(ring, -4)), { f: (x, y, z) => Math.max(lip(x, y, z), gap(x, y, z)) }, 2), WHITE, 'chest', { step: 1.1, rough: 0.6, errLo: 1, decals: [
+  front([130, 250, 230, 296], { min: 1.6, fade: 2, scale: 4, clip: [[[157, 253], [160, 262], [161, 280], [168, 294], [150, 280], [133, 270], [144, 258]], [[203, 253], [200, 262], [199, 280], [192, 294], [210, 280], [226, 270], [215, 258]]] }),
+  back([850, 250, 940, 292], { min: 1.8, scale: 3 })] });
+add(loft([[260, CX, 20, 648, 693], [276, CX, 21, 646, 695], [300, CX, 24, 646, 697]], 2), NAVY, 'chest', { step: 1.4, rough: 0.85, });
 
-const chestStar: Decal = { view: 'front', rect: [CX - 38, 306, CX + 38, 392], glow: true, scale: 5, svg: starSvg(CX, 348, 0.98) };
-const backStar: Decal = { view: 'back', rect: [BACK - 34, 298, BACK + 34, 376], glow: true, scale: 5, svg: starSvg(BACK, 336, 0.88) };
+// The star stands off the jacket front and back.
+const star = (cx: number, cy: number, up: number, down: number, w: number, waist: number): [number, number][] => [[cx, cy - up], [cx + waist, cy - waist], [cx + w, cy], [cx + waist, cy + waist], [cx, cy + down], [cx - waist, cy + waist], [cx - w, cy], [cx - waist, cy - waist]];
+const onJacket = (p: [number, number][], out: number, lo: number, hi: number): Solid => both(slab(p, 'z', lo, hi, 0.8), { f: (x, y, z) => Math.abs(torso.f(x, y, z)) - out });
+add(onJacket(star(CX, 335, 36, 38, 28, 10), 3, 690, 722), GOLD, 'chest', { step: 0.9, rough: 0.35, metal: 0.4, errLo: 0.9, decals: [front([150, 296, 210, 376], { min: 0.8, scale: 4 })] });
+add(onJacket(star(CX, 334, 20, 21, 18, 4.5), 4.6, 690, 724), CYAN, 'chest', { step: 0.8, glow: 0.9, errLo: 0.8 });
+add(onJacket(star(CX, 334, 13, 13, 11, 2.8), 5.4, 690, 725), CYAN_LT, 'chest', { step: 0.8, glow: 1, far: false });
+add(onJacket(star(CX, 321, 33, 42, 26, 8), 2.8, 612, 640), GOLD, 'chest', { step: 0.9, rough: 0.35, metal: 0.4, errLo: 0.9, decals: [back([866, 286, 924, 366], { min: 0.8, scale: 4 })] });
+add(onJacket(star(CX, 320, 16, 16, 15, 4), 4.2, 612, 640), CYAN, 'chest', { step: 0.8, glow: 0.9, errLo: 0.8 });
+const hem = loft([[412, CX, 54.5, 628, 713], [434, CX, 52.5, 630, 710]], 2);
+add(cut(hem, inflate(hem, -5)), NAVY, 'chest', { step: 1.3, rough: 0.75, errLo: 1.1, decals: [front([122, 410, 238, 437], { min: 0.8, scale: 3, hide: [[[60, 400], [128, 400], [128, 440], [60, 440]]] }), back([838, 410, 952, 432], { min: 0.8, scale: 3, clip: [[[861, 410], [952, 410], [952, 432], [861, 432]]] })] });
+// Harness straps are raised so they catch light; their paint is the jacket's.
+const strapArt = [front([122, 268, 238, 372], { min: 0.6, scale: 3, clip: [[[140, 274], [150, 280], [146, 300], [142, 336], [131, 356], [126, 340], [130, 306]], [[221, 300], [229, 304], [236, 340], [231, 356], [220, 338], [215, 306]]] })];
+pair(band(torso, 2.4, (x, y, z) => Math.max(Math.abs(x - lerp(222, 229, smooth(290, 350, y))) - 6.5, 282 - y, y - 352, 676 - z)), NAVY_DK, () => 'chest', { step: 1.1, rough: 0.65, errLo: 1, decals: strapArt });
+pair(cut(rbox([CX + 44, 316, frontZ(torso, CX + 44, 316) + 2.6], [8, 7, 2.6], 1.4), rbox([CX + 44, 316, 700], [5, 4, 20], 1)), GOLD, () => 'chest', { step: 0.9, rough: 0.3, metal: 0.5 });
 
-// Dark-navy inner turtleneck visible at V-neck
-const inner = loft([
-  [268, CX, 24, AZ - 22, AZ + 24], [292, CX, 29, AZ - 26, AZ + 28],
-  [322, CX, 46, AZ - 30, AZ + 33], [382, CX, 47, AZ - 30, AZ + 35], [430, CX, 46, AZ - 30, AZ + 34],
-], 4);
-add(inner, NAVY_DK, 'chest', { step: 1.7, rough: 0.86 });
-
-// White scholar jacket with cloth bump folds and V-neck opening above the chest star
-const folds: F = (x, y, z) => 0.85 * Math.sin(y * 0.22 + Math.sin(x * 0.07 + z * 0.05) * 2) * smooth(312, 408, y);
-const coat = loft([
-  [284, CX, 31, AZ - 30, AZ + 26], [302, CX, 55, AZ - 38, AZ + 36], [344, CX, 56, AZ - 40, AZ + 40],
-  [392, CX, 55, AZ - 39, AZ + 41], [420, CX, 52, AZ - 37, AZ + 39],
-], 5);
-const vneck: F = (x, y, z) => Math.max(x0(x) - lerp(22, 3, smooth(282, 326, y)), y - 326, AZ + 6 - z);
-const shell = bump(cut(coat, { f: vneck }, 2), folds);
-add(cut(shell, { f: inflate(coat, -5).f }, 1), WHITE, 'chest', { step: 1.6, rough: 0.56, err: 0.34, decals: [chestStar, backStar] });
-
-// Dark-navy upper-back shoulder yoke (matches ced-m BACK view)
-add(band(coat, 1.3, (x, y, z) => Math.max(284 - y, y - lerp(332, 316, smooth(0, 48, x0(x))), z - (AZ - 6)), 2), NAVY, 'chest', { step: 1.35, rough: 0.55, errLo: 1.1 });
-
-// 3D Sculpted Glowing Sidlak 4-Point Starlight Crest on chest (tight-bounded raised dark-navy bevel + gold frame + glowing cyan crystal star)
-const onCoat = (shape: Solid, out: number, depth = 3): Solid => both(shape, skin(inflate(coat, out), out + depth), 0.8);
-const frontStarAt = (rx: number, ry: number, waist: number) => slab(starPoly(CX, 348, rx, ry, waist), 'z', AZ + 22, AZ + 48, 0.9);
-add(onCoat(frontStarAt(28, 37, 9.5), 2.0, 3), NAVY_DK, 'chest', { step: 1.05, rough: 0.45, errLo: 1.1 });
-add(onCoat(frontStarAt(25, 34, 8.2), 3.2, 3), GOLD, 'chest', { step: 1.0, rough: 0.3, metal: 0.55, errLo: 1.0 });
-add(onCoat(frontStarAt(16.5, 23, 5.0), 4.3, 2.5), CYAN, 'chest', { step: 0.95, glow: 0.95, rough: 0.14, errLo: 1.0 });
-add(onCoat(frontStarAt(9, 13, 2.6), 5.1, 2), CYAN_LT, 'chest', { step: 0.9, glow: 1.0, rough: 0.1, far: false });
-
-// Subtle raised 3D Back Sidlak Starlight Crest
-const backStarAt = (rx: number, ry: number, waist: number) => slab(starPoly(CX, 336, rx, ry, waist), 'z', AZ - 48, AZ - 22, 0.9);
-add(onCoat(backStarAt(21, 29, 7.0), 2.2, 2.5), GOLD, 'chest', { step: 1.1, rough: 0.32, metal: 0.5, errLo: 1.2 });
-add(onCoat(backStarAt(13.5, 19, 4.2), 3.1, 2.5), CYAN, 'chest', { step: 1.05, glow: 0.92, rough: 0.15, errLo: 1.2 });
-
-// Hollow white stand-up collar with gold edge trim + V-neck gold piping + center seam
-addHollowCollar(B, 266, 304, 44, 34, WHITE, WHITE_SH, GOLD);
-pair(strand([
-  [CX + 21, 286, frontZ(coat, CX + 21, 286) + 0.8, 2.0],
-  [CX + 13, 305, frontZ(coat, CX + 13, 305) + 0.8, 1.9],
-  [CX + 5, 323, frontZ(coat, CX + 5, 323) + 0.8, 1.8],
-]), GOLD, () => 'chest', { step: 0.95, rough: 0.32, metal: 0.5, errLo: 1.4 });
-// Center vertical navy & gold placket seam below chest star
-add(strand([378, 394, 412, 428].map((y) => [CX, y, frontZ(coat, CX, Math.min(y, 418)) + 0.8, 2.1] as [number, number, number, number])), NAVY, 'chest', { step: 1.0, rough: 0.55, errLo: 1.4 });
-add(strand([378, 394, 412].map((y) => [CX, y, frontZ(coat, CX, y) + 1.4, 1.1] as [number, number, number, number])), GOLD, 'chest', { step: 0.95, rough: 0.32, metal: 0.5, far: false });
-
-// Navy-and-white ribbed hem + slanted navy pocket trim
-const hem = bump(loft([[414, CX, 53.5, AZ - 38, AZ + 40], [431, CX, 51, AZ - 36, AZ + 38]], 2), (x, _y, z) => 0.45 * Math.sin(Math.atan2(x - CX, z - AZ) * 28), 1);
-add(cut(hem, inflate(hem, -5)), NAVY, 'chest', { step: 1.4, rough: 0.7 });
-pair(band(hem, 1.0, (x, y, z) => Math.max(Math.abs(x - (CX + 19)) - 8.5, 415 - y, y - 431, AZ + 14 - z), 2), WHITE, () => 'chest', { step: 1.25, rough: 0.72, errLo: 1.0 });
-for (const s of [-1, 1]) {
-  add(both(tilt(rbox([CX + s * 34, 396, AZ + 32], [2.8, 14.5, 22], 1.4), CX + s * 34, 396, s * -0.46), inflate(shell, 1.4), 0.6), NAVY, 'chest', { step: 1.05, rough: 0.55, errLo: 0.9 });
-}
-
-// Crossed dark-navy & leather shoulder harness straps with brass/gold buckles (front AND back!)
-// Front upper vertical shoulder straps descending from shoulders toward chest star
-pair(band(coat, 2.3, (x, y, z) => Math.max(Math.abs(x - (CX + 35) + (y - 294) * 0.14) - 5.2, 286 - y, y - 344, AZ - 4 - z), 2), NAVY_DK, () => 'chest', { step: 1.3, rough: 0.62, errLo: 1.1 });
-// Front diagonal lower harness straps angling from chest star out to lower side ribs
-pair(band(coat, 2.3, (x, y, z) => Math.max(Math.abs((y - 364) - (x - (CX + 22)) * 0.62) - 5.0, CX + 14 - x, x - (CX + 56), AZ - 16 - z), 2), NAVY_DK, () => 'chest', { step: 1.3, rough: 0.62, errLo: 1.1 });
-// Leather strap backing tabs + hollowed 3D brass/gold rectangular buckles on front shoulder straps + lower strap keepers
-const bkz = frontZ(coat, CX + 32, 318) + 2.6;
-pair(rbox([CX + 32, 322, bkz - 0.8], [4.6, 8.5, 2.2], 1.2), LEATHER, () => 'chest', { step: 1.0, rough: 0.72, far: false });
-pair(cut(rbox([CX + 32, 318, bkz], [7.2, 6.4, 2.4], 1.5), rbox([CX + 32, 318, bkz], [4.2, 3.4, 8], 0.8)), GOLD, () => 'chest', { step: 0.9, rough: 0.28, metal: 0.58 });
-pair(rbox([CX + 32, 318, bkz + 0.8], [6.4, 1.3, 1.4], 0.5), GOLD_DK, () => 'chest', { step: 0.85, rough: 0.3, metal: 0.55, far: false });
-const kpz = frontZ(coat, CX + 33, 371) + 2.4;
-pair(tilt(rbox([CX + 33, 371, kpz], [3.6, 6.2, 2.4], 1.1), CX + 33, 371, -0.52), GOLD, () => 'chest', { step: 0.95, rough: 0.3, metal: 0.55, far: false });
-// Back crossed X-harness straps meeting the back starlight crest
-pair(band(coat, 2.3, (x, y, z) => Math.max(Math.abs((y - 334) + (x - CX) * 0.88) - 5.2, CX - 2 - x, 286 - y, y - 338, z - (AZ - 6)), 2), NAVY_DK, () => 'chest', { step: 1.35, rough: 0.62, errLo: 1.1 });
-pair(band(coat, 2.3, (x, y, z) => Math.max(Math.abs((y - 340) - (x - CX) * 0.82) - 5.2, CX - 2 - x, 336 - y, y - 392, z - (AZ - 6)), 2), NAVY_DK, () => 'chest', { step: 1.35, rough: 0.62, errLo: 1.1 });
-
-// ---------------------------------------------------------------- asymmetrical flowing white half-cape (hero's LEFT shoulder, weighted to 'back' bone!)
-// Sculpted thin curved fabric sheet with cloth fold waves flaring gracefully outward & back
-const capeTop = 282, capeBot = 468;
-const capeSheet: Solid = {
+// ---------------------------------------------------------------- half cape on the hero's left shoulder
+const cape: Solid = {
   f: (x, y, z) => {
-    const t = smooth(capeTop, capeBot, y);
-    const xIn = lerp(CX + 22, CX + 14, t);
-    const xOut = lerp(CX + 58, CX + 112, t);
-    const u = Math.max(0, Math.min(1, (x - xIn) / Math.max(1, xOut - xIn)));
-    const zMid = lerp(AZ - 22, AZ - 68, t) + u * lerp(18, 22, t) - Math.sin(u * Math.PI) * lerp(4, 14, t);
-    const th = lerp(5.2, 4.6, t);
-    const yEnd = capeBot - (1 - u) * 14 - Math.sin(u * Math.PI * 2.5) * 4;
-    const dSheet = (Math.abs(z - zMid) - th) * 0.78;
-    const dEdge = Math.max(capeTop - y, y - yEnd, xIn - x, x - xOut);
-    return Math.min(Math.max(dSheet, dEdge), 0) + Math.hypot(Math.max(dSheet, 0), Math.max(dEdge, 0));
+    const t = smooth(276, 462, y), a = lerp(214, 213, t), b = lerp(262, 300, t), u = Math.max(0, Math.min(1, (x - a) / (b - a)));
+    const mid = lerp(626, 588, t ** 1.4) - Math.sin(u * Math.PI) * lerp(3, 12, t) + u * lerp(14, 16, t) + 3.4 * t * Math.sin(u * 15), end = lerp(462, 442, u) + 3 * Math.sin(u * 9), d = (Math.abs(z - mid) - 1.6) * 0.72, e = Math.max(276 - y, y - end, a - x, x - b);
+    return Math.min(Math.max(d, e), 0) + Math.hypot(Math.max(d, 0), Math.max(e, 0)) - 0.6;
   },
-  b: [CX + 6, capeTop - 6, AZ - 90, CX + 122, capeBot + 10, AZ + 16],
+  b: [205, 270, 560, 308, 470, 645],
 };
-const capeWaves: F = (x, y, z) => {
-  const t = smooth(capeTop + 14, capeBot - 10, y);
-  return (1.15 * Math.sin((x - CX) * 0.19 - y * 0.03) + 0.55 * Math.cos((x - CX) * 0.34 + z * 0.08)) * t;
-};
-// Draped shoulder cowl anchor merging into left collar + flowing pleated half-cape
-const capeCowl = loft([
-  [276, CX + 34, 18, AZ - 30, AZ + 18],
-  [290, CX + 44, 24, AZ - 36, AZ + 16],
-  [306, CX + 50, 22, AZ - 40, AZ + 4],
-], 4);
-add(bump(blend(6, capeSheet, capeCowl), capeWaves, 2), WHITE, 'back', { step: 1.5, rough: 0.66, err: 0.34 });
-// Gold & navy circular shoulder clasp pin at the left collar
-const pinPos: V3 = [CX + 33, 286, AZ + 22];
-add(ell(pinPos, [6.4, 6.4, 3.6]), GOLD, 'chest', { step: 0.9, rough: 0.28, metal: 0.58 });
-add(ell([pinPos[0], pinPos[1], pinPos[2] + 2.2], [3.6, 3.6, 2.0]), NAVY, 'chest', { step: 0.85, rough: 0.35, far: false });
+const cowl = loft([[271, 226, 14, 636, 684], [282, 238, 25, 626, 694], [294, 243, 25, 622, 692], [304, 246, 22, 622, 676]], 4);
+add(blend(5, cape, cowl), WHITE, 'back', { step: 1.3, rough: 0.7, err: 0.26, errLo: 1.6, decals: [
+  back([764, 268, 872, 466], { min: 0.4, clip: [[[840, 268], [868, 300], [868, 312], [862, 330], [857, 462], [810, 445], [770, 462], [764, 440], [800, 370], [806, 330], [818, 290]]] }),
+  front([210, 268, 268, 306], { min: 0.8, scale: 3, clip: [[[214, 268], [240, 278], [256, 284], [262, 298], [240, 297], [226, 305], [212, 302], [210, 290]]] }),
+  front([210, 306, 304, 460], { min: 0.4, clip: [[[234, 360], [250, 400], [252, 440], [236, 448]]] }), side([606, 270, 696, 306], { clip: [[[640, 256], [684, 268], [660, 274], [642, 274]]] })] });
+add(ell([219, 293, frontZ(cowl, 219, 293) + 0.6], [6, 6, 3]), STEEL, 'back', { step: 0.8, rough: 0.35, metal: 0.5 });
 
-// ---------------------------------------------------------------- arms, curved navy/gold pauldrons w/ glowing cyan star, elbow pads, cuffs & leather gloves
-const sleeve = bump(loft([
-  [298, CX + 54, 14, AZ - 24, AZ + 14], [316, CX + 63, 20.5, AZ - 28, AZ + 18],
-  [352, CX + 72, 20.5, AZ - 28, AZ + 18], [388, CX + 77, 20.5, AZ - 26, AZ + 18], [422, CX + 79, 17, AZ - 22, AZ + 16],
-], 5), (x, y, z) => 1.0 * Math.sin(y * 0.3 + x * 0.1 + Math.sin(z * 0.12) * 1.5) * (smooth(354, 386, y) + 0.3));
-pair(sleeve, WHITE, armW, { step: 1.55, rough: 0.62 });
-
-// Curved navy-and-gold shoulder armor pauldrons with glowing cyan star emblems!
-const pauldronStar: Decal = {
-  view: 'side', rect: [AZ - 28, 286, AZ + 20, 336], glow: true, scale: 5,
-  svg: `<radialGradient id="psg"><stop offset="0" stop-color="${CYAN}" stop-opacity=".7"/><stop offset="1" stop-color="${CYAN}" stop-opacity="0"/></radialGradient>
-    <circle cx="${AZ - 4}" cy="312" r="18" fill="url(#psg)"/>
-    <polygon points="${starPoly(AZ - 4, 312, 13.5, 16, 4.2).map((p) => p.join(',')).join(' ')}" fill="${CYAN}"/>
-    <polygon points="${starPoly(AZ - 4, 312, 7.5, 9.5, 2.3).map((p) => p.join(',')).join(' ')}" fill="${CYAN_LT}"/>`,
-};
-addCurvedPauldron(B, CX + 55, 310, AZ - 4, NAVY, GOLD, {
-  w: 20, h: 22, d: 42, tiltAng: 0.24, metal: 0.32, rough: 0.4,
-  decalsL: [pauldronStar], decalsR: [pauldronStar],
-});
-// Gold lower pauldron trim band hugging upper sleeve
-pair(band(sleeve, 1.8, (x, y) => Math.max(Math.abs(y - 332) - 4.2, CX + 50 - x)), GOLD, armW, { step: 1.2, rough: 0.32, metal: 0.52, errLo: 1.1 });
-
-// Armored navy elbow pads + navy/gold wrist cuffs
-pair(band(sleeve, 2.6, (x, y, z) => Math.max(Math.hypot((x - (CX + 76)) / 11.5, (y - 376) / 15) * 11.5 - 11.5, z - (AZ - 10)), 2), NAVY, armW, { step: 1.25, rough: 0.42, metal: 0.28 });
-pair(loft([[412, CX + 79, 19.5, AZ - 24, AZ + 18], [428, CX + 79, 17, AZ - 22, AZ + 16]], 3), NAVY, (s) => `fore${s}`, { step: 1.3, rough: 0.65 });
-pair(loft([[425, CX + 79, 17.8, AZ - 22.5, AZ + 16.5], [429, CX + 79, 17.5, AZ - 22, AZ + 16]], 2), GOLD, (s) => `fore${s}`, { step: 1.1, rough: 0.32, metal: 0.5, far: false });
-
-// Fingerless brown leather tactical gloves with gold knuckle accents
-addHands(B, CX + 79, 428, AZ - 4, LEATHER, SKIN, true, GOLD);
-pair(rbox([CX + 79, 434, AZ + 1], [13.5, 5, 16], 2), NAVY_DK, (s) => `fore${s}`, { step: 1.2, rough: 0.55, far: false });
-
-// ---------------------------------------------------------------- navy cargo pants, thigh straps, contoured knee pads & white/navy combat boots
-const { legs } = addPants(B, {
-  hipY: 432, crotchY: 472, kneeY: 550, ankleY: 608, legX: CX + 34, legWBase: 25.5,
-  color: PANTS, pantsW, legW, beltColor: NAVY_DK, buckleColor: GOLD,
-  cargoColor: '#1d273a', cargoFlapColor: '#2c3952',
-});
-// Diagonal hip drop-leg strap + horizontal mid-thigh harness strap with gold buckles
-const thighSlant = (y: number, k: number, h: number): F => (x, yy) => Math.max(Math.abs(yy - y - (CX + 34 - x) * k) - h, CX + 4 - x);
-pair(band(legs, 2.0, (x, y, z) => Math.max(thighSlant(462, -0.45, 4.8)(x, y, z), 438 - y, y - 486)), LEATHER_DK, legW, { step: 1.35, rough: 0.72, errLo: 1.2 });
-pair(band(legs, 2.0, thighSlant(502, 0.08, 5.2)), NAVY_DK, legW, { step: 1.35, rough: 0.62, errLo: 1.2 });
-pair(band(legs, 1.9, (_x, y) => Math.abs(y - 550) - 6.0), NAVY_DK, legW, { step: 1.35, rough: 0.65, errLo: 1.2 });
-for (const [bx, by] of [[CX + 30, 464], [CX + 36, 502]]) {
-  const bz = frontZ(legs, bx, by) + 2.2;
-  pair(cut(rbox([bx, by, bz], [6.2, 5.8, 2.2], 1.4), rbox([bx, by, bz], [3.6, 3.2, 8], 0.8)), GOLD, legW, { step: 0.9, rough: 0.3, metal: 0.55, far: false });
+// ---------------------------------------------------------------- arms
+const sleeve = bump(loft([[290, CX + 57, 13, 636, 676], [306, CX + 66, 18, 632, 677], [330, CX + 71, 19.5, 630, 674], [356, CX + 76, 19.5, 627, 670], [380, CX + 80, 19.5, 627, 666], [404, CX + 85, 18.5, 632, 669], [426, CX + 89, 16.5, 640, 676]], 4), (x, y, z) => 0.7 * Math.sin(y * 0.28 + x * 0.1 + Math.sin(z * 0.12) * 1.5) * smooth(350, 380, y));
+const armSide = side([612, 272, 700, 446], { clip: [[[634, 347], [662, 347], [664, 380], [672, 420], [672, 426], [648, 432], [640, 404], [642, 380], [634, 347]]] });
+pair(sleeve, WHITE, armW, { step: 1.4, rough: 0.65, err: 0.28, decals: [
+  front([66, 288, 128, 430], { min: 1.7, clip: [[[104, 346], [122, 320], [125, 350], [116, 376], [104, 384], [98, 422], [77, 420], [82, 380], [92, 347]]] }),
+  front([232, 288, 294, 430], { min: 1.7, clip: [[[256, 346], [238, 320], [235, 350], [243, 376], [258, 420], [283, 416], [276, 376], [268, 347]]] }),
+  back([946, 288, 1010, 430], { min: 1.7, clip: [[[954, 318], [976, 340], [992, 380], [1000, 420], [998, 432], [972, 432], [960, 400], [957, 360]]] }), back([780, 288, 846, 430], { min: 1.7, mirror: true, clip: [[[954, 318], [976, 340], [992, 380], [1000, 420], [998, 432], [972, 432], [960, 400], [957, 360]]] }), armSide] });
+const padShape = both(cut(inflate(sleeve, 6.5), inflate(sleeve, 2.5)), { f: (x, y, z) => Math.max(y - lerp(332, 316, smooth(12, 26, Math.abs(z - 652))), CX + 47 - x) }, 2);
+const padArt = [side([616, 274, 690, 346], { min: 0, scale: 4, glow: 0.25, clip: [[[628, 296], [640, 282], [660, 282], [674, 296], [677, 310], [668, 324], [661, 333], [638, 333], [632, 320], [626, 308]]] })];
+pair(padShape, NAVY, (s) => () => ['chest', `arm${s}`, 0.6], { step: 1.1, rough: 0.45, metal: 0.15, errLo: 1.1, decals: padArt });
+pair(band(sleeve, 3.6, (x, y, z) => Math.max(332 - y, y - 343, Math.abs(z - 651) - 13, CX + 60 - x)), GOLD, armW, { step: 1, rough: 0.35, metal: 0.4, errLo: 1 });
+pair(band(sleeve, 2.6, (x, y, z) => Math.max(Math.hypot((z - 628) / 10, (y - 382) / 17) * 10 - 10, x - CX - 92)), NAVY_LT, armW, { step: 1.1, rough: 0.5, errLo: 1 });
+pair(loft([[420, CX + 89, 18.5, 643, 681], [437, CX + 90, 16, 649, 684]], 3), NAVY, (s) => `fore${s}`, { step: 1.2, rough: 0.7, decals: [side([638, 416, 690, 442], { clip: [[[646, 434], [674, 424], [678, 436], [652, 446]]] })] });
+// Relaxed hand: back of the glove outward, fingers curled forward and in.
+const hx = CX + 91, glove = blend(4, loft([[434, hx - 1, 11, 652, 680], [448, hx, 11.5, 653, 686], [462, hx - 1, 10.5, 657, 691], [469, hx - 2, 8.5, 660, 691]], 3), cap([hx - 8, 446, 682], [hx - 12, 458, 690], 5, 4.6));
+pair(glove, LEATHER, (s) => `fore${s}`, { step: 1, rough: 0.75, err: 0.2, decals: [side([648, 436, 700, 476], { min: 0.9, scale: 4, clip: [[[656, 446], [676, 440], [690, 452], [696, 470], [676, 476], [662, 470], [655, 456]]] })] });
+for (const [k, dz] of [-12, -3.6, 4.6, 12].entries()) {
+  const z = 675 + dz, r = k === 0 ? 3.7 : 4.2;
+  pair(cap([hx + 2, 464, z], [hx + 1, 472, z + 1], r + 0.8), LEATHER, (s) => `fore${s}`, { step: 0.9, rough: 0.75 });
+  pair(strand([[hx + 1, 473, z + 1, r + 0.3], [hx - 2, 480, z + 2, r + 0.2], [hx - 8, 481, z + 2, r - 0.1], [hx - 10, 476, z + 1, r - 0.4]], 3), SKIN, (s) => `fore${s}`, { step: 0.9, rough: 0.62 });
 }
-// Contoured navy knee pads + white tactical combat boots with dual navy buckle straps & dark-navy soles
-addKneePad(B, CX + 35, 550, AZ + 26, NAVY, NAVY_LT);
-addBoots(B, CX + 37, AZ - 8, 608, SOLE, WHITE, NAVY, NAVY_DK, undefined, 'combat');
+pair(strand([[hx - 11, 457, 690, 4.2], [hx - 13, 467, 693, 3.8], [hx - 12, 475, 692, 3.2]], 3), SKIN, (s) => `fore${s}`, { step: 0.9, rough: 0.62 });
+
+// ---------------------------------------------------------------- trousers
+const leg = loft([[456, CX + 28, 27, 636, 704], [478, CX + 33, 30, 637, 701], [502, CX + 38, 29.5, 639, 697], [538, CX + 40, 24.5, 640, 694], [562, CX + 44, 21.8, 636, 690], [586, CX + 47, 24, 628, 685], [606, CX + 50, 23, 627, 682], [618, CX + 52, 20, 631, 680], [628, CX + 52, 17, 635, 676]], 5);
+const seat = loft([[428, CX, 49, 634, 706], [446, CX, 53, 632, 706], [464, CX, 58, 634, 704], [480, CX, 54, 638, 700], [490, CX, 40, 648, 690]], 5);
+const legs = blend(7, seat, leg, { f: (x, y, z) => leg.f(2 * CX - x, y, z), b: [2 * CX - leg.b[3], leg.b[1], leg.b[2], 2 * CX - leg.b[0], leg.b[4], leg.b[5]] });
+const gunHide: [number, number][] = [[656, 430], [700, 430], [724, 470], [760, 600], [735, 604], [700, 548], [690, 515], [676, 500], [668, 480], [656, 470]];
+add(legs, PANTS, pantsW, { step: 1.6, rough: 0.88, err: 0.34, errLo: 2, decals: [
+  front([108, 432, 256, 628], { min: 1.2, clip: [[[131, 434], [232, 434], [238, 470], [236, 500], [244, 540], [247, 570], [253, 612], [250, 621], [211, 624], [206, 600], [201, 560], [181, 480], [178, 480], [159, 560], [154, 606], [150, 621], [112, 621], [109, 612], [116, 570], [117, 540], [122, 500], [121, 470]]] }),
+  back([818, 430, 972, 628], { min: 1.2, clip: [[[862, 428], [946, 428], [952, 466], [950, 500], [958, 540], [959, 570], [967, 612], [963, 624], [925, 624], [918, 600], [913, 550], [896, 480], [894, 480], [879, 550], [874, 600], [866, 624], [827, 624], [823, 612], [831, 570], [832, 540], [840, 500], [838, 466]]] }),
+  side([622, 432, 712, 628], { inner: true, min: 0.5, hide: [gunHide], clip: [[[634, 440], [700, 440], [698, 520], [694, 545], [690, 570], [684, 590], [682, 612], [676, 624], [632, 624], [627, 612], [628, 584], [637, 560], [639, 500], [632, 460]]] })] });
+pair(union(rbox([CX + 66, 494, 663], [5.5, 26, 17], 3), rbox([CX + 67.5, 477, 663], [6, 9, 18], 3)), PANTS, (s) => `thigh${s}`, { step: 1.2, rough: 0.85, errLo: 1.5, decals: [side([640, 462, 690, 526], { min: 0.6, hide: [gunHide] }), front([108, 464, 128, 524], { min: 1.2 }), front([232, 464, 256, 524], { min: 1.2 })] });
+pair(band(legs, 2.2, (x, y, z) => Math.max(Math.abs(y - 497 - (x - CX - 40) * -0.06) - 6, CX + 6 - x)), NAVY_DK, (s) => legW(s), { step: 1.2, rough: 0.65, errLo: 1 });
+// Knee pads sit proud of the trousers: the outline is the drawn one and the back is open.
+const knee: [number, number][] = [[211, 540], [217, 535], [234, 537], [239, 552], [235, 572], [227, 577], [215, 576], [208, 558]];
+const kneeSolid = both(slab(knee, 'z', 668, 720, 1), { f: (x, y, z) => Math.max(leg.f(x, y, z) - 5, -leg.f(x, y, z) - 1) }, 2);
+pair(kneeSolid, NAVY_LT, (s) => () => [`thigh${s}`, `shin${s}`, 0.5], { step: 1, rough: 0.45, metal: 0.15, errLo: 1, decals: [front([116, 532, 152, 580], { min: 0.6, scale: 4 }), front([206, 532, 242, 580], { min: 0.6, scale: 4 })] });
+
+// ---------------------------------------------------------------- boots, turned out as drawn
+const FX = 232, toe = (s: Solid) => turnY(s, FX, 650, 0.3);
+const plan = (g: number): F => (x, _y, z) => { const t = smooth(640, 700, z), c = Math.max(650, Math.min(696, z)); return Math.hypot((x - FX - t) * (21 / lerp(17.5, 23, t)), z - c) - 21 - g; };
+const bootArt = [
+  front([82, 616, 152, 704], { min: 1.7, scale: 3 }), front([208, 616, 278, 704], { min: 1.7, scale: 3 }), back([802, 620, 864, 704], { min: 1.7, scale: 3 }), back([926, 620, 988, 704], { min: 1.7, scale: 3 }),
+  side([622, 618, 722, 704], { inner: true, scale: 3, clip: [[[630, 624], [672, 622], [674, 655], [690, 668], [708, 676], [716, 688], [714, 702], [628, 702], [628, 682], [633, 660]]] })];
+const boot = (s: Solid, c: string, o: Partial<Part> = {}) => pair(toe(s), c, (k) => `shin${k}`, { step: 1.2, rough: 0.55, err: 0.22, errLo: 1.3, decals: bootArt, ...o });
+boot(both(blend(8, loft([[622, FX, 20, 630, 675], [645, FX, 19, 631, 675], [664, FX, 18.5, 631, 682], [692, FX, 19, 630, 696]], 3), ell([FX + 1, 688, 695], [21.5, 17, 21]), ell([FX, 674, 680], [16, 15, 18])), { f: (_x, y) => y - 692 }), WHITE);
+boot({ f: (x, y, z) => { const a = plan(1)(x, y, z) + 2, b = Math.abs(y - 696) - 7 + 2; return Math.min(Math.max(a, b), 0) + Math.hypot(Math.max(a, 0), Math.max(b, 0)) - 2; }, b: [FX - 26, 688, 626, FX + 28, 704, 721] }, NAVY_DK, { rough: 0.8 });
+const cuff = loft([[619, FX, 21.5, 629, 677], [634, FX, 21, 629.5, 676.5]], 2);
+boot(cut(cuff, { f: (x, y, z) => Math.max(Math.hypot(x - FX, z - 653) - 17, y - 630) }), WHITE);
+boot(band(loft([[630, FX, 20, 630, 676], [660, FX, 19.5, 630, 677]], 1), 1.8, (_x, yy) => Math.abs(yy - 645) - 5), NAVY);
 
 // ---------------------------------------------------------------- weapon: Sidlak Light Rifle (gunR, two-handed, measured from WEAPON panel)
 const W = makeWeaponHelper(CX, SOLE, AZ, 1126, 456, 0.88, false);

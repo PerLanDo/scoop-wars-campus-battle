@@ -18,8 +18,7 @@ export interface Sculpted {
 }
 /** Sculpted fighters are a trial: off in the game unless the address has ?sculpt. */
 const trial = typeof location === 'undefined' ? null : new URLSearchParams(location.search).get('sculpt');
-/** ?sculpt=all puts the sculpt on every fighter, to measure a full match. */
-export const sculpted = { on: trial !== null, all: !!trial?.startsWith('all') };
+export const sculpted = { on: trial !== null };
 export const SCULPTS: Record<string, Sculpted> = {
   'ccs-m': {
     center: 167, sole: 682, axis: 632, scale: 0.00525,
@@ -46,9 +45,9 @@ export const SCULPTS: Record<string, Sculpted> = {
     hold: [-0.36, 0.20, 0.44],
   },
   'ced-m': {
-    center: 179, sole: 703, axis: 671, scale: 0.0051,
-    hips: [179, 478, 666], chest: [179, 434, 666], head: [179, 270, 670], back: [179, 286, 646],
-    shoulder: [240, 302, 665], elbow: [253, 375, 665], hand: [257, 464, 670], thigh: [208, 482, 666], knee: [213, 553, 666],
+    center: 180, sole: 703, axis: 671, scale: 0.0053,
+    hips: [180, 470, 668], chest: [180, 430, 668], head: [180, 262, 668], back: [180, 284, 640],
+    shoulder: [241, 306, 655], elbow: [260, 380, 648], hand: [271, 462, 675], thigh: [214, 480, 668], knee: [223, 555, 665],
     hold: [-0.22, 0.26, 0.38], gripL: [0.14, 0.02, 0.34],
   },
   'cass-m': {

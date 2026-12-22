@@ -2,19 +2,28 @@ import sharp from 'sharp';
 import { writeFile } from 'node:fs/promises';
 import { MeshoptSimplifier } from 'three/examples/jsm/libs/meshopt_simplifier.module.js';
 import type { F, Solid } from './sdf.ts';
+import { renderSheet, type SheetPaint } from './sheet.ts';
 
 export const BONES = ['hips', 'chest', 'head', 'eyes', 'armR', 'foreR', 'armL', 'foreL', 'thighR', 'shinR', 'thighL', 'shinL', 'gunR', 'gunL', 'back'] as const; // same order as SKELETON in Hero.ts
 export type Bone = (typeof BONES)[number];
 /** Up to two bones; w is the share of the second. */
 export type Weight = (x: number, y: number, z: number) => [a: Bone, b: Bone, w: number];
 /** Artwork drawn as SVG in sheet pixels and projected onto the surface. */
-export interface Decal { view: 'front' | 'back' | 'side'; rect: [number, number, number, number]; svg: string; glow?: boolean; scale?: number }
+export interface Decal { view: 'front' | 'back' | 'side'; rect: [number, number, number, number]; svg: string; glow?: boolean | number; scale?: number;
+  /** Takes the paint from the design sheet instead of `svg`. */
+  sheet?: SheetPaint;
+  /** How squarely a triangle must face this view: 3 is head-on, 0 edge-on. Default 0.6. */
+  min?: number;
+  /** Side views only: also paint the surface facing the body's middle (inner leg, inner boot). */
+  inner?: boolean }
 export interface Part {
   s: Solid; color: string; w: Bone | Weight;
   rough?: number; metal?: number; glow?: number; glass?: boolean;
   /** Grid size in pixels and allowed simplification error for the close-up and battle models. */
   step?: number; err?: number; errLo?: number; far?: boolean;
   decals?: Decal[];
+  /** Smooth stand-in whose surface direction picks the view, so clumps of hair or folds do not flicker between views. The view it faces most wins. */
+  guide?: Solid;
 }
 export interface Sculpt { name: string; cx: number; backCx: number; sole: number; axisZ: number; scale: number; parts: Part[] }
 
@@ -63,26 +72,29 @@ function polygonize(s: Solid, step: number) {
 }
 
 const PAD = 4;
-async function atlas(decals: Decal[]) {
+function layout(decals: Decal[]) {
   const W = 1024; let x = 8, y = 0, row = 0;
   const spots = [...new Set(decals)].map((d) => { const k = d.scale ?? 4, w = Math.round((d.rect[2] - d.rect[0]) * k), h = Math.round((d.rect[3] - d.rect[1]) * k); return { d, k, w, h, x: 0, y: 0 }; }).sort((a, b) => b.h - a.h);
   for (const s of spots) { if (x + s.w + PAD * 2 > W) { x = 0; y += row; row = 0; } s.x = x + PAD; s.y = y + PAD; x += s.w + PAD * 2; row = Math.max(row, s.h + PAD * 2); }
   const H = 2 ** Math.ceil(Math.log2(Math.max(8, y + row)));
-  const layers = await Promise.all(spots.map(async (s) => ({
-    input: await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${s.w}" height="${s.h}" viewBox="${s.d.rect[0]} ${s.d.rect[1]} ${s.d.rect[2] - s.d.rect[0]} ${s.d.rect[3] - s.d.rect[1]}">${s.d.svg}</svg>`)).png().toBuffer(), left: s.x, top: s.y,
+  return { W, H, spots: new Map(spots.map((s) => [s.d, s])) };
+}
+async function draw({ W, H, spots: map }: ReturnType<typeof layout>) {
+  const spots = [...map.values()], layers = await Promise.all(spots.map(async (s) => ({
+    input: s.d.sheet ? await renderSheet(s.d, s.w, s.h) : await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${s.w}" height="${s.h}" viewBox="${s.d.rect[0]} ${s.d.rect[1]} ${s.d.rect[2] - s.d.rect[0]} ${s.d.rect[3] - s.d.rect[1]}">${s.d.svg}</svg>`)).png().toBuffer(), left: s.x, top: s.y,
   })));
   const img = sharp({ create: { width: W, height: H, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } }).composite(layers);
-  return { png: await img.png().toBuffer(), W, H, spots: new Map(spots.map((s) => [s.d, s])) };
+  return img.png().toBuffer();
 }
 const hex = (c: string) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
 
 export interface Chunk { V: Record<'pos' | 'nor' | 'uv' | 'col' | 'surf' | 'bone' | 'w', number[]>; idx: Record<'hi' | 'hiGlass' | 'lo' | 'loGlass', number[]>; log: { part: string; near: number; far: number; ms: number }[] }
-const artOf = (m: Sculpt) => atlas(m.parts.flatMap((p) => p.decals ?? []));
+const artOf = (m: Sculpt) => layout(m.parts.flatMap((p) => p.decals ?? []));
 
 /** Meshes the parts this worker owns. */
 export async function mesh(m: Sculpt, mine: (i: number) => boolean): Promise<Chunk> {
   await MeshoptSimplifier.ready;
-  const art = await artOf(m);
+  const art = artOf(m);
   const V = { pos: [] as number[], nor: [] as number[], uv: [] as number[], col: [] as number[], surf: [] as number[], bone: [] as number[], w: [] as number[] };
   const idx = { hi: [] as number[], hiGlass: [] as number[], lo: [] as number[], loGlass: [] as number[] }, log: Chunk['log'] = [];
   const body = m.parts.filter((p) => !p.glass && !(typeof p.w === 'string' && p.w.startsWith('gun'))), guns = m.parts.filter((p) => !p.glass && !body.includes(p));
@@ -111,10 +123,12 @@ export async function mesh(m: Sculpt, mine: (i: number) => boolean): Promise<Chu
     for (let t = 0; t < g.tri.length; t += 3) {
       if (buried[g.tri[t]] && buried[g.tri[t + 1]] && buried[g.tri[t + 2]]) continue;
       const v = [g.tri[t] * 3, g.tri[t + 1] * 3, g.tri[t + 2] * 3], n = (k: number) => g.nor[v[0] + k] + g.nor[v[1] + k] + g.nor[v[2] + k];
-      const hit = (p.decals ?? []).find((d) => {
-        if ((d.view === 'front' ? n(2) : d.view === 'back' ? -n(2) : Math.sign(g.pos[v[0]] - m.cx) * n(0)) < 0.6) return false;
-        return v.every((i) => { const [a, b] = flat(d, i); return a > d.rect[0] && a < d.rect[2] && b > d.rect[1] && b < d.rect[3]; });
-      });
+      const c = [0, 1, 2].map((k) => (g.pos[v[0] + k] + g.pos[v[1] + k] + g.pos[v[2] + k]) / 3), q = p.guide?.f, e = 1.5;
+      let d3 = [n(0), n(1), n(2)];
+      if (q) { d3 = [0, 1, 2].map((k) => { const a = [...c], b = [...c]; a[k] += e; b[k] -= e; return q(a[0], a[1], a[2]) - q(b[0], b[1], b[2]); }); const l = Math.hypot(...d3) || 1; d3 = d3.map((v) => (v / l) * 3); }
+      const facing = (d: Decal) => (d.view === 'front' ? d3[2] : d.view === 'back' ? -d3[2] : d.inner ? Math.abs(d3[0]) : Math.sign(c[0] - m.cx) * d3[0]);
+      const inside = (d: Decal) => v.every((i) => { const [a, b] = flat(d, i); return a > d.rect[0] && a < d.rect[2] && b > d.rect[1] && b < d.rect[3]; });
+      const fits = (p.decals ?? []).filter((d) => (q || facing(d) >= (d.min ?? 0.6)) && inside(d)), hit = q ? fits.sort((a, b) => facing(b) - facing(a))[0] : fits[0];
       groups.get(hit ?? null)!.push(g.tri[t], g.tri[t + 1], g.tri[t + 2]);
     }
     // Pieces share positions along their edges, so the simplifier treats those edges as seams and keeps them closed.
@@ -140,7 +154,7 @@ export async function mesh(m: Sculpt, mine: (i: number) => boolean): Promise<Chu
         if (d) { const s = art.spots.get(d)!, [a, b] = [d.view === 'front' ? x : d.view === 'back' ? m.backCx - (x - m.cx) : z, y]; V.uv.push((s.x + (a - d.rect[0]) * s.k) / art.W, (s.y + (b - d.rect[1]) * s.k) / art.H); } else V.uv.push(1 / art.W, 1 / art.H);
         let occ = 0; for (const h of [2, 4.5, 9, 16]) occ += Math.max(0, h - scene(x + nx * h, y + ny * h, z + nz * h)) / h * (h < 5 ? 0.3 : 0.2);
         V.col.push(...hex(p.color), p.glass || p.glow ? 255 : Math.round(255 * Math.max(0.3, 1 - occ * 0.85)));
-        V.surf.push(255 * (p.rough ?? 0.75), 255 * (p.metal ?? 0), 255 * (p.glow ?? 0), d?.glow ? 255 : 0);
+        V.surf.push(255 * (p.rough ?? 0.75), 255 * (p.metal ?? 0), 255 * (p.glow ?? 0), 255 * Number(d?.glow ?? 0));
         const [a, b, w] = typeof p.w === 'string' ? [p.w, p.w, 0] as const : p.w(x, y, z);
         V.bone.push(BONES.indexOf(a), BONES.indexOf(b)); V.w.push(Math.round(255 * w));
         return q;
@@ -156,7 +170,7 @@ export async function mesh(m: Sculpt, mine: (i: number) => boolean): Promise<Chu
 
 /** Joins the workers' output and writes the game files. */
 export async function write(m: Sculpt, chunks: Chunk[], out: string) {
-  const art = await artOf(m), all = <K extends 'V' | 'idx'>(k: K, n: string, add = (_: number) => 0) => chunks.flatMap((c, i) => { const o = add(i); return (c[k] as Record<string, number[]>)[n].map((v) => v + o); });
+  const art = await draw(artOf(m)), all = <K extends 'V' | 'idx'>(k: K, n: string, add = (_: number) => 0) => chunks.flatMap((c, i) => { const o = add(i); return (c[k] as Record<string, number[]>)[n].map((v) => v + o); });
   const V = Object.fromEntries(Object.keys(chunks[0].V).map((k) => [k, all('V', k)])) as Chunk['V'], offset = (i: number) => chunks.slice(0, i).reduce((t, c) => t + c.V.w.length, 0);
   const idx = Object.fromEntries(Object.keys(chunks[0].idx).map((k) => [k, all('idx', k, offset)])) as Chunk['idx'], log = chunks.flatMap((c) => c.log);
   console.log('close-up', log.sort((a, b) => b.near - a.near).slice(0, 10).map((l) => `${l.part} ${l.near}`).join(', '));
@@ -175,6 +189,6 @@ export async function write(m: Sculpt, chunks: Chunk[], out: string) {
     await writeFile(`${out}${end}.bin`, file);
     sizes.push(`${end || 'close-up'}: ${index.length / 3} triangles, ${n} vertices, ${(file.length / 1024).toFixed(0)} KB`);
   }
-  await sharp(art.png).webp({ quality: 88, alphaQuality: 95 }).toFile(`${out}.webp`);
+  await sharp(art).webp({ quality: 88, alphaQuality: 95, exact: true }).toFile(`${out}.webp`);
   console.log(m.name, sizes.join('; '));
 }

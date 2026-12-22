@@ -47,8 +47,8 @@ export function sculptMaterials(map: THREE.Texture, tint: { value: THREE.Color }
 float rim = pow(1.0 - ndv, 2.8);
 float glowAmt = max(vSurf.z, vSurf.w * art.a * 0.88);
 ${glass
-  ? `outgoingLight = mix(outgoingLight, base * vec3(0.75, 1.15, 1.32), 0.72);
-outgoingLight += vec3(0.32, 0.85, 1.0) * rim * 0.75;
+  ? `outgoingLight = mix(outgoingLight, base * 1.15, 0.72);
+outgoingLight += mix(base, vec3(1.0), 0.35) * rim * 0.75; // the lens keeps its own color
 diffuseColor.a = min(0.88, diffuseColor.a + rim * 1.15);`
   : `float upRim = smoothstep(-0.1, 0.55, normal.y);
 outgoingLight += base * rim * vec3(0.58, 0.80, 1.0) * (0.48 * upRim + 0.14) * shade;

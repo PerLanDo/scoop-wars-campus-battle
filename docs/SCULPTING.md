@@ -1,6 +1,32 @@
 # How to sculpt a fighter
 
-This is the method used for the CCS male (`ccs-m`), the only sculpted fighter so far. Follow it for the other 13. Start by reading `scripts/sculpt/ccs-m.ts` next to `assets/sheets/ccs-m.jpg`.
+**The current method is section 0, and `scripts/sculpt/ced-m.ts` is its reference.** The sections after it describe the toolkit and the checks; where they disagree about faces or proportions, section 0 wins.
+
+## 0. Sheet-painted fighters (the current method)
+
+Two things made the earlier fighters unlike their sheets: they all shared one head and body from `parts.ts`, and their faces were drawn from scratch. So now:
+
+1. **Measure this fighter, do not reuse another's sizes.** `tools/trace.py <id> --centers front side back` prints the outline's widths every few rows; `tools/grid.py` shows the inside edges. Type those numbers into `loft` rings: half width from the front view, back and front from the side view. Do not use `addHead`, `addPants`, `addBoots`, `addKneePad`, `addCurvedPauldron`, `addHands` or `addHollowCollar`.
+2. **Take the paint from the sheet.** `brushes(id, CX, AZ, BACK, faceLeft)` gives `front`, `side` and `back`. Each makes a decal that projects the sheet onto a part. Geometry must match the drawn outline first, or the paint lands in the wrong place.
+
+| Brush option | Use |
+| :--- | :--- |
+| `clip` | Outlines (sheet pixels) of the garment as drawn. Outside them the nearest inside pixel is repeated, so nothing else leaks in. Keep it a little inside the ink |
+| `hide` | Outlines of what is drawn in front (weapon, hand, strap). The part's plain color shows there |
+| `trim`, `fade` | Pixels removed at the outline (ink), and pixels over which the paint melts into the plain color |
+| `mirror` | Borrow paint from the other side of the body, for a limb the weapon covers |
+| `min` | How squarely a surface must face the view: 3 head-on, 0 edge-on. Views are tried in the order listed |
+| `inner` | Side paint also on the inner surface: boots, trousers |
+| `scale` | Texture pixels per sheet pixel: face 6, hair and emblems 4-5, clothes 2.5-3 |
+
+- **Face:** front paint only, `min: 0.5, scale: 6, trim: 1.8, fade: 2`, clipped to the skin from hairline to chin, with generous room around the brows. The plain skin color must match the paint at the cheek so the fade is invisible. Side paint on a face gives a second eye: leave it out. The geometry only needs the skull, shallow eye hollows, nose, lip and chin bumps.
+- **Hair:** a cap that fills the drawn outline, one `leaf` for each spike the sheet shows, all in one part with `guide: capHair`. The guide stops paint from flickering between views from clump to clump. The clip must leave out ear, skin and page.
+- **Raise only what stands off the body:** collar, shoulder pads, knee pads, pockets, straps, hands, soles, emblems, gear. Give raised parts the same paint. If the paint under a raised part already shows it, clip it out there, or it appears twice.
+- **Emblems on curved pads:** one view only, or 3/4 shows two of them.
+- **Knee pads:** intersect the drawn outline with a shell around the leg (see `kneeSolid`); never a box at a guessed depth.
+- **Plain color** is what shows from above, in gaps and under `hide`. Pick it from the sheet.
+- Weapons hang from `gunR` around the grip at `(CX, SOLE, AZ)`. Paint does not apply to them unless you draw it as `svg`.
+- After changing the body, update `SCULPTS[id]` in `looks.ts`: `center`, `sole`, `axis`, `scale` and every joint.
 
 ## 1. The idea
 
@@ -106,7 +132,7 @@ npm run typecheck && npm test && npm run build
 MATCH_SECONDS=20 PORT=3001 node dist/server.js   # not tsx server/index.ts, which does not serve the client
 node scripts/sculpt/tools/match.cjs 'http://localhost:3001/?sculpt' /tmp/out/m-
 node scripts/sculpt/tools/phone.cjs 'http://localhost:3001/?sculpt' /tmp/out/p-
-node scripts/sculpt/tools/perf.cjs  'http://localhost:3001/?sculpt=all' 6
+node scripts/sculpt/tools/perf.cjs  'http://localhost:3001/?sculpt' 6
 ```
 
 Look at every pose in `lab.html`, especially: elbows and knees bending, weapon in hand, celebration not covering the face, knockout, and the battle camera.
@@ -145,7 +171,6 @@ These did not matter for CCS and are **not built yet**:
 - **Capes (CED):** in `sculptBones` the `back` bone sits at the chest joint. Add its position to `Sculpted` (at the collar), and note that `Hero.update` already tilts it by 0.12 at rest.
 - **Coat tails, ponytails and braids:** there is no extra bone for them. Weight tails to `hips`, and hair to `head`, possibly blending long tips into `chest`.
 - **Two-handed weapons (CSM, CED, CASS, CHS):** the left hand's grip `gripL` still comes from `LOOKS` and was tuned for the painted fighters. Add a `gripL` to `Sculpted`. Sculpted arms are shorter (0.70 units on CCS, against 0.84), so tune `hold` too.
-- **`?sculpt=all`** always shows the CCS male, for load testing only. Remove it at the end.
 
 ## 8. Switching it on
 
