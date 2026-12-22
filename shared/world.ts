@@ -14,6 +14,7 @@ export const ULT_RADIUS = 9;
 export const ARENA_R = 44;
 export const BASE_RING_R = 31;
 export const FIGHTER_R = 0.9;
+export const SHOT_R = 0.35;
 export const TOWER_R = 3.4;
 export const BUILDING_R = 3.9;
 export const DOME_MIN = 7;

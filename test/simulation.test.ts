@@ -106,3 +106,17 @@ test('the male or female look reaches every client and never changes the match',
   assert.ok(m.every((x) => !x.female) && f.every((x) => x.female));
   assert.deepEqual(f.map((x) => ({ ...x, female: false })), m);
 });
+
+test('the quickest tap fires once, even just before the weapon is ready', () => {
+  const sim = match(4, 0); // CED: one slow, heavy shot
+  const shots = () => sim.snapshot().ev.filter((e) => e.e === 'shot' && e.i === 4).length;
+  const step = (seq: number, fire: boolean) => { run(sim, 4, 1, { fire, ax: 1, az: 0 }, seq); return shots(); };
+  let seq = 1, n = step(seq++, true);
+  for (let k = 0; k < 10; k++) n += step(seq++, false);
+  assert.equal(n, 1, 'one tap, one shot');
+  const ready = Math.round(COLLEGES[4].fireCd * 30);
+  while (seq < ready) n += step(seq++, false);
+  n += step(seq++, true); // about one step early
+  for (let k = 0; k < 10; k++) n += step(seq++, false);
+  assert.equal(n, 2, 'an early tap still counts, once');
+});

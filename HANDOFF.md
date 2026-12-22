@@ -65,6 +65,13 @@
 * **Drawing:** the lawn and paths draw after the scenery, and `Engine.adapt` reacts within a second.
 * **Measured** at 400 kbps with signal drops: typical ping 1845 to 175 ms, time behind the match 1.7-2.9 s to 0.1-0.4 s. Not yet tested on real phones.
 
+## 0d. Instant Shooting and Offline Android App (December 22, NOT live until the user approves)
+
+* **Shooting:** `Battle.shoot` shows our own shot in the frame of the tap; the server still decides all damage, and its shot is matched to ours when it arrives (`own`). `Input.press` and `want` in `GameSimulation` keep very quick or slightly early taps from being lost.
+* **Feedback:** recoil, camera kick, shells, hit markers, and a layered sound per weapon in `audio.ts`.
+* **Offline app:** `npm run apk` (needs `ANDROID_HOME`) builds `dist/scoop-wars-offline.apk`. It is the same game, built with `--mode offline`, where `client/src/connection/offline.ts` runs `RoomManager` and the bots inside the app. One player against six bots; group play still needs the website.
+* **Signing key:** `android/release.keystore` is not in git. An APK signed with another key only installs after the old app is removed.
+
 ## 1. Project Context & Non-Negotiable Course Requirements
 
 This project is the final requirement for **ITE 183 — Web Systems and Technologies (Requirement 1: Lab 4 — In-Browser Graphics & Multiplayer Loop)** at **MSU-IIT**.

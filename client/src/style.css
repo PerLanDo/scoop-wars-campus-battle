@@ -241,3 +241,10 @@ input { font: inherit; user-select: text; -webkit-user-select: text; }
 .p1 figcaption { height: 128px; } .p2 figcaption { height: 96px; } .p3 figcaption { height: 86px; }
 
 @media (prefers-reduced-motion: reduce) { .splash #enter, .paper, #bUlt.full { animation: none; } }
+
+/* Shooting feedback */
+#floats .mark { width: 26px; height: 26px; background: linear-gradient(45deg, transparent 46%, #fff 46% 54%, transparent 54%), linear-gradient(-45deg, transparent 46%, #fff 46% 54%, transparent 54%); mask: radial-gradient(circle, transparent 5px, #000 5.5px); }
+#floats .mark.strong { width: 38px; height: 38px; background: linear-gradient(45deg, transparent 45%, #ffd54a 45% 55%, transparent 55%), linear-gradient(-45deg, transparent 45%, #ffd54a 45% 55%, transparent 55%); }
+#floats .good.strong { font-size: 30px; }
+#bFire > i { position: absolute; inset: 0; background: #0007; transform: scaleY(0); transform-origin: top; }
+a.btn { display: grid; place-items: center; text-decoration: none; }

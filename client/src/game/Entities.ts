@@ -36,6 +36,7 @@ export class FighterView {
   private vx = 0;
   private vz = 0;
   private wasDead = false;
+  get down() { return this.wasDead; }
 
   constructor(readonly i: number, readonly isMe: boolean, female: boolean) {
     const c = COLLEGES[i];
@@ -168,8 +169,10 @@ export class ShotView {
   private puffed = 0;
   /** From the simulated path to the barrel; fades out so shots visibly leave the weapon. */
   private lag = new THREE.Vector3();
-  private x: number;
-  private z: number;
+  x: number;
+  z: number;
+  /** Rivals this shot has already been shown hitting. */
+  readonly hits = new Set<number>();
   private color: THREE.Color;
   readonly dx: number;
   readonly dz: number;

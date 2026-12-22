@@ -3,7 +3,7 @@ import type { FighterSnap, PlayerInfo, RoomInfo } from '../../../shared/protocol
 import { isMuted, setMuted, sfx, unlockAudio } from '../audio';
 import { createRoom, joinRoom, leaveRoom, me, net, socket } from '../net';
 import { goFullscreen } from '../stage';
-import { $, asset, esc, fighterId, hasCard, isTouch, portrait, toast } from '../util';
+import { $, asset, esc, fighterId, hasCard, isTouch, offline, portrait, toast } from '../util';
 import { ICON } from './icons';
 
 const ui = $('#ui');
@@ -38,12 +38,14 @@ export function showMenu(prefill = '') {
       <img class="logo small" src="${asset('logo')}" alt="Scoop Wars: Campus Battle" />
       <form class="panel" id="menuForm" autocomplete="off">
         <label>Your name<input id="name" maxlength="14" value="${esc(net.name)}" placeholder="Student" /></label>
-        <button type="button" id="create" class="btn gold">Create a room</button>
+        ${offline ? `<button type="submit" class="btn gold">Play against bots</button>
+        <div class="or">with friends, using the internet</div>
+        <a class="btn" href="https://scoop-wars.onrender.com/">Open the online game</a>` : `<button type="button" id="create" class="btn gold">Create a room</button>
         <div class="or">or join your group</div>
         <div class="row">
           <input id="code" aria-label="Room code" maxlength="10" value="${esc(prefill)}" placeholder="Room code" autocapitalize="characters" />
           <button type="submit" id="join" class="btn">Join</button>
-        </div>
+        </div>`}
       </form>
     </section>`;
   const go = async (fn: () => ReturnType<typeof createRoom>) => {
@@ -56,9 +58,10 @@ export function showMenu(prefill = '') {
     buttons.forEach((b) => { b.disabled = false; });
     if (!r.ok) toast(r.error);
   };
-  $('#create').onclick = () => void go(createRoom);
+  if (!offline) $('#create').onclick = () => void go(createRoom);
   $('#menuForm').onsubmit = (e) => {
     e.preventDefault();
+    if (offline) { void go(createRoom); return; }
     const code = $<HTMLInputElement>('#code').value.trim();
     if (!code) { toast('Type the 4-letter room code first.'); return; }
     void go(() => joinRoom(code));
@@ -92,9 +95,9 @@ export function showLobby(room: RoomInfo) {
     <section class="lobby" style="${vars(c)}">
       <header>
         <button id="leave" class="btn ghost">${ICON.back}Leave</button>
-        <button id="copy" class="roomcode" title="Copy the invite link"><small>Room code</small><b>${esc(room.code)}</b>${ICON.copy}</button>
+        ${offline ? '' : `<button id="copy" class="roomcode" title="Copy the invite link"><small>Room code</small><b>${esc(room.code)}</b>${ICON.copy}</button>`}
         <p class="count"><b>${players}</b> ${players === 1 ? 'player' : 'players'}${spare ? ` <i></i> <b>${spare}</b> ${room.bots ? (spare === 1 ? 'bot' : 'bots') : 'open'}` : ''}</p>
-        <button id="chat" class="btn ghost">${ICON.chat}Chat</button>
+        ${offline ? '' : `<button id="chat" class="btn ghost">${ICON.chat}Chat</button>`}
         <button id="help" class="btn ghost">${ICON.help}How to play</button>
       </header>
 
@@ -129,9 +132,9 @@ export function showLobby(room: RoomInfo) {
 
       <footer>
         ${you.host
-          ? `<label class="switch"><input type="checkbox" id="bots" ${room.bots ? 'checked' : ''} /><i></i>Fill empty slots with AI bots</label>
+          ? `<label class="switch" ${offline ? 'hidden' : ''}><input type="checkbox" id="bots" ${room.bots ? 'checked' : ''} /><i></i>Fill empty slots with AI bots</label>
              <button id="start" class="btn gold big" ${canStart ? '' : 'aria-disabled="true"'}>Start match</button>
-             <p>${others.length ? `${readyCount} of ${others.length} ready` : 'Share the room code to invite your group'}</p>`
+             <p>${others.length ? `${readyCount} of ${others.length} ready` : offline ? 'You against six bots' : 'Share the room code to invite your group'}</p>`
           : `<p>${room.bots ? 'Bots will fill empty slots' : 'No bots this match'}</p>
              <button id="ready" class="btn big ${you.ready ? '' : 'gold'}">${you.ready ? 'Cancel ready' : 'Ready up'}</button>
              <p>${you.ready ? 'Waiting for the host to start' : 'Pick a fighter, then ready up'}</p>`}
@@ -254,7 +257,7 @@ export function showPodium(standings: FighterSnap[], room: RoomInfo) {
         ${[1, 0, 2].map((k) => (standings[k] ? `<figure class="p${k + 1}" style="${vars(COLLEGES[standings[k].i])}"><figcaption>${k + 1}<small>${COLLEGES[standings[k].i].id}</small></figcaption></figure>` : '')).join('')}
       </div>
       <div class="row">
-        <button id="quit" class="btn ghost">Leave room</button>
+        <button id="quit" class="btn ghost">${offline ? 'Main menu' : 'Leave room'}</button>
         ${you?.host ? '<button id="again" class="btn gold">Back to lobby</button>' : '<p>Waiting for the host to return to the lobby</p>'}
       </div>
     </div>`;

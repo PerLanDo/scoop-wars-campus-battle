@@ -5,12 +5,12 @@ import type { Engine } from '../game/Engine';
 import type { FighterView } from '../game/Entities';
 import { net } from '../net';
 import { stage } from '../stage';
-import { $, asset, esc, fighterId, isTouch, portrait } from '../util';
+import { $, asset, esc, fighterId, isTouch, offline, portrait } from '../util';
 import { ICON } from './icons';
 import { muteButton } from './screens';
 
 const crest = (i: number) => asset(`crest-${COLLEGES[i].id.toLowerCase()}`);
-interface Float { el: HTMLElement; x: number; z: number; life: number; dx: number }
+interface Float { el: HTMLElement; x: number; z: number; life: number; dx: number; still?: boolean }
 
 /** DOM overlay for the battle: bars, scoreboard, minimap, ticker, touch controls. */
 export class HUD {
@@ -39,7 +39,7 @@ export class HUD {
       <div class="acts">
         <button id="bUlt"><i></i>${ICON.special}<span>Special</span><kbd>E</kbd></button>
         <button id="bDash"><i></i>${ICON.dash}<span>Dash</span><kbd>Shift</kbd></button>
-        <button id="bFire">${ICON.fire}<span>Fire</span><kbd>Click</kbd></button>
+        <button id="bFire"><i></i>${ICON.fire}<span>Fire</span><kbd>Click</kbd></button>
       </div>`;
     $('#ui').replaceChildren(this.root);
     this.map = $<HTMLCanvasElement>('.side canvas', this.root).getContext('2d')!;
@@ -55,7 +55,7 @@ export class HUD {
     const clock = this.q('.clock');
     clock.textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
     clock.classList.toggle('late', s.phase === 'playing' && left <= 15);
-    this.q('.perf').textContent = `${Math.round(fps)} fps  ${net.ping} ms`;
+    this.q('.perf').textContent = `${Math.round(fps)} fps${offline ? '' : `  ${net.ping} ms`}`;
 
     const board = [...s.f].sort((a, b) => b.score - a.score || b.pubs - a.pubs || b.kos - a.kos);
     const key = board.map((b) => `${b.i}:${b.score}`).join();
@@ -116,20 +116,36 @@ export class HUD {
     this.floats = this.floats.filter((f) => {
       f.life -= dt;
       if (f.life <= 0) { f.el.remove(); return false; }
-      const at = engine.project(f.x, 4 + (1 - f.life) * 2.4, f.z);
+      const at = engine.project(f.x, f.still ? 1.7 : 4 + (1 - f.life) * 2.4, f.z);
       f.el.style.transform = `translate(${(at.x + f.dx).toFixed(1)}px, ${at.y.toFixed(1)}px) translate(-50%, -50%)`;
       f.el.style.opacity = String(Math.min(1, f.life * 3));
       return true;
     });
   }
 
-  float(x: number, z: number, text: string, kind: 'good' | 'bad' | 'heal' | 'gold') {
+  float(x: number, z: number, text: string, kind: 'good' | 'good strong' | 'bad' | 'heal' | 'gold') {
     if (this.floats.length > 28) this.floats.shift()!.el.remove();
     const el = document.createElement('b');
     el.className = kind;
     el.textContent = text;
     this.q('#floats').append(el);
     this.floats.push({ el, x, z, life: 1, dx: kind === 'gold' ? 0 : (Math.random() - 0.5) * 44 });
+  }
+
+  /** Crossed lines over a rival we have just hit. */
+  marker(x: number, z: number, strong: boolean) {
+    if (this.floats.length > 28) this.floats.shift()!.el.remove();
+    const el = document.createElement('b');
+    el.className = strong ? 'mark strong' : 'mark';
+    this.q('#floats').append(el);
+    this.floats.push({ el, x, z, life: 0.25, dx: 0, still: true });
+  }
+  /** The Fire button jumps, then fills up again while the weapon reloads. */
+  fired(seconds: number) {
+    const b = this.q('#bFire');
+    b.getAnimations({ subtree: true }).forEach((a) => a.cancel());
+    b.animate([{ scale: 0.9 }, { scale: 1 }], { duration: 130, easing: 'ease-out' });
+    if (seconds > 0.3) $('i', b).animate([{ transform: 'scaleY(1)' }, { transform: 'scaleY(0)' }], { duration: seconds * 1000 });
   }
 
   private drawMap(s: Snapshot, own: number) {

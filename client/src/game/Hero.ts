@@ -286,7 +286,15 @@ export class Hero {
   /** Resolves once the art is on screen. */
   readonly ready: Promise<void>;
 
-  fire() { this.recoil = 1; this.hot = 0.55; if (this.look.dual) this.second = 0.05; }
+  /** `aim` turns the fighter there at once. The pose is brought up to date, so that muzzle() is right in the same frame. */
+  fire(aim = this.yaw) {
+    this.yaw = aim;
+    this.recoil = 1; this.hot = 0.55; this.steady = Math.max(this.steady, 0.92);
+    if (this.look.dual) this.second = 0.05;
+    if (this.motion) this.update(0, { ...this.motion, aim });
+    this.group.updateWorldMatrix(true, true);
+  }
+  private motion: Motion | null = null;
   /** World position of a weapon's muzzle. */
   muzzle(left: boolean, out: THREE.Vector3) {
     const l = left && !!this.look.dual;
@@ -303,6 +311,7 @@ export class Hero {
 
   update(dt: number, m: Motion) {
     const { b, look } = this;
+    this.motion = m;
     const t = (this.t += dt);
     this.recoil = Math.max(0, this.recoil - dt * 6);
     this.recoilL = Math.max(0, this.recoilL - dt * 6);
@@ -359,8 +368,8 @@ export class Hero {
     const [hx, hy, hz] = look.hold, sway = s * 0.05 * run, up = raise * (0.5 - this.clear) + this.win * 0.55, aside = this.sculpted ? Math.max(raise, this.win) : this.win;
     const pull = this.recoil ** 2 * look.kick, ready = this.steady * (1 - aside);
     const place = (g: THREE.Bone, side: number, kick: number) => {
-      g.position.set(hx * side + sway * 0.4 - side * aside * Math.max(0, this.wide + hx) + side * ready * 0.05, hy + ready * 0.07 + Math.abs(c) * 0.04 * run + up + breath * 0.012, hz + ready * 0.05 - kick * 0.26 - up * 0.25);
-      g.rotation.set(-kick * 0.42 - raise * 0.9 - this.win * 1.1 + this.stun * 0.5 + this.dash * 0.2, 0, side * raise * 0.2);
+      g.position.set(hx * side + sway * 0.4 - side * aside * Math.max(0, this.wide + hx) + side * ready * 0.05, hy + ready * 0.07 + Math.abs(c) * 0.04 * run + up + breath * 0.012, hz + ready * 0.05 - kick * 0.34 - up * 0.25);
+      g.rotation.set(-kick * 0.5 - raise * 0.9 - this.win * 1.1 + this.stun * 0.5 + this.dash * 0.2, 0, side * raise * 0.2);
     };
     place(b.gunR, 1, pull);
     if (look.dual) { place(b.gunL, -1, this.recoilL ** 2 * look.kick); b.gunL.scale.setScalar(Math.max(0.001, 1 - this.carry)); } // the hand that carries a Scoop puts its pistol away

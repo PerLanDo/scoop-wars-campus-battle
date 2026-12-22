@@ -14,10 +14,11 @@ export function setMuted(m: boolean) {
 /** Must be called from a tap or click, or browsers keep audio locked. */
 export function unlockAudio() {
   if (ctx) { void ctx.resume(); return; }
-  ctx = new AudioContext();
+  ctx = new AudioContext({ latencyHint: 'interactive' });
   out = ctx.createGain();
   out.gain.value = muted ? 0 : 0.35;
-  out.connect(ctx.destination);
+  const limit = ctx.createDynamicsCompressor(); // keeps a big fight loud without crackling
+  out.connect(limit).connect(ctx.destination);
   noise = ctx.createBuffer(1, ctx.sampleRate * 0.6, ctx.sampleRate);
   const d = noise.getChannelData(0);
   for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
@@ -49,14 +50,30 @@ function hiss(freq: number, dur: number, vol: number, delay = 0) {
 export const sfx = {
   shot(type: string, v: number) {
     if (v < 0.05) return;
-    if (type === 'rocket') { tone('sawtooth', 190, 60, 0.22, 0.3 * v); hiss(500, 0.18, 0.4 * v); }
-    else if (type === 'sniper') { hiss(2400, 0.09, 0.5 * v); tone('sawtooth', 1500, 120, 0.22, 0.16 * v); tone('sine', 160, 50, 0.16, 0.4 * v); }
-    else if (type === 'pierce') tone('sine', 300, 620, 0.16, 0.35 * v);
-    else if (type === 'slow') tone('sine', 700, 180, 0.2, 0.3 * v);
-    else if (type === 'spread') { hiss(1100, 0.12, 0.5 * v); tone('triangle', 420, 90, 0.12, 0.35 * v); }
-    else { hiss(3000, 0.04, 0.22 * v); tone('sawtooth', 1050, 220, 0.09, 0.1 * v); }
+    const r = 0.94 + Math.random() * 0.12; // no two shots sound quite the same
+    // A sharp crack, the weapon's own voice, a thump underneath, and for the big ones an echo off the buildings.
+    switch (type) {
+      case 'rocket':
+        hiss(1800, 0.05, 0.6 * v); hiss(420, 0.35, 0.55 * v); tone('sawtooth', 170 * r, 48, 0.28, 0.32 * v); tone('sine', 105 * r, 34, 0.3, 0.75 * v); hiss(300, 0.5, 0.14 * v, 0.16); break;
+      case 'sniper':
+        hiss(4200, 0.035, 0.8 * v); hiss(1700, 0.12, 0.5 * v); tone('sawtooth', 1700 * r, 110, 0.18, 0.16 * v); tone('sine', 150 * r, 42, 0.22, 0.65 * v); hiss(1100, 0.4, 0.13 * v, 0.13); break;
+      case 'spread':
+        hiss(2600, 0.04, 0.7 * v); hiss(850, 0.16, 0.6 * v); tone('triangle', 330 * r, 70, 0.14, 0.4 * v); tone('sine', 120 * r, 45, 0.16, 0.5 * v); hiss(2200, 0.04, 0.12 * v, 0.2); break;
+      case 'pierce':
+        hiss(1500, 0.05, 0.25 * v); tone('square', 210 * r, 420 * r, 0.13, 0.12 * v); tone('sine', 320 * r, 680 * r, 0.2, 0.34 * v); tone('sine', 120 * r, 60, 0.12, 0.4 * v); break;
+      case 'slow':
+        hiss(2200, 0.04, 0.3 * v); tone('sine', 820 * r, 150, 0.24, 0.32 * v); tone('triangle', 410 * r, 90, 0.2, 0.2 * v); tone('sine', 110 * r, 50, 0.14, 0.4 * v); break;
+      case 'leech':
+        hiss(3600, 0.05, 0.45 * v); tone('triangle', 1250 * r, 380, 0.08, 0.2 * v); tone('sine', 160 * r, 60, 0.09, 0.4 * v); break;
+      default:
+        hiss(3200, 0.035, 0.4 * v); tone('sawtooth', 1150 * r, 200, 0.08, 0.12 * v); tone('sine', 190 * r, 65, 0.07, 0.4 * v);
+        hiss(3000, 0.03, 0.26 * v, 0.05); tone('sawtooth', 1050 * r, 200, 0.07, 0.08 * v, 0.05); // the second pistol
+    }
   },
-  hit: (v: number) => hiss(1900, 0.07, 0.4 * v),
+  /** One of our shots did damage. */
+  hit: (strong: boolean) => { hiss(2600, 0.04, 0.4); tone('square', strong ? 1500 : 1900, strong ? 700 : 1300, 0.05, 0.11); if (strong) tone('sine', 240, 70, 0.13, 0.45); },
+  /** A shot stops in a wall. */
+  wall: (v: number) => { hiss(900, 0.07, 0.3 * v); tone('triangle', 240, 110, 0.05, 0.14 * v); },
   hurt: () => tone('triangle', 210, 90, 0.12, 0.45),
   boom: (v: number) => { hiss(260, 0.45, 0.9 * v); tone('sine', 130, 38, 0.4, 0.6 * v); },
   dash: (v: number) => hiss(1200, 0.18, 0.4 * v),

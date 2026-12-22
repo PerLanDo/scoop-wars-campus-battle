@@ -1,4 +1,3 @@
-import { randomInt } from 'node:crypto';
 import type { Server, Socket } from 'socket.io';
 import { COLLEGES } from '../shared/colleges.ts';
 import type { ClientToServer, Hello, Phase, Reply, ServerToClient } from '../shared/protocol.ts';
@@ -165,7 +164,7 @@ export class RoomManager {
 
   private newCode() {
     for (;;) {
-      const code = Array.from({ length: 4 }, () => CODE_CHARS[randomInt(CODE_CHARS.length)]).join('');
+      const code = Array.from({ length: 4 }, () => CODE_CHARS[Math.floor((crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32) * CODE_CHARS.length)]).join('');
       if (!this.rooms.has(code)) return code;
     }
   }
