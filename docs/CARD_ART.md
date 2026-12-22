@@ -2,7 +2,7 @@
 
 The seven college cards in the lobby show illustrated portraits made with Gemini, not pictures of the 3D models. A card without art shows its college crest. The male/female buttons and the battle portrait use a face crop of the same art.
 
-**Status:** all 14 are in (December 22). `card_ccs-f` has a ponytail, while the 3D fighter has short hair.
+**Status:** all 14 are in (December 22).
 
 Name results `card_<id>.png` (`card_ccs-m.png`, `card_ccs-f.png`, ...), put them in one folder, then run `node scripts/cards.mjs <folder>` and build.
 
