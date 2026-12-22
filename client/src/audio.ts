@@ -50,10 +50,11 @@ export const sfx = {
   shot(type: string, v: number) {
     if (v < 0.05) return;
     if (type === 'rocket') { tone('sawtooth', 190, 60, 0.22, 0.3 * v); hiss(500, 0.18, 0.4 * v); }
-    else if (type === 'sniper') tone('square', 1500, 240, 0.16, 0.16 * v);
+    else if (type === 'sniper') { hiss(2400, 0.09, 0.5 * v); tone('sawtooth', 1500, 120, 0.22, 0.16 * v); tone('sine', 160, 50, 0.16, 0.4 * v); }
     else if (type === 'pierce') tone('sine', 300, 620, 0.16, 0.35 * v);
     else if (type === 'slow') tone('sine', 700, 180, 0.2, 0.3 * v);
-    else tone('square', 920, 330, 0.07, 0.1 * v);
+    else if (type === 'spread') { hiss(1100, 0.12, 0.5 * v); tone('triangle', 420, 90, 0.12, 0.35 * v); }
+    else { hiss(3000, 0.04, 0.22 * v); tone('sawtooth', 1050, 220, 0.09, 0.1 * v); }
   },
   hit: (v: number) => hiss(1900, 0.07, 0.4 * v),
   hurt: () => tone('triangle', 210, 90, 0.12, 0.45),

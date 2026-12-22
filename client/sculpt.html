@@ -1,13 +1,13 @@
 <!doctype html><title>Sculpt viewer (development only)</title>
 <style>body{margin:0;background:#e6edf2;position:relative}img{position:absolute;left:0;top:0}canvas{position:absolute;left:0;top:0}</style><canvas id="c"></canvas>
 <script type="module">
-// Resting pose next to the design sheet: /sculpt.html?m=ccs-m  (&far battle model, &yaw=0.6&zoom=3&y=250 single close-up, &wire)
+// Resting pose next to the design sheet: /sculpt.html?m=ccs-m  (&far battle model, &yaw=0.6&zoom=3&y=250 single close-up, &wire; &portrait is a transparent bust)
 import * as THREE from 'three';
 import { loadSculpt, sculptMaterials } from './src/game/sculpt.ts';
 import { SCULPTS } from './src/game/looks.ts';
 const q = new URLSearchParams(location.search), id = q.get('m') ?? 'ccs-m', art = await loadSculpt(id, !q.has('far')), { scale: K, sole } = SCULPTS[id];
-const W = 1400, H = Number(q.get('h') ?? 620), r = new THREE.WebGLRenderer({ canvas: document.querySelector('#c'), antialias: true, preserveDrawingBuffer: true });
-r.setSize(W, H); r.autoClear = false; r.setClearColor('#e6edf2'); r.clear();
+const W = Number(q.get('w') ?? 1400), H = Number(q.get('h') ?? 620), r = new THREE.WebGLRenderer({ canvas: document.querySelector('#c'), antialias: true, alpha: q.has('portrait'), preserveDrawingBuffer: true });
+r.setSize(W, H); r.autoClear = false; r.setClearColor('#e6edf2', q.has('portrait') ? 0 : 1); r.clear();
 const mats = sculptMaterials(art.map, { value: new THREE.Color(0, 0, 0) });
 if (q.has('wire')) mats.forEach((m) => { m.wireframe = true; });
 const scene = new THREE.Scene(), mesh = new THREE.Mesh(art.geo, mats);

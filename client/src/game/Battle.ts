@@ -1,3 +1,4 @@
+import * as THREE from 'three';
 import { COLLEGES } from '../../../shared/colleges';
 import type { FighterSnap, GameEvent, Phase, Snapshot } from '../../../shared/protocol';
 import { BASES, DT, domeRadius, stepMove, type Command, type MoveState } from '../../../shared/world';
@@ -35,6 +36,9 @@ export class Battle {
   private aim = { x: 0, z: 1 };
   private lastBeep = 99;
   private started = false;
+  private reload = 0; // when our weapon can fire again, by our own clock
+  private pulled = -1e4; // when we last showed our own shot
+  private at = new THREE.Vector3();
   private college = me()!.college;
   private onSnap = (s: Snapshot) => this.receive(s);
 
@@ -98,6 +102,12 @@ export class Battle {
     socket.emit('input', c);
     this.pending.push(c);
     if (this.pending.length > 60) this.pending.shift();
+    const now = performance.now(), me = this.views.get(this.college);
+    if (c.fire && me && !f.stun && now >= this.reload) {
+      this.reload = now + COLLEGES[this.college].fireCd * (f.boost ? 550 : 1000);
+      this.pulled = now;
+      this.kick(me, i.auto ? Math.atan2(f.az, f.ax) : Math.atan2(this.aim.z, this.aim.x));
+    }
     this.prev = { x: p.x, z: p.z };
     stepMove(p, c, this.speed);
   }
@@ -202,27 +212,41 @@ export class Battle {
     return p ? Math.max(0, 1 - Math.hypot(x - p.x, z - p.z) / 26) : 0.4;
   }
 
+  /** Everything the shooter does at the moment of firing: recoil, flash, smoke and sound. */
+  private kick(v: FighterView, angle: number) {
+    const { shot, glow } = COLLEGES[v.i], dx = Math.cos(angle), dz = Math.sin(angle), mine = v.i === this.college;
+    v.hero.fire();
+    for (const left of v.hero.dual ? [true, false] : [false]) this.fx.sprites.muzzle(v.hero.muzzle(left, this.at), dx, dz, glow, shot);
+    sfx.shot(shot, this.near(v.pos.x, v.pos.z) * (mine ? 1 : 0.6));
+    if (mine && (shot === 'rocket' || shot === 'sniper')) this.engine.addShake(0.2);
+  }
+
   private play(ev: GameEvent) {
     const own = this.college, v = 'i' in ev ? this.views.get(ev.i) : undefined;
     const x = v?.pos.x ?? 0, z = v?.pos.z ?? 0;
     const glow = 'i' in ev ? COLLEGES[ev.i].glow : '#ffffff';
     switch (ev.e) {
       case 'shot': {
-        const s = new ShotView(ev.i, ev.type, ev.x, ev.z, ev.vx, ev.vz, ev.life);
+        const now = performance.now();
+        let from: THREE.Vector3 | undefined;
+        if (v) {
+          v.volley = now - v.shotAt < 40 ? v.volley + 1 : 0;
+          v.shotAt = now;
+          from = v.hero.muzzle(v.volley === 0, this.at);
+          // Our own trigger pull was already shown, without waiting for the server.
+          if (v.volley === 0 && !(ev.i === own && now - this.pulled < 1000)) this.kick(v, Math.atan2(ev.vz, ev.vx));
+        }
+        const s = new ShotView(ev.i, ev.type, ev.x, ev.z, ev.vx, ev.vz, ev.life, from);
         this.shots.set(ev.id, s);
-        v?.hero.fire();
         this.engine.scene.add(s.mesh);
-        this.fx.burst(ev.x, ev.z, glow, 2, 3);
-        sfx.shot(ev.type, this.near(ev.x, ev.z) * (ev.i === own ? 1 : 0.6));
         break;
       }
       case 'end': {
         const s = this.shots.get(ev.id);
         if (!s) break;
-        const color = COLLEGES[s.owner].glow;
-        const rocket = COLLEGES[s.owner].shot === 'rocket';
-        this.fx.burst(ev.x, ev.z, color, rocket ? 14 : 5);
-        if (rocket) { this.fx.ring(ev.x, ev.z, color, 4, 0.35); sfx.boom(this.near(ev.x, ev.z) * 0.5); }
+        const color = COLLEGES[s.owner].glow, near = this.near(ev.x, ev.z);
+        this.fx.sprites.impact(ev.x, 1.4, ev.z, s.dx, s.dz, color, s.type);
+        if (s.type === 'rocket') { this.fx.ring(ev.x, ev.z, color, 4, 0.35); this.fx.scorch(ev.x, ev.z); sfx.boom(near * 0.5); this.engine.addShake(near * 0.18); }
         this.engine.scene.remove(s.mesh);
         this.shots.delete(ev.id);
         break;
@@ -256,7 +280,7 @@ export class Battle {
         this.fx.news(x, z, 22);
         this.fx.ring(x, z, glow, 9, 0.8);
         if (ev.i === own) { sfx.publish(); this.hud.float(x, z, 'Published! +100', 'gold'); }
-        this.hud.news(ev.i, 'publishes a Scoop and expands its territory');
+        this.hud.news(ev.i, 'publishes a Scoop and grows its dome');
         break;
       }
       case 'dash':

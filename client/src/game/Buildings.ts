@@ -12,7 +12,7 @@ function wing(k: Kit, x: number, z: number, w: number, h: number, d: number, wal
   const floors = Math.max(1, Math.round(h / 1.1));
   for (let i = 0; i < floors; i++) {
     const fy = y + ((i + 0.56) / floors) * h;
-    k.glow(box(w * 0.86, 0.46, d + 0.05), glass, [x, fy, z]).glow(box(w + 0.05, 0.46, d * 0.8), glass, [x, fy, z]);
+    k.glass(box(w * 0.86, 0.6, d + 0.05), glass, [x, fy, z]).glass(box(w + 0.05, 0.6, d * 0.8), glass, [x, fy, z]);
   }
   for (let i = 0, n = Math.max(2, Math.round(w / 0.7)); i <= n; i++) k.add(box(0.13, h, d + 0.12), wall, [x + (i / n - 0.5) * w * 0.88, y + h / 2, z]);
   for (let i = 0, n = Math.max(2, Math.round(d / 0.7)); i <= n; i++) k.add(box(w + 0.12, h, 0.13), wall, [x, y + h / 2, z + (i / n - 0.5) * d * 0.82]);

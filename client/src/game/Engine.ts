@@ -3,7 +3,9 @@ import { onResize, stage } from '../stage';
 import { $ } from '../util';
 import { CampusScene } from './CampusScene';
 import { Showcase } from './Showcase';
+import { fine } from './Surfaces';
 
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
 const CAM_OFFSET = new THREE.Vector3(0, 24.5, 19);
 
 /** Owns the WebGL2 renderer, camera and static world. */
@@ -28,18 +30,20 @@ export class Engine {
   constructor() {
     this.renderer = new THREE.WebGLRenderer({ canvas: $<HTMLCanvasElement>('#gl'), antialias: true, powerPreference: 'high-performance' });
     this.webgl2 = this.renderer.getContext() instanceof WebGL2RenderingContext;
-    this.scene.background = new THREE.Color('#6DA642');
-    this.scene.fog = new THREE.Fog('#a9cf8b', 48, 100);
+    this.scene.background = new THREE.Color('#56783a');
+    this.scene.fog = new THREE.Fog('#a9b8a0', 50, 110);
     this.camera.position.copy(CAM_OFFSET);
     this.camera.lookAt(0, 0, 0);
 
-    const sun = new THREE.DirectionalLight('#fff3d6', 2.5);
+    const sun = new THREE.DirectionalLight('#ffe8c2', 3.1);
     sun.position.set(-30, 60, 25);
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
     Object.assign(sun.shadow.camera, { left: -62, right: 62, top: 62, bottom: -62, near: 1, far: 160 });
     sun.shadow.bias = -0.0008;
-    this.scene.add(sun, new THREE.HemisphereLight('#dff1ff', '#7fae5a', 1.9));
+    sun.shadow.normalBias = 0.05;
+    sun.shadow.radius = 2.5;
+    this.scene.add(sun, new THREE.HemisphereLight('#cfe2ff', '#6f7a52', 1.55));
 
     this.campus = new CampusScene(this.camera.quaternion);
     this.scene.add(this.campus.group);
@@ -59,7 +63,7 @@ export class Engine {
     this.showcase.resize();
   }
 
-  addShake(n: number) { this.shake = Math.min(1, this.shake + n); }
+  addShake(n: number) { this.shake = Math.min(1, this.shake + n * (calm.matches ? 0.3 : 1)); }
 
   follow(x: number, z: number, dt: number, snap = false) {
     const k = snap ? 1 : 1 - Math.exp(-9 * dt);
@@ -98,11 +102,12 @@ export class Engine {
     this.renderer.render(this.showcase.scene, this.showcase.camera);
   }
 
-  /** Lowers the resolution one step at a time on phones that cannot hold a smooth frame rate. */
+  /** Drops the finest ground shading, then lowers the resolution one step at a time, on phones that cannot hold a smooth frame rate. */
   private adapt(dt: number) {
     if (dt <= 0 || dt > 0.5) return;
     this.fps += (1 / dt - this.fps) * 0.03;
     this.slow = this.fps < 42 ? this.slow + dt : 0;
+    if (this.slow > 1.5 && fine.value) { fine.value = 0; this.slow = 0; }
     if (this.slow > 2 && this.quality > 0.5) {
       this.quality -= 0.15;
       this.slow = 0;

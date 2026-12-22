@@ -3,6 +3,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
 import { Server } from 'socket.io';
+import { clientFiles } from './files.ts';
 import { RoomManager } from './RoomManager.ts';
 
 const app = express();
@@ -14,7 +15,7 @@ const rooms = new RoomManager(io);
 const client = join(dirname(fileURLToPath(import.meta.url)), 'client');
 app.disable('x-powered-by');
 app.get('/healthz', (_req, res) => { res.json({ ok: true, ...rooms.stats }); });
-app.use(express.static(client, { maxAge: '1h' }));
+app.use(...clientFiles(client));
 
 const port = Number(process.env.PORT) || 3000;
 http.listen(port, () => console.log(`Scoop Wars server on http://localhost:${port}`));

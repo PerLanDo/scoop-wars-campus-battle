@@ -2,8 +2,10 @@ import * as THREE from 'three';
 import { COLLEGES } from '../../../shared/colleges';
 import { ULT_RADIUS } from '../../../shared/world';
 import { EMBLEMS } from './Buildings';
+import { Sprites } from './Sprites';
+import { blob } from './Surfaces';
 
-const MAX_PAPERS = 160, MAX_SPARKS = 220;
+const MAX_PAPERS = 160;
 interface Bit { p: THREE.Vector3; v: THREE.Vector3; rot: THREE.Euler; spin: THREE.Vector3; life: number; size: number }
 
 function newsprint() {
@@ -21,23 +23,23 @@ function newsprint() {
   return t;
 }
 
-/** Pooled, instanced particles: flying newspaper pages, sparks and shockwave rings. */
+/** Flying newspaper pages, shockwave rings and, through `sprites`, flashes, sparks, trails and smoke. */
 export class Effects {
   readonly group = new THREE.Group();
   private papers = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.62, 0.78), new THREE.MeshBasicMaterial({ map: newsprint(), side: THREE.DoubleSide }), MAX_PAPERS);
-  private sparks = new THREE.InstancedMesh(new THREE.OctahedronGeometry(0.16), new THREE.MeshBasicMaterial(), MAX_SPARKS);
+  readonly sprites = new Sprites();
   private pb: Bit[] = [];
-  private sb: (Bit & { color: THREE.Color })[] = [];
   private rings: { mesh: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>; r: number; life: number; dur: number; inward: boolean }[] = [];
   private ringGeo = new THREE.RingGeometry(0.8, 1, 48).rotateX(-Math.PI / 2);
   private fades: { mesh: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>; life: number; dur: number; step: (k: number) => void }[] = [];
+  private scorchGeo = new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2);
   private beamGeo = new THREE.CylinderGeometry(1, 1, 1, 24, 1, true).translate(0, 0.5, 0);
   private emblems = EMBLEMS.map((p) => new THREE.ShapeGeometry(new THREE.Shape(p.map(([x, y]) => new THREE.Vector2(x, y)))).rotateX(-Math.PI / 2));
   private tmp = new THREE.Object3D();
 
   constructor() {
-    for (const m of [this.papers, this.sparks]) { m.frustumCulled = false; m.count = 0; this.group.add(m); }
-    this.sparks.setColorAt(0, new THREE.Color());
+    this.papers.frustumCulled = false; this.papers.count = 0;
+    this.group.add(this.papers, this.sprites.mesh);
   }
 
   private bit(x: number, y: number, z: number, speed: number, up: number, life: number, size: number): Bit {
@@ -52,8 +54,7 @@ export class Effects {
     for (let i = 0; i < n && this.pb.length < MAX_PAPERS; i++) this.pb.push(this.bit(x, 1.5, z, 6, 10, 1.6, 0.8 + Math.random() * 0.6));
   }
   burst(x: number, z: number, color: string, n: number, speed = 7, up = 5) {
-    const c = new THREE.Color(color);
-    for (let i = 0; i < n && this.sb.length < MAX_SPARKS; i++) this.sb.push({ ...this.bit(x, 1.3, z, speed, up, up > 8 ? 0.8 : 0.45, 0.7 + Math.random()), color: c });
+    this.sprites.sparks(x, 1.3, z, color, n, speed, up);
   }
   ring(x: number, z: number, color: string, r: number, dur = 0.5, inward = false) {
     const old = this.rings.length > 24 ? this.rings.shift() : undefined;
@@ -63,11 +64,15 @@ export class Effects {
     this.group.add(mesh);
     this.rings.push({ mesh, r, life: dur, dur, inward });
   }
-  private fade(geo: THREE.BufferGeometry, color: string, x: number, y: number, z: number, dur: number, opacity: number, step: (m: THREE.Mesh, k: number) => void) {
-    const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide }));
+  private fade(geo: THREE.BufferGeometry, color: string, x: number, y: number, z: number, dur: number, opacity: number, step: (m: THREE.Mesh, k: number) => void, map: THREE.Texture | null = null) {
+    const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color, map, transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide }));
     mesh.position.set(x, y, z);
     this.group.add(mesh);
     this.fades.push({ mesh, life: dur, dur, step: (k) => { mesh.material.opacity = opacity * (1 - k * k); step(mesh, k); } });
+  }
+  /** Burn mark left on the ground by an explosion. */
+  scorch(x: number, z: number) {
+    this.fade(this.scorchGeo, '#17120e', x, 0.1 + Math.random() * 0.02, z, 3.5, 0.65, (m) => m.scale.setScalar(1.5), blob());
   }
   /** Column of light. */
   beam(x: number, z: number, color: string, r: number, h: number, dur = 0.7) {
@@ -114,9 +119,7 @@ export class Effects {
 
   update(dt: number) {
     this.step(this.pb, this.papers, dt, 9, 1.1);
-    this.step(this.sb, this.sparks, dt, 12, 1.5);
-    this.sb.forEach((b, i) => this.sparks.setColorAt(i, b.color));
-    if (this.sparks.instanceColor) this.sparks.instanceColor.needsUpdate = true;
+    this.sprites.update(dt);
     this.fades = this.fades.filter((f) => {
       f.life -= dt;
       if (f.life <= 0) { this.removeRing(f.mesh); return false; }

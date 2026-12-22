@@ -1,3 +1,4 @@
+import { shrinkPaint } from './small.ts';
 import sharp from 'sharp';
 import { writeFile } from 'node:fs/promises';
 import { MeshoptSimplifier } from 'three/examples/jsm/libs/meshopt_simplifier.module.js';
@@ -190,5 +191,6 @@ export async function write(m: Sculpt, chunks: Chunk[], out: string) {
     sizes.push(`${end || 'close-up'}: ${index.length / 3} triangles, ${n} vertices, ${(file.length / 1024).toFixed(0)} KB`);
   }
   await sharp(art).webp({ quality: 88, alphaQuality: 95, exact: true }).toFile(`${out}.webp`);
+  await shrinkPaint(out);
   console.log(m.name, sizes.join('; '));
 }

@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
+import { glassMaterial, wallMaterial } from './Surfaces';
+
 type V3 = [number, number, number];
 
 /** Shorthand shapes used to sculpt heroes and buildings. */
@@ -27,14 +29,14 @@ export const starShape = (points: number, outer: number, inner: number): [number
  * parts), so a detailed model costs one or two draw calls instead of dozens.
  */
 export class Kit {
-  private lists = { solid: [] as THREE.BufferGeometry[], glow: [] as THREE.BufferGeometry[] };
+  private lists = { solid: [] as THREE.BufferGeometry[], glow: [] as THREE.BufferGeometry[], glass: [] as THREE.BufferGeometry[] };
   private bone = -1;
   private base = new THREE.Matrix4();
 
   /** Following shapes are positioned relative to this bone and move rigidly with it. */
   on(index: number, bindMatrix: THREE.Matrix4) { this.bone = index; this.base = bindMatrix; return this; }
 
-  add(geo: THREE.BufferGeometry, color: string, pos: V3 = [0, 0, 0], rot: V3 = [0, 0, 0], scale: V3 | number = 1, glow = false) {
+  add(geo: THREE.BufferGeometry, color: string, pos: V3 = [0, 0, 0], rot: V3 = [0, 0, 0], scale: V3 | number = 1, list: 'solid' | 'glow' | 'glass' = 'solid') {
     const g = geo.index ? geo.toNonIndexed() : geo.clone();
     g.deleteAttribute('uv');
     const s = typeof scale === 'number' ? new THREE.Vector3(scale, scale, scale) : new THREE.Vector3(...scale);
@@ -49,24 +51,27 @@ export class Kit {
       g.setAttribute('skinIndex', new THREE.BufferAttribute(idx, 4));
       g.setAttribute('skinWeight', new THREE.BufferAttribute(w, 4));
     }
-    this.lists[glow ? 'glow' : 'solid'].push(g);
+    this.lists[list].push(g);
     return this;
   }
-  glow(geo: THREE.BufferGeometry, color: string, pos?: V3, rot?: V3, scale?: V3 | number) { return this.add(geo, color, pos, rot, scale, true); }
+  glow(geo: THREE.BufferGeometry, color: string, pos?: V3, rot?: V3, scale?: V3 | number) { return this.add(geo, color, pos, rot, scale, 'glow'); }
+  /** Window bands; the color is that of lit rooms. */
+  glass(geo: THREE.BufferGeometry, color: string, pos?: V3) { return this.add(geo, color, pos, undefined, undefined, 'glass'); }
 
-  geometry(which: 'solid' | 'glow') {
+  geometry(which: 'solid' | 'glow' | 'glass') {
     const l = this.lists[which];
     return l.length ? mergeVertices(mergeGeometries(l)) : null;
   }
   /** For static scenery. */
   mesh() {
-    const group = new THREE.Group(), solid = this.geometry('solid'), glow = this.geometry('glow');
+    const group = new THREE.Group(), solid = this.geometry('solid'), glow = this.geometry('glow'), glass = this.geometry('glass');
     if (solid) {
-      const m = new THREE.Mesh(solid, new THREE.MeshLambertMaterial({ vertexColors: true }));
+      const m = new THREE.Mesh(solid, wallMaterial());
       m.castShadow = m.receiveShadow = true;
       group.add(m);
     }
     if (glow) group.add(new THREE.Mesh(glow, new THREE.MeshBasicMaterial({ vertexColors: true })));
+    if (glass) group.add(new THREE.Mesh(glass, glassMaterial()));
     return group;
   }
 }

@@ -1,12 +1,18 @@
 import * as THREE from 'three';
+import { asset } from '../util';
 
-export interface SculptArt { geo: THREE.BufferGeometry; map: THREE.Texture }
+type V3 = [number, number, number];
+export interface SculptArt { geo: THREE.BufferGeometry; map: THREE.Texture; /** Muzzle of the right and left weapon. */ tips: { R: V3; L: V3 } }
 
-/** Reads a fighter written by scripts/sculpt, resting as drawn on the sheet. `closeUp` is the detailed lobby model. */
+/**
+ * Reads a fighter written by scripts/sculpt, resting as drawn on the sheet. `closeUp` is the detailed lobby model;
+ * the other one is about seven times smaller to download and is what battles use.
+ */
 export async function loadSculpt(key: string, closeUp: boolean): Promise<SculptArt> {
+  const file = `sculpt-${key}${closeUp ? '' : '-far'}`;
   const [buf, map] = await Promise.all([
-    fetch(`/assets/sculpt-${key}${closeUp ? '' : '-far'}.bin`).then((x) => { if (!x.ok) throw new Error(`sculpt-${key}: ${x.status}`); return x.arrayBuffer(); }),
-    new THREE.TextureLoader().loadAsync(`/assets/sculpt-${key}.webp`),
+    fetch(asset(file, 'bin')).then((x) => { if (!x.ok) throw new Error(`${file}: ${x.status}`); return x.arrayBuffer(); }),
+    new THREE.TextureLoader().loadAsync(asset(file)).then(async (t) => { await (t.image as HTMLImageElement).decode?.().catch(() => {}); return t; }), // unpacked off the main thread
   ]);
   map.colorSpace = THREE.SRGBColorSpace; map.flipY = false; map.anisotropy = 4;
   const [n, ...counts] = new Uint32Array(buf, 0, 3);
@@ -28,7 +34,18 @@ export async function loadSculpt(key: string, closeUp: boolean): Promise<SculptA
   geo.setIndex(new THREE.BufferAttribute(index, 1));
   geo.addGroup(0, solid, 0);
   if (glass) geo.addGroup(solid, glass, 1);
-  return { geo, map };
+  const tips = { R: [0, 0, -9], L: [0, 0, -9] } as SculptArt['tips'];
+  for (let i = 0; i < n; i++) {
+    const tip = bone[i * 2] === 12 ? tips.R : bone[i * 2] === 13 ? tips.L : null;
+    if (tip && pos[i * 3 + 2] > tip[2]) tip[2] = pos[i * 3 + 2];
+  }
+  // Center of the frontmost slice of each weapon, relative to its grip.
+  for (const [b, tip] of [[12, tips.R], [13, tips.L]] as const) {
+    let k = 0, x = 0, y = 0;
+    for (let i = 0; i < n; i++) if (bone[i * 2] === b && pos[i * 3 + 2] > tip[2] - 0.03) { x += pos[i * 3]; y += pos[i * 3 + 1]; k++; }
+    tip[0] = x / (k || 1); tip[1] = y / (k || 1);
+  }
+  return { geo, map, tips };
 }
 
 /** Lit material: painted color with stylized AO shading, drawn-on artwork, gloss, glow, subtle ink contour and rim light. */

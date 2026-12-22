@@ -1,9 +1,10 @@
 import { COLLEGES, type College } from '../../../shared/colleges';
-import type { FighterSnap, RoomInfo } from '../../../shared/protocol';
+import type { FighterSnap, PlayerInfo, RoomInfo } from '../../../shared/protocol';
 import { isMuted, setMuted, sfx, unlockAudio } from '../audio';
 import { createRoom, joinRoom, leaveRoom, me, net, socket } from '../net';
 import { goFullscreen } from '../stage';
-import { $, asset, esc, isTouch, toast } from '../util';
+import { $, asset, esc, fighterId, hasCard, isTouch, portrait, toast } from '../util';
+import { ICON } from './icons';
 
 const ui = $('#ui');
 const crest = (c: College) => asset(`crest-${c.id.toLowerCase()}`);
@@ -83,38 +84,30 @@ export function showLobby(room: RoomInfo) {
   const canStart = readyCount === others.length && (room.bots || others.length > 0);
   const drawerOpen = !!$('#drawer') && $('#drawer').dataset.kind;
 
+  const players = room.players.length, spare = COLLEGES.length - players, focus = document.activeElement?.closest<HTMLElement>('#ui button, #ui input');
+  const focused = focus && (focus.id ? `#${focus.id}` : focus.dataset.i ? `.cards [data-i="${focus.dataset.i}"]` : `.who [data-f="${focus.dataset.f}"]`);
+  const face = (i: number, female: boolean) => portrait(fighterId(COLLEGES[i].id, female));
+
   ui.innerHTML = `
     <section class="lobby" style="${vars(c)}">
       <header>
-        <button id="leave" class="btn ghost">Leave</button>
-        <button id="copy" class="roomcode" title="Copy the invite link">Room <b>${esc(room.code)}</b><small>Tap to copy invite</small></button>
-        <div class="party">
-          ${COLLEGES.map((col, i) => {
-            const p = room.players.find((q) => q.college === i);
-            return `<div class="seat ${p ? '' : room.bots ? 'bot' : 'empty'} ${p === you ? 'you' : ''} ${p && !p.connected ? 'off' : ''}">
-              <img src="${crest(col)}" alt="${col.id}" />
-              <span>${p ? esc(p.name) : room.bots ? 'Bot' : 'Open'}</span>
-              <em class="${p?.ready ? 'ok' : ''}">${p ? (!p.connected ? 'Offline' : p.host ? 'Host' : p.ready ? 'Ready' : 'Not ready') : '&nbsp;'}</em>
-            </div>`;
-          }).join('')}
-        </div>
-        <button id="chat" class="btn ghost">Chat</button>
-        <button id="help" class="btn ghost">How to play</button>
+        <button id="leave" class="btn ghost">${ICON.back}Leave</button>
+        <button id="copy" class="roomcode" title="Copy the invite link"><small>Room code</small><b>${esc(room.code)}</b>${ICON.copy}</button>
+        <p class="count"><b>${players}</b> ${players === 1 ? 'player' : 'players'}${spare ? ` <i></i> <b>${spare}</b> ${room.bots ? (spare === 1 ? 'bot' : 'bots') : 'open'}` : ''}</p>
+        <button id="chat" class="btn ghost">${ICON.chat}Chat</button>
+        <button id="help" class="btn ghost">${ICON.help}How to play</button>
       </header>
 
       <div class="cols">
         <div class="panel info">
-          <h2>${c.role}</h2>
-          <p class="full">${esc(c.name)}</p>
-          <dl>
-            <dt>Publication</dt><dd>${esc(c.pub)}</dd>
-            <dt>Dash</dt><dd>${c.dashName}</dd>
-            <dt>Special issue</dt><dd><b>${c.ultName}</b>${c.ultDesc}</dd>
-          </dl>
+          <div class="title"><img src="${crest(c)}" alt="" /><div><h2>${c.role}</h2><p class="full">${esc(c.name)}</p></div></div>
+          <p class="pub">Writes for <b>${esc(c.pub)}</b></p>
+          <div class="skill"><span>${ICON.dash}</span><div><b>${c.dashName}</b>Quick dash out of danger.</div></div>
+          <div class="skill"><span>${ICON.special}</span><div><b>${c.ultName}</b>${c.ultDesc}</div></div>
         </div>
-        <div class="hero" role="img" aria-label="${c.id} ${c.role}"><i></i>
+        <div class="hero" role="img" aria-label="${c.id} ${c.role}"><i></i><p class="wait">Loading fighter</p>
           <div class="who" role="group" aria-label="Character">
-            ${[false, true].map((f) => `<button data-f="${f ? 1 : ''}" class="${f === you.female ? 'on' : ''}" aria-pressed="${f === you.female}" ${you.ready ? 'disabled' : ''}>${f ? 'Female' : 'Male'}</button>`).join('')}
+            ${[false, true].map((f) => `<button data-f="${f ? 1 : ''}" class="${f === you.female ? 'on' : ''}" aria-pressed="${f === you.female}" ${you.ready ? 'disabled' : ''}><img src="${face(you.college, f)}" alt="" />${f ? 'Female' : 'Male'}</button>`).join('')}
           </div>
         </div>
         <div class="panel weapon">
@@ -124,25 +117,30 @@ export function showLobby(room: RoomInfo) {
         </div>
       </div>
 
-      <nav class="cards">
+      <nav class="cards" aria-label="Choose your college">
         ${COLLEGES.map((col, i) => {
-          const taken = room.players.find((q) => q.college === i && q !== you);
-          return `<button data-i="${i}" style="${vars(col)}" class="${i === you.college ? 'on' : ''}" ${taken || you.ready ? 'disabled' : ''}>
-            <img src="${crest(col)}" alt="" /><b>${col.id}</b><span>${taken ? esc(taken.name) : esc(col.pub)}</span></button>`;
+          const p = room.players.find((q) => q.college === i), mine = p === you;
+          const status = !p ? '' : !p.connected ? 'Offline' : p.host ? 'Host' : p.ready ? 'Ready' : 'Not ready';
+          return `<button data-i="${i}" style="${vars(col)}" class="${mine ? 'on' : p ? 'taken' : ''}" aria-pressed="${mine}" aria-label="${col.id}, ${p ? `${esc(p.name)}, ${status}` : room.bots ? 'bot' : 'open'}" ${(p && !mine) || you.ready ? 'disabled' : ''}>
+            ${hasCard(fighterId(col.id, p?.female ?? you.female)) ? `<img class="art" src="${face(i, p?.female ?? you.female)}" alt="" /><img class="crest" src="${crest(col)}" alt="" />` : `<img class="big" src="${crest(col)}" alt="" />`}<strong>${col.id}</strong>
+            <span class="seat"><b>${p ? (mine ? 'You' : esc(p.name)) : room.bots ? 'Bot' : 'Open'}</b><em class="${p?.ready ? 'ok' : ''}">${status}</em></span></button>`;
         }).join('')}
       </nav>
 
       <footer>
         ${you.host
           ? `<label class="switch"><input type="checkbox" id="bots" ${room.bots ? 'checked' : ''} /><i></i>Fill empty slots with AI bots</label>
-             <button id="start" class="btn gold big" ${canStart ? '' : 'aria-disabled="true"'}>Join battle</button>
+             <button id="start" class="btn gold big" ${canStart ? '' : 'aria-disabled="true"'}>Start match</button>
              <p>${others.length ? `${readyCount} of ${others.length} ready` : 'Share the room code to invite your group'}</p>`
           : `<p>${room.bots ? 'Bots will fill empty slots' : 'No bots this match'}</p>
              <button id="ready" class="btn big ${you.ready ? '' : 'gold'}">${you.ready ? 'Cancel ready' : 'Ready up'}</button>
-             <p>${you.ready ? 'Waiting for the host to start' : 'Pick a college, then ready up'}</p>`}
+             <p>${you.ready ? 'Waiting for the host to start' : 'Pick a fighter, then ready up'}</p>`}
       </footer>
     </section>`;
+  if (focused) $(focused)?.focus({ preventScroll: true });
 
+  // Shown at once; the server's answer confirms it, or puts it back if someone else was faster.
+  const choose = (change: Partial<PlayerInfo>) => { sfx.tap(); Object.assign(you, change); document.dispatchEvent(new Event('room-changed')); };
   onTap('#leave', () => { leaveRoom(); chatLog.length = 0; showMenu(); });
   onTap('#copy', () => {
     const link = `${location.origin}/?room=${room.code}`;
@@ -156,10 +154,10 @@ export function showLobby(room: RoomInfo) {
   const bots = $<HTMLInputElement>('#bots');
   if (bots) bots.onchange = () => socket.emit('bots', bots.checked);
   ui.querySelectorAll<HTMLButtonElement>('.cards button').forEach((b) => {
-    b.onclick = () => { sfx.tap(); socket.emit('college', Number(b.dataset.i)); };
+    b.onclick = () => { socket.emit('college', Number(b.dataset.i)); choose({ college: Number(b.dataset.i) }); };
   });
   ui.querySelectorAll<HTMLButtonElement>('.who button').forEach((b) => {
-    b.onclick = () => { sfx.tap(); socket.emit('character', !!b.dataset.f); };
+    b.onclick = () => { socket.emit('character', !!b.dataset.f); choose({ female: !!b.dataset.f }); };
   });
   // The lobby re-renders whenever anyone changes something; keep an open drawer open.
   if (drawerOpen === 'chat') openChat();
@@ -266,7 +264,7 @@ export function showPodium(standings: FighterSnap[], room: RoomInfo) {
 }
 
 export function muteButton(el: HTMLElement) {
-  const draw = () => { el.textContent = isMuted() ? 'Sound off' : 'Sound on'; };
+  const draw = () => { el.innerHTML = isMuted() ? ICON.mute : ICON.sound; el.setAttribute('aria-label', isMuted() ? 'Turn sound on' : 'Turn sound off'); };
   el.onclick = () => { setMuted(!isMuted()); draw(); };
   draw();
 }

@@ -47,6 +47,16 @@
 
 ---
 
+## 0b. Look, Lobby and Loading Update (December 22, waiting for approval to go live)
+
+- **Loading:** `npm run build` also writes Brotli copies (`scripts/compress.mjs`, served by `server/files.ts`). Art links carry `?v=<hash>` and are cached for good. `preloadFighters` fetches all 14 battle models from the title screen on; the close-up replaces the battle model shortly after. On a 4 Mbps, 120 ms link a pick took 3.2 to 4.3 s before and 0.5 to 0.6 s after.
+- **Lobby:** seats and college cards are one row. Picks show at once and the server confirms them. **Card art comes from Gemini:** see `docs/CARD_ART.md`. Until a picture is in, a card shows the college crest.
+- **Campus:** textured ground, trees and glass live in `Surfaces.ts`. `fine` is the first detail the engine drops on a slow device.
+- **Shooting:** all flashes, trails, sparks and smoke are one batch in `Sprites.ts`. Your own shot shows at once, without waiting for the server.
+- **Sculpt art:** `npm run sculpt` also writes the half-size `-far.webp`. `scripts/sculpt/tools/portraits.cjs` renders the small `face-*.webp`.
+- **Cost:** game code takes the same time as before, but drawing takes about 25% longer on this machine, which has no graphics card. Confirm on a real phone.
+
+---
 ## 1. Project Context & Non-Negotiable Course Requirements
 
 This project is the final requirement for **ITE 183 — Web Systems and Technologies (Requirement 1: Lab 4 — In-Browser Graphics & Multiplayer Loop)** at **MSU-IIT**.
@@ -97,7 +107,9 @@ This project is the final requirement for **ITE 183 — Web Systems and Technolo
 
 ### Still To Do
 - [x] **Deployed:** https://scoop-wars.onrender.com (Render service `scoop-wars`, free plan, Singapore). It auto-deploys on every push to `claude/nifty-lamport-s8a36b`, which ends running matches; put `[skip render]` in a commit message to avoid that.
-- [ ] **Sculpted fighters:** all 14 rebuilt from their sheets, approval pending, see section 0.
+- [x] **Sculpted fighters:** all 14 are live, see section 0.
+- [ ] **Look, lobby and loading update:** approval pending, see section 0b.
+- [ ] **Card art:** 14 Gemini pictures from the user, see `docs/CARD_ART.md`.
 - [ ] **Merge to `main`**, then switch the Render service's branch to `main`.
 - [ ] **Playtest on real phones over mobile data.** Only emulated phones have been tested; frame rate and latency on real hardware are unknown.
 - [ ] **Balance with real players.** Bots favor CHS and CSM; tune numbers in `shared/colleges.ts`.

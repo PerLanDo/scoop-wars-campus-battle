@@ -5,7 +5,8 @@ import type { Engine } from '../game/Engine';
 import type { FighterView } from '../game/Entities';
 import { net } from '../net';
 import { stage } from '../stage';
-import { $, asset, esc, isTouch } from '../util';
+import { $, asset, esc, fighterId, isTouch, portrait } from '../util';
+import { ICON } from './icons';
 import { muteButton } from './screens';
 
 const crest = (i: number) => asset(`crest-${COLLEGES[i].id.toLowerCase()}`);
@@ -36,9 +37,9 @@ export class HUD {
       <div class="ticker"><b>Silahis</b><p>Live from the broadcast tower</p></div>
       <div id="stickZone"><div id="stick"><div id="knob"></div></div></div>
       <div class="acts">
-        <button id="bUlt"><i></i><span>Special</span><kbd>E</kbd></button>
-        <button id="bDash"><i></i><span>Dash</span><kbd>Shift</kbd></button>
-        <button id="bFire"><span>Fire</span><kbd>Click</kbd></button>
+        <button id="bUlt"><i></i>${ICON.special}<span>Special</span><kbd>E</kbd></button>
+        <button id="bDash"><i></i>${ICON.dash}<span>Dash</span><kbd>Shift</kbd></button>
+        <button id="bFire">${ICON.fire}<span>Fire</span><kbd>Click</kbd></button>
       </div>`;
     $('#ui').replaceChildren(this.root);
     this.map = $<HTMLCanvasElement>('.side canvas', this.root).getContext('2d')!;
@@ -54,18 +55,18 @@ export class HUD {
     const clock = this.q('.clock');
     clock.textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
     clock.classList.toggle('late', s.phase === 'playing' && left <= 15);
-    this.q('.perf').textContent = `${Math.round(fps)} fps · ${net.ping} ms`;
+    this.q('.perf').textContent = `${Math.round(fps)} fps  ${net.ping} ms`;
 
     const board = [...s.f].sort((a, b) => b.score - a.score || b.pubs - a.pubs || b.kos - a.kos);
     const key = board.map((b) => `${b.i}:${b.score}`).join();
     if (key !== this.lastBoard) {
       this.lastBoard = key;
-      this.q('.board').innerHTML = board.map((b) => `<li class="${b.i === own ? 'you' : ''}"><img src="${crest(b.i)}" alt="" /><span>${COLLEGES[b.i].id}</span><b>${b.score}</b></li>`).join('');
+      this.q('.board').innerHTML = board.map((b, k) => `<li class="${b.i === own ? 'you' : ''}" style="--trim:${COLLEGES[b.i].trim}"><em>${k + 1}</em><img src="${crest(b.i)}" alt="" /><span>${COLLEGES[b.i].id}</span><b>${b.score}</b></li>`).join('');
     }
     if (f) {
       const c = COLLEGES[own], img = this.q<HTMLImageElement>('.me img');
       if (!img.getAttribute('src')) {
-        img.src = crest(own);
+        img.src = portrait(fighterId(c.id, f.female));
         this.root.style.cssText = `--c:${c.color};--trim:${c.trim};--glow:${c.glow}`;
         this.q('.nm').textContent = f.n;
       }
@@ -77,7 +78,9 @@ export class HUD {
       ult.style.setProperty('--p', `${f.ult}%`);
       ult.classList.toggle('full', f.ult >= 100);
       $('span', ult).textContent = f.ult >= 100 ? 'Special' : `${f.ult}%`;
-      this.q('#bDash').style.setProperty('--p', `${100 - (dashCd / DASH_COOLDOWN) * 100}%`);
+      const dash = this.q('#bDash');
+      dash.style.setProperty('--p', `${100 - (dashCd / DASH_COOLDOWN) * 100}%`);
+      dash.classList.toggle('full', dashCd <= 0);
       const obj = this.q('.objective');
       obj.textContent = s.phase !== 'playing' ? '' : f.dead > 0 ? `Out of print! Back in ${Math.ceil(f.dead)}` : f.carry ? `Carry the Scoop to your dome · ${Math.round(Math.hypot(BASES[own].x - f.x, BASES[own].z - f.z))} m` : '';
       this.root.classList.toggle('dead', s.phase === 'playing' && f.dead > 0);
@@ -138,7 +141,7 @@ export class HUD {
       g.beginPath(); g.arc(x * k, z * k, r, 0, 7); g.fillStyle = fill; g.fill();
       if (stroke) { g.strokeStyle = stroke; g.lineWidth = 3; g.stroke(); }
     };
-    dot(0, 0, R - 4, '#3f6b2bdd', '#ffffff66');
+    dot(0, 0, R - 4, '#2f4a24e6', '#ffffff55');
     dot(0, 0, 12 * k, '#D6C7A9');
     for (const f of s.f) dot(BASES[f.i].x, BASES[f.i].z, domeRadius(f.pubs) * k, `${COLLEGES[f.i].glow}77`, COLLEGES[f.i].glow);
     dot(0, 0, 7, '#8B0000');

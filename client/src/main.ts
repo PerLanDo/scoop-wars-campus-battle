@@ -6,6 +6,7 @@ import './style.css';
 import type { RoomInfo } from '../../shared/protocol';
 import { Battle } from './game/Battle';
 import { Engine } from './game/Engine';
+import { preloadFighters } from './game/Hero';
 import { forgetRoom, joinRoom, lastRoom, me, net, socket } from './net';
 import { chatLog, closeDrawer, showLobby, showMenu, showPodium, showSplash } from './ui/screens';
 import { $, toast } from './util';
@@ -23,6 +24,8 @@ try {
 } catch (e) {
   console.error(e);
 }
+// Fighters download while the player is still on the title screen and menu.
+if (engine?.webgl2) (window.requestIdleCallback ?? setTimeout)(() => preloadFighters());
 if (engine?.webgl2) showSplash(() => { entered = true; if (net.room) route(net.room); else showMenu(invited); });
 else $('#ui').innerHTML = '<section class="splash"><p class="fatal">This game needs WebGL2. Update your browser or turn on hardware acceleration, then reload.</p></section>';
 
@@ -57,6 +60,7 @@ function showLobbyWait() {
 }
 
 socket.on('room', route);
+document.addEventListener('room-changed', () => { if (net.room) route(net.room); });
 socket.on('toast', toast);
 document.addEventListener('left-room', () => { endBattle(); showMenu(); });
 

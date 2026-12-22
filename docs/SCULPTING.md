@@ -178,3 +178,7 @@ Sculpts are the default since December 22, 2026, approved by the user. Adding `?
 
 - **To go back for everyone:** in `looks.ts` make `sculpted.on` false unless `?sculpt` is present, and push without `[skip render]` when nobody is playing (`/healthz` shows the room count).
 - **Still to do:** test on a real phone over mobile data. Only after that, remove the painted fighters' code, `rig-*` files and `cut-heroes.py`. `compare.py` uses `figure_mask` from `cut-heroes.py`, so move that function first.
+
+## 9. After changing a fighter
+
+`npm run sculpt <id>` also writes `sculpt-<id>-far.webp`, the half-size paint used in battle and for the first look in the lobby. Then render its small picture again: `npx vite client --port 5199` and `node scripts/sculpt/tools/portraits.cjs`.
