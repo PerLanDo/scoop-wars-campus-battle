@@ -4,7 +4,7 @@ import '@fontsource/barlow-condensed/800.css';
 import '@fontsource/unifrakturcook/700.css';
 import './style.css';
 import type { RoomInfo } from '../../shared/protocol';
-import { sfx } from './audio';
+import { bgm, sfx } from './audio';
 import { Battle } from './game/Battle';
 import { Engine } from './game/Engine';
 import { onlyFighters, preloadFighters } from './game/Hero';
@@ -27,7 +27,7 @@ try {
 }
 // Fighters download while the player is still on the title screen and menu.
 if (engine?.webgl2) (window.requestIdleCallback ?? setTimeout)(() => preloadFighters());
-if (engine?.webgl2) showSplash(() => { entered = true; if (net.room) route(net.room); else showMenu(invited); });
+if (engine?.webgl2) showSplash(() => { entered = true; if (net.room) route(net.room); else { bgm.play('lobby'); showMenu(invited); } });
 else $('#ui').innerHTML = '<section class="splash"><p class="fatal">This game needs WebGL2. Update your browser or turn on hardware acceleration, then reload.</p></section>';
 
 function endBattle() {
@@ -42,12 +42,13 @@ function route(room: RoomInfo) {
   if (room.phase === 'lobby') {
     preloadFighters(room.players.map((p) => [p.college, p.female]));
     endBattle();
+    bgm.play('lobby');
     showLobby(room);
     engine.showcase.lobby(me()!.college, me()!.female);
     return;
   }
   closeDrawer();
-  if (!battle && room.phase !== 'podium') { onlyFighters(room.roster.map((f): [number, boolean] => [f.i, f.female]).sort(([a], [b]) => +(b === me()!.college) - +(a === me()!.college))); battle = new Battle(engine); }
+  if (!battle && room.phase !== 'podium') { onlyFighters(room.roster.map((f): [number, boolean] => [f.i, f.female]).sort(([a], [b]) => +(b === me()!.college) - +(a === me()!.college))); battle = new Battle(engine); bgm.play('battle'); }
   if (room.phase !== 'podium') return;
   $('.podium')?.remove(); // the host may have changed, so redraw the buttons
   const table = battle?.standings() ?? [];
@@ -56,9 +57,9 @@ function route(room: RoomInfo) {
     battle!.hideHud();
     const myCollege = me()?.college;
     const rank = table.findIndex((f) => f.i === myCollege) + 1;
-    if (rank === 1) sfx.victory();
-    else if (rank >= 2 && rank <= 3) sfx.chime();
-    else sfx.defeat();
+    if (rank === 1) { sfx.victory(); bgm.play('podium'); }
+    else if (rank >= 2 && rank <= 3) { sfx.chime(); bgm.play('podium'); }
+    else { sfx.defeat(); bgm.play('defeat'); }
   }
   podiumShown = true;
   preloadFighters(); // the match is over, the connection is free again
@@ -73,7 +74,7 @@ socket.on('room', route);
 document.addEventListener('room-changed', () => { if (net.room) route(net.room); });
 window.addEventListener('lobby-lockin', () => engine?.showcase.lockIn());
 socket.on('toast', toast);
-document.addEventListener('left-room', () => { endBattle(); showMenu(); });
+document.addEventListener('left-room', () => { endBattle(); bgm.play('lobby'); showMenu(); });
 
 socket.on('disconnect', () => { if (net.room) toast('Connection lost. Reconnecting…'); });
 socket.on('connect', async () => {
@@ -85,7 +86,7 @@ socket.on('connect', async () => {
   if (r.ok) return;
   forgetRoom();
   net.room = null;
-  if (inRoom) { chatLog.length = 0; endBattle(); showMenu(); toast(r.error); }
+  if (inRoom) { chatLog.length = 0; endBattle(); bgm.play('lobby'); showMenu(); toast(r.error); }
 });
 
 if (import.meta.env.DEV || location.hash === '#debug') Object.assign(window, { scoop: { engine, net } });

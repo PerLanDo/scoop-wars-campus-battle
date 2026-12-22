@@ -1,6 +1,7 @@
 /** Small procedural sound kit: no audio files to download. */
 let ctx: AudioContext | null = null;
 let out: GainNode;
+let bgmGain: GainNode;
 let noise: AudioBuffer;
 let muted = false;
 try { muted = localStorage.getItem('muted') === '1'; } catch { /* storage blocked */ }
@@ -9,7 +10,10 @@ export const isMuted = () => muted;
 export function setMuted(m: boolean) {
   muted = m;
   try { localStorage.setItem('muted', m ? '1' : '0'); } catch { /* storage blocked */ }
-  if (ctx) out.gain.value = m ? 0 : 0.35;
+  if (ctx) {
+    out.gain.value = m ? 0 : 0.35;
+    if (bgmGain) bgmGain.gain.setTargetAtTime(m ? 0 : 0.21, ctx.currentTime, 0.04);
+  }
 }
 /** Must be called from a tap or click, or browsers keep audio locked. */
 export function unlockAudio() {
@@ -17,11 +21,21 @@ export function unlockAudio() {
   ctx = new AudioContext({ latencyHint: 'interactive' });
   out = ctx.createGain();
   out.gain.value = muted ? 0 : 0.35;
+  bgmGain = ctx.createGain();
+  bgmGain.gain.value = muted ? 0 : 0.21;
   const limit = ctx.createDynamicsCompressor(); // keeps a big fight loud without crackling
+  bgmGain.connect(out);
   out.connect(limit).connect(ctx.destination);
   noise = ctx.createBuffer(1, ctx.sampleRate * 1.2, ctx.sampleRate);
   const d = noise.getChannelData(0);
   for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  document.addEventListener('visibilitychange', () => {
+    if (!ctx) return;
+    if (document.hidden) void ctx.suspend();
+    else if (!muted) void ctx.resume();
+  });
+  window.addEventListener('pagehide', () => { if (ctx) void ctx.suspend(); });
+  if (wantedMode !== 'none') startScheduler();
 }
 
 function env(vol: number, dur: number, delay: number) {
@@ -469,4 +483,258 @@ export const sfx = {
     }
   },
 };
+
+// ---------------------------------------------------------------- dynamic procedural background music
+export type MusicMode = 'none' | 'lobby' | 'battle' | 'podium' | 'defeat';
+
+const N = {
+  A1: 55.0, B1: 61.74, C2: 65.41, D2: 73.42, E2: 82.41, F2: 87.31, G2: 98.0, A2: 110.0, Bb1: 58.27, Bb2: 116.54,
+  B2: 123.47, C3: 130.81, D3: 146.83, E3: 164.81, F3: 174.61, G3: 196.0, A3: 220.0, Bb3: 233.08, B3: 246.94,
+  C4: 261.63, D4: 293.66, E4: 329.63, F4: 349.23, G4: 392.0, A4: 440.0, Bb4: 466.16, B4: 493.88,
+  C5: 523.25, D5: 587.33, E5: 659.25, F5: 698.46, G5: 783.99, A5: 880.0,
+};
+
+let wantedMode: MusicMode = 'none';
+let activeMode: MusicMode = 'none';
+let bgmTimer: number | null = null;
+let nextStepAt = 0;
+let stepIdx = 0;
+
+function bgmTone(t: number, type: OscillatorType, freq: number, dur: number, vol: number, cutoff = 2400, attack = 0.008, endFreq = freq) {
+  if (!ctx || !bgmGain || muted || document.hidden) return;
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(Math.max(0.0002, vol), t + Math.min(attack, dur * 0.4));
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+
+  const o = ctx.createOscillator();
+  o.type = type;
+  o.frequency.setValueAtTime(Math.max(20, freq), t);
+  if (endFreq !== freq) o.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), t + dur);
+
+  if (cutoff > 0) {
+    const f = ctx.createBiquadFilter();
+    f.type = 'lowpass';
+    f.frequency.setValueAtTime(cutoff, t);
+    f.Q.value = 0.9;
+    o.connect(f);
+    f.connect(g);
+  } else {
+    o.connect(g);
+  }
+  g.connect(bgmGain);
+  o.start(t);
+  o.stop(t + dur + 0.015);
+}
+
+function bgmPad(t: number, freqs: number[], dur: number, vol: number, cutoff = 1150) {
+  freqs.forEach((f) => bgmTone(t, 'sawtooth', f, dur, vol, cutoff, Math.min(0.18, dur * 0.25)));
+}
+
+function bgmKick(t: number, vol = 0.46) {
+  bgmTone(t, 'sine', 132, 0.14, vol, 0, 0.004, 42);
+}
+
+function bgmSnare(t: number, vol = 0.2) {
+  if (!ctx || !bgmGain || muted || document.hidden) return;
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(vol, t);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + 0.11);
+  const s = ctx.createBufferSource();
+  s.buffer = noise;
+  const f = ctx.createBiquadFilter();
+  f.type = 'bandpass';
+  f.frequency.value = 1850;
+  f.Q.value = 0.85;
+  s.connect(f);
+  f.connect(g);
+  g.connect(bgmGain);
+  s.start(t);
+  s.stop(t + 0.12);
+  bgmTone(t, 'triangle', 195, 0.06, vol * 0.7, 0, 0.003, 95);
+}
+
+function bgmHat(t: number, vol = 0.085, open = false) {
+  if (!ctx || !bgmGain || muted || document.hidden) return;
+  const dur = open ? 0.11 : 0.032;
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(vol, t);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  const s = ctx.createBufferSource();
+  s.buffer = noise;
+  const f = ctx.createBiquadFilter();
+  f.type = 'highpass';
+  f.frequency.value = 6200;
+  s.connect(f);
+  f.connect(g);
+  g.connect(bgmGain);
+  s.start(t);
+  s.stop(t + dur + 0.01);
+}
+
+const LOBBY_CHORDS = [
+  [N.D3, N.F3, N.A3, N.C4],
+  [N.Bb2, N.D3, N.F3, N.A3],
+  [N.F3, N.A3, N.C4, N.E4],
+  [N.C3, N.E3, N.G3, N.B3],
+];
+const LOBBY_BASS = [N.D2, N.Bb1, N.F2, N.C2];
+const LOBBY_ARPS = [
+  [N.D4, N.F4, N.A4, N.C5, N.A4, N.F4, N.D4, N.A4],
+  [N.D4, N.F4, N.Bb4, N.A4, N.F4, N.D4, N.F4, N.A4],
+  [N.F4, N.A4, N.C5, N.E5, N.C5, N.A4, N.F4, N.C5],
+  [N.E4, N.G4, N.C5, N.B4, N.G4, N.E4, N.G4, N.B4],
+];
+
+const BATTLE_BASS = [N.E2, N.C2, N.D2, N.B1];
+const BATTLE_CHORDS = [
+  [N.E3, N.G3, N.B3],
+  [N.C3, N.E3, N.G3],
+  [N.D3, N.F3 * 1.05946, N.A3], // D major (F#3)
+  [N.B2, N.D3, N.F3 * 1.05946],
+];
+const BATTLE_LEAD_A = [
+  N.E4, 0, N.G4, 0, N.B4, 0, N.A4, N.G4, N.E4, 0, N.G4, N.A4, N.B4, 0, N.D5, 0,
+  N.C5, 0, N.B4, 0, N.A4, 0, N.G4, 0, N.F4 * 1.05946, 0, N.G4, N.A4, N.B4, 0, N.G4, 0,
+];
+const BATTLE_LEAD_B = [
+  N.E5, 0, N.D5, 0, N.B4, 0, N.G4, N.A4, N.B4, 0, N.D5, 0, N.E5, 0, N.B4, 0,
+  N.C5, 0, N.D5, 0, N.E5, 0, N.D5, N.C5, N.B4, 0, N.A4, N.G4, N.F4 * 1.05946, 0, N.E4, 0,
+];
+
+const PODIUM_CHORDS = [
+  [N.C3, N.E3, N.G3, N.B3],
+  [N.G3, N.B3, N.D4],
+  [N.A3, N.C4, N.E4],
+  [N.F3, N.A3, N.C4, N.E4],
+];
+const PODIUM_BASS = [N.C2, N.G2, N.A2, N.F2];
+const PODIUM_MEL = [N.G4, N.C5, N.E5, N.G5, N.E5, N.C5, N.D5, N.B4];
+
+const DEFEAT_CHORDS = [
+  [N.A2, N.C3, N.E3],
+  [N.F2, N.A2, N.C3],
+  [N.D3, N.F3, N.A3],
+  [N.E2, N.G2 * 1.05946, N.B2],
+];
+const DEFEAT_BASS = [N.A1, N.F2, N.D2, N.E2];
+
+function stepDuration(mode: MusicMode): number {
+  if (mode === 'battle') return 60 / 134 / 4; // ~134 BPM 16th note
+  if (mode === 'podium') return 60 / 122 / 4; // ~122 BPM 16th note
+  if (mode === 'defeat') return 60 / 94 / 4;  // ~94 BPM 16th note
+  return 60 / 114 / 4;                        // ~114 BPM 16th note (lobby)
+}
+
+function scheduleStep(mode: MusicMode, step: number, t: number, sd: number) {
+  const bar = Math.floor(step / 16) % 4;
+  const beatStep = step % 16;
+
+  if (mode === 'lobby') {
+    if (beatStep === 0) bgmPad(t, LOBBY_CHORDS[bar], sd * 15.2, 0.075, 1100);
+    if (beatStep % 4 === 0) bgmTone(t, 'triangle', LOBBY_BASS[bar], sd * 3.2, 0.24, 340, 0.01);
+    else if (beatStep % 4 === 2) bgmTone(t, 'triangle', LOBBY_BASS[bar] * 2, sd * 1.6, 0.14, 420, 0.008);
+    if (beatStep % 2 === 0) {
+      const f = LOBBY_ARPS[bar][(beatStep / 2) % 8];
+      bgmTone(t, 'sine', f, sd * 1.7, 0.095, 2200, 0.008);
+    }
+    if (beatStep === 0 || beatStep === 8 || beatStep === 10) bgmKick(t, 0.34);
+    if (beatStep === 4 || beatStep === 12) bgmSnare(t, 0.11);
+    if (beatStep % 2 === 1) bgmHat(t, 0.045);
+    return;
+  }
+
+  if (mode === 'battle') {
+    const phrase = Math.floor(step / 32) % 2;
+    const ch = bar;
+    const leadIdx = step % 32;
+    const lead = phrase === 0 ? BATTLE_LEAD_A[leadIdx] : BATTLE_LEAD_B[leadIdx];
+
+    if (beatStep === 0) bgmPad(t, BATTLE_CHORDS[ch], sd * 14.5, 0.055, 1300);
+    // Driving octave synth bass
+    const bassFreq = beatStep % 2 === 0 ? BATTLE_BASS[ch] : BATTLE_BASS[ch] * 2;
+    bgmTone(t, 'sawtooth', bassFreq, sd * 0.92, beatStep % 2 === 0 ? 0.22 : 0.14, 540, 0.005);
+
+    if (lead > 0) {
+      bgmTone(t, 'square', lead, sd * 1.85, 0.085, 1950, 0.006);
+      bgmTone(t, 'triangle', lead * 0.5, sd * 1.85, 0.065, 1600, 0.006);
+    }
+    if (beatStep % 4 === 0) bgmKick(t, 0.44);
+    if (beatStep === 4 || beatStep === 12) bgmSnare(t, 0.21);
+    else if (phrase === 1 && beatStep === 15) bgmSnare(t, 0.11);
+    bgmHat(t, beatStep % 2 === 0 ? 0.045 : 0.078, beatStep === 14);
+    return;
+  }
+
+  if (mode === 'podium') {
+    if (beatStep === 0) bgmPad(t, PODIUM_CHORDS[bar], sd * 15, 0.085, 1500);
+    if (beatStep % 4 === 0) bgmTone(t, 'triangle', PODIUM_BASS[bar], sd * 2.8, 0.24, 420, 0.008);
+    if (beatStep % 2 === 0) {
+      const f = PODIUM_MEL[(beatStep / 2 + bar) % PODIUM_MEL.length];
+      bgmTone(t, 'triangle', f, sd * 1.9, 0.1, 2600, 0.006);
+    }
+    if (beatStep === 0 || beatStep === 6 || beatStep === 8) bgmKick(t, 0.36);
+    if (beatStep === 4 || beatStep === 12) bgmSnare(t, 0.15);
+    if (beatStep % 2 === 1) bgmHat(t, 0.055);
+    return;
+  }
+
+  if (mode === 'defeat') {
+    if (beatStep === 0) bgmPad(t, DEFEAT_CHORDS[bar], sd * 15.5, 0.08, 860);
+    if (beatStep === 0 || beatStep === 8) bgmTone(t, 'sine', DEFEAT_BASS[bar], sd * 6.5, 0.22, 320, 0.02);
+    if (beatStep === 4 || beatStep === 12) {
+      const notes = DEFEAT_CHORDS[bar];
+      bgmTone(t, 'triangle', notes[(beatStep / 4) % notes.length] * 2, sd * 3.2, 0.065, 1300, 0.015);
+    }
+    if (beatStep === 0) bgmKick(t, 0.24);
+  }
+}
+
+function pumpMusic() {
+  if (!ctx || activeMode === 'none' || muted || document.hidden) {
+    if (ctx) nextStepAt = ctx.currentTime + 0.05;
+    return;
+  }
+  const sd = stepDuration(activeMode);
+  if (nextStepAt < ctx.currentTime - 0.25) nextStepAt = ctx.currentTime + 0.03;
+  while (nextStepAt < ctx.currentTime + 0.16) {
+    scheduleStep(activeMode, stepIdx, nextStepAt, sd);
+    nextStepAt += sd;
+    stepIdx = (stepIdx + 1) % 64;
+  }
+}
+
+function startScheduler() {
+  if (!ctx || wantedMode === 'none') return;
+  if (activeMode !== wantedMode) {
+    activeMode = wantedMode;
+    stepIdx = 0;
+    nextStepAt = ctx.currentTime + 0.04;
+  }
+  if (bgmTimer === null) bgmTimer = window.setInterval(pumpMusic, 50);
+}
+
+/** Dynamic procedural background music adapting to lobby, battle, podium, and defeat screens. */
+export const bgm = {
+  play(mode: MusicMode): void {
+    wantedMode = mode;
+    if (mode === 'none') { this.stop(); return; }
+    if (!ctx) return;
+    if (activeMode !== mode && bgmGain && !muted) {
+      bgmGain.gain.cancelScheduledValues(ctx.currentTime);
+      bgmGain.gain.setValueAtTime(0.02, ctx.currentTime);
+      bgmGain.gain.setTargetAtTime(0.21, ctx.currentTime, 0.18);
+    }
+    startScheduler();
+  },
+  stop(): void {
+    wantedMode = 'none';
+    activeMode = 'none';
+    if (bgmTimer !== null) {
+      clearInterval(bgmTimer);
+      bgmTimer = null;
+    }
+  },
+};
+
 
