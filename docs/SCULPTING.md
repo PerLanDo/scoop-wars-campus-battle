@@ -181,4 +181,4 @@ Sculpts are the default since December 22, 2026, approved by the user. Adding `?
 
 ## 9. After changing a fighter
 
-`npm run sculpt <id>` also writes `sculpt-<id>-far.webp`, the half-size paint used in battle and for the first look in the lobby. Then render its small picture again: `npx vite client --port 5199` and `node scripts/sculpt/tools/portraits.cjs`.
+`npm run sculpt <id>` also writes `sculpt-<id>-far.webp`, the half-size paint used in battle and for the first look in the lobby.

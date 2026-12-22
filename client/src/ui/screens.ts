@@ -122,7 +122,7 @@ export function showLobby(room: RoomInfo) {
           const p = room.players.find((q) => q.college === i), mine = p === you;
           const status = !p ? '' : !p.connected ? 'Offline' : p.host ? 'Host' : p.ready ? 'Ready' : 'Not ready';
           return `<button data-i="${i}" style="${vars(col)}" class="${mine ? 'on' : p ? 'taken' : ''}" aria-pressed="${mine}" aria-label="${col.id}, ${p ? `${esc(p.name)}, ${status}` : room.bots ? 'bot' : 'open'}" ${(p && !mine) || you.ready ? 'disabled' : ''}>
-            ${hasCard(fighterId(col.id, p?.female ?? you.female)) ? `<img class="art" src="${face(i, p?.female ?? you.female)}" alt="" /><img class="crest" src="${crest(col)}" alt="" />` : `<img class="big" src="${crest(col)}" alt="" />`}<strong>${col.id}</strong>
+            ${hasCard(fighterId(col.id, p?.female ?? you.female)) ? `<img class="art" src="${asset(`card-${fighterId(col.id, p?.female ?? you.female)}`)}" alt="" /><img class="crest" src="${crest(col)}" alt="" />` : `<img class="big" src="${crest(col)}" alt="" />`}<strong>${col.id}</strong>
             <span class="seat"><b>${p ? (mine ? 'You' : esc(p.name)) : room.bots ? 'Bot' : 'Open'}</b><em class="${p?.ready ? 'ok' : ''}">${status}</em></span></button>`;
         }).join('')}
       </nav>
