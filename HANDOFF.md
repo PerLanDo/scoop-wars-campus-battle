@@ -2,24 +2,38 @@
 
 > **Last Updated:** December 22, 2026 (PHT)  
 > **Repository:** `PerLanDo/scoop-wars-campus-battle`  
-> **Working branch:** `claude/nifty-lamport-s8a36b` (not merged; `main` does not have the game yet)  
+> **Working branch:** `claude/nifty-lamport-s8a36b` (merged into `main` up to PR #2; the commits after it wait for approval, see section 0)  
 > **Live game:** https://scoop-wars.onrender.com, running the latest commit on the working branch without `[skip render]`  
 > **Live Prototype Preview (GitHub Pages):** https://perlando.github.io/scoop-wars-campus-battle/  
 > **Official Final Assets (Google Drive):** https://drive.google.com/drive/folders/1aJ8xyExAKhk53S8CKyOqRX6jRXua14WU *(all 31 finalized PNG/JPG assets synced to `assets/`)*
 
 ---
 
-## 0. Start Here: Work in Progress
+## 0. Start Here: Current State
 
-**Task:** the user asked for truly sculpted 3D fighters in Three.js that match the design sheets as closely as possible, replacing the current painted ones.
-
-| | |
+| | State on December 22 |
 | :--- | :--- |
-| **Status** | All 14 fighters rebuilt from their own sheets and polished once, December 22. **Approved and switched on December 22** |
-| **Checked** | Every pose in `lab.html` for all 14, one two-browser match and one phone-size match, `npm test`, type check, build. All models are within budget (battle under 10.5k triangles, close-up under 60k) |
-| **Not done** | Real phones over mobile data |
-| **Live game** | Sculpted fighters by default; `?painted` shows the old ones |
-| **How to continue** | Read `docs/SCULPTING.md` section 0 and `docs/SCULPT_BRIEF.md`. Going back is described in `docs/SCULPTING.md` section 8 |
+| **Live site and `main`** | Everything up to the slow-network update (PR #2, merge commit `4862c5b`) |
+| **On the working branch only** | Instant shooting, new effects and sounds, offline Android app (commit `c5cadc6`, section 0d). **The user has been asked whether to put it live and has not answered yet** |
+| **Checked** | Type check, build, 19 tests, full matches in two desktop browsers, at phone size and offline |
+| **Never checked** | Real phones: frame rate, ping, installing the APK, how the new sounds feel. This machine has no graphics card or phone, and no one has listened to the sounds |
+
+**Next steps, in order:**
+1. Get the user's answer on section 0d. If yes: check that `/healthz` shows 0 players, push a commit without `[skip render]`, open and merge a pull request into `main`, then confirm the site serves the new build.
+2. The user tries the APK and a group match over mobile data, and reports the fps and ping shown under the minimap. Fix what that shows.
+3. Record the demo video on the **website** (the offline app has no multiplayer) and submit on MOLE before December 31, 11:59 PM PHT.
+
+**Rules while working:**
+- Put `[skip render]` in every commit message until the user approves going live. Any push to this branch without it redeploys the live game and ends running matches. Merging to `main` does not redeploy.
+- Do not use paid generation services without the user's clear approval.
+- Never commit API keys or `android/release.keystore`. The Render key is not in this repo; ask the user if you need one.
+- The user wants short, direct, honest answers: say what is weak and suggest something better.
+
+---
+
+## 0a. Sculpted Fighters (approved and live)
+
+All 14 are sculpted from their own design sheets, within budget (battle under 10.5k triangles, close-up under 60k). `?painted` on the website shows the old ones. To change one, read `docs/SCULPTING.md` section 0 and `docs/SCULPT_BRIEF.md`; section 8 there describes going back.
 
 **Sharper faces:** all 14 are in, made by the user with Gemini. See `docs/FACE_UPGRADE.md`.
 
@@ -34,16 +48,7 @@
 
 **Shared files:** `coe-m` uses `coe-f.ts`; `csm-f`, `chs-f` and `ccs-f` use the male file of their college. Rebuild both after editing. The type check does not cover `scripts/`, so always run the build too.
 
-**Recommended cutoff: December 26.** If the sculpts do not clearly beat the painted fighters by then, keep the painted ones and record the demo.
-
 **Speed (December 22, after the rebuild):** median frame work with a 6x slowed CPU was 17.3 and 15.1 ms with sculpts, 15.1 and 15.5 ms without; the slowest 5% took 37 to 43 ms against 35 to 36 ms. Sculpts draw about 26% more triangles. The 14 battle models total 3.4 MB. This machine has no graphics card, so a real phone still has to confirm it.
-
-**Rules while working:**
-- Put `[skip render]` in every commit message. Any push to this branch without it redeploys the live game and ends running matches.
-- Leave `shared/` and `server/` alone. This task is visual only.
-- Do not use paid image-to-3D services without the user's clear approval.
-- Never commit API keys. The Render key is not in this repo; ask the user if you need one.
-- The user wants short, direct, honest answers: say what is weak and suggest something better.
 
 ---
 
@@ -52,11 +57,12 @@
 - **Loading:** `npm run build` also writes Brotli copies (`scripts/compress.mjs`, served by `server/files.ts`). Art links carry `?v=<hash>` and are cached for good. `preloadFighters` fetches all 14 battle models from the title screen on; the close-up replaces the battle model shortly after. On a 4 Mbps, 120 ms link a pick took 3.2 to 4.3 s before and 0.5 to 0.6 s after.
 - **Lobby:** seats and college cards are one row. Picks show at once and the server confirms them. **Card art comes from Gemini:** see `docs/CARD_ART.md`. All 14 are in; `scripts/cards.mjs` adds or replaces one.
 - **Campus:** textured ground, trees and glass live in `Surfaces.ts`. `fine` is the first detail the engine drops on a slow device.
-- **Shooting:** all flashes, trails, sparks and smoke are one batch in `Sprites.ts`. Your own shot shows at once, without waiting for the server.
+- **Shooting:** all flashes, trails, sparks and smoke are one batch in `Sprites.ts`.
 - **Sculpt art:** `npm run sculpt` also writes the half-size `-far.webp`.
 - **Cost:** game code takes the same time as before, but drawing takes about 25% longer on this machine, which has no graphics card. Confirm on a real phone.
 
 ---
+
 ## 0c. Slow-Network Update (December 22, approved and live)
 
 * **Wire format:** `shared/wire.ts` packs snapshots (30 a second) into binary, about 8 KB/s per player instead of 54. A new `FighterSnap` or `GameEvent` field must be added to `pack` and `unpack`; `test/network.test.ts` fails otherwise. Names and looks travel in `RoomInfo.roster`.
@@ -65,12 +71,19 @@
 * **Drawing:** the lawn and paths draw after the scenery, and `Engine.adapt` reacts within a second.
 * **Measured** at 400 kbps with signal drops: typical ping 1845 to 175 ms, time behind the match 1.7-2.9 s to 0.1-0.4 s. Not yet tested on real phones.
 
-## 0d. Instant Shooting and Offline Android App (December 22, NOT live until the user approves)
+---
+
+## 0d. Instant Shooting and Offline Android App (December 22, NOT on the live site, waiting for the user)
 
 * **Shooting:** `Battle.shoot` shows our own shot in the frame of the tap; the server still decides all damage, and its shot is matched to ours when it arrives (`own`). `Input.press` and `want` in `GameSimulation` keep very quick or slightly early taps from being lost.
+* **Measured** on a simulated slow link (about 450 ms ping), 10 taps each: a normal tap showed its shot after about 460 ms before, in the next frame now. Taps shorter than one frame fired 0 of 10 before, 10 of 10 now.
+* **Known limit:** on a slow connection a shot can look like a hit and do no damage, because the server has the final say.
 * **Feedback:** recoil, camera kick, shells, hit markers, and a layered sound per weapon in `audio.ts`.
 * **Offline app:** `npm run apk` (needs `ANDROID_HOME`) builds `dist/scoop-wars-offline.apk`. It is the same game, built with `--mode offline`, where `client/src/connection/offline.ts` runs `RoomManager` and the bots inside the app. One player against six bots; group play still needs the website.
-* **Signing key:** `android/release.keystore` is not in git. An APK signed with another key only installs after the old app is removed.
+* **Signing key:** `android/release.keystore` is not in git. An APK signed with another key only installs after the old app is removed. The user was sent the key on December 22; ask for it before building an update.
+* **Building it:** install Java 17+ and an Android SDK with build-tools 35 and platform 35. The app has no permissions, targets Android 7 or newer, and does not work on iPhones.
+
+---
 
 ## 1. Project Context & Non-Negotiable Course Requirements
 
@@ -125,7 +138,10 @@ This project is the final requirement for **ITE 183 — Web Systems and Technolo
 - [x] **Sculpted fighters:** all 14 are live, see section 0.
 - [x] **Look, lobby and loading update:** live, see section 0b.
 - [x] **Card art:** 14 Gemini pictures from the user, see `docs/CARD_ART.md`.
-- [x] **Merged to `main`** on December 22.
+- [x] **Slow-network update:** live, see section 0c.
+- [x] **Merged to `main`** on December 22 (PR #1 and PR #2).
+- [ ] **Put instant shooting live and merge it.** Waiting for the user, see section 0d.
+- [ ] **Try the offline Android app on a real phone.** The APK is built and signed but was never installed.
 - [ ] **Switch the Render service's branch to `main`.** It still deploys from `claude/nifty-lamport-s8a36b`.
 - [ ] **Playtest on real phones over mobile data.** Only emulated phones have been tested; frame rate and latency on real hardware are unknown.
 - [ ] **Balance with real players.** Bots favor CHS and CSM; tune numbers in `shared/colleges.ts`.
@@ -136,7 +152,7 @@ This project is the final requirement for **ITE 183 — Web Systems and Technolo
 - One fighter per college, so 7 players per room. Late joiners take over a bot.
 - Rooms live in server memory: run a single instance, and restarting the server ends all matches.
 - The prototype's Shop was a mock-up with no function, so it was left out. Lobby stats come from the real weapon numbers.
-- Painted fighters (the live ones): each is one skinned mesh (about 5,900 triangles, one 512 px texture). `cut-heroes.py` cuts the sheet's front and back views into body parts and inflates them; body landmarks per character are in its `L` table. `Hero.ts` computes all movement in code, so there are no animation files.
+- Painted fighters (the old ones, shown with `?painted`): each is one skinned mesh (about 5,900 triangles, one 512 px texture). `cut-heroes.py` cuts the sheet's front and back views into body parts and inflates them; body landmarks per character are in its `L` table. `Hero.ts` computes all movement in code, so there are no animation files.
 - `BONES` in `cut-heroes.py` must stay in the same order as `SKELETON` in `Hero.ts`.
 - Tune fighters with `npx vite client` and `/lab.html` (`?i=0..6`, `&f` for female, `&back`, `view=game`, `zoom=`). It shows the sculpted version where one exists; add `&flat` for the painted one.
 - CSM's arms and legs come from the first painting because the cannon hides them on the sheet. The cloth behind the CHS rifle is painted in.
@@ -168,19 +184,25 @@ This project is the final requirement for **ITE 183 — Web Systems and Technolo
 shared/colleges.ts          All college data and weapon stats
 shared/world.ts             Map layout, movement, collision (used by server AND client prediction)
 shared/protocol.ts          Socket message types
+shared/wire.ts              Compact form of snapshots and commands
 server/index.ts             Express + Socket.IO; serves dist/client
 server/RoomManager.ts       Rooms, seats, host, reconnecting, input validation
 server/GameSimulation.ts    30 Hz match rules
 server/bot.ts               Bot behavior
+server/files.ts             Serves the built client, compressed
+client/src/connection/      online.ts (Socket.IO) or offline.ts (server inside the app), chosen by the build mode
 client/src/main.ts          Screen routing and render loop
 client/src/stage.ts         16:9 stage scaling
 client/src/ui/              Menus, lobby, podium (screens.ts), battle overlay (hud.ts)
 client/src/game/            Engine, CampusScene, Buildings, Hero (fighter + animation), looks (weapon holds),
-                            Showcase (lobby and podium stage), Entities, Effects, Input, Battle (prediction + events)
+                            Showcase (lobby and podium stage), Entities, Effects, Sprites, Surfaces, Input, Timeline (smooths
+                            uneven snapshots), Battle (prediction, own shots, events)
 client/src/game/sculpt.ts   Loader and material for sculpted fighters (default; ?painted shows the painted ones)
 client/lab.html             Fighter pose viewer, development only
 client/sculpt.html          Sculpt viewer in the sheet's resting pose, development only
 test/simulation.test.ts     Rule tests
+test/network.test.ts        Compact messages and timing tests
+android/                    Offline Android app: build.sh, manifest, one Java class
 scripts/optimize-assets.mjs Master art to WebP
 scripts/cut-heroes.py       Design sheets to painted 3D fighters
 scripts/sculpt/             Sculpted fighters as code, their build and checking tools
@@ -197,7 +219,7 @@ docs/SCULPTING.md           How to sculpt a fighter
 * **Game skills:** `.agents/skills/` holds the router and 15 skills from `gamedev-skills/awesome-gamedev-agent-skills` (Apache-2.0, commit `2edd54a`). `.claude/skills` is a link to the same folder, because Claude Code does not read `.agents/skills/`. The other 66 skills cover Godot, Unity, Unreal and other engines and were left out on purpose.
 * **Match tools:** they test the sculpted fighters by default; add `?painted` to the address to test the painted ones.
 * **Live game sleeps:** Render's free plan stops the server when idle. The first visit can show a 502 error for up to about 30 seconds. Open the link a minute before a demo or a grading session.
-* **Testing a build:** run `node dist/server.js` after `npm run build`. `tsx server/index.ts` alone does not serve the client.
+* **Testing a build:** run `node dist/server.js` after `npm run build`. `tsx server/index.ts` alone does not serve the client. Restart it after every build: it lists the compressed files only at startup. Set `MATCH_SECONDS=12` for a quick match.
 * **Change movement only in `shared/world.ts`.** If client and server movement differ, players will see their fighter snap back.
 * **GitHub Pages Entry:** Remember that root `index.html` currently serves the static prototype on GitHub Pages (`https://perlando.github.io/scoop-wars-campus-battle/`). Keep `prototype/index.html` intact as a fallback reference when moving to the Vite + Express production structure.
 
