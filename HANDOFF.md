@@ -57,7 +57,7 @@
 - **Cost:** game code takes the same time as before, but drawing takes about 25% longer on this machine, which has no graphics card. Confirm on a real phone.
 
 ---
-## 0c. Slow-Network Update (December 22, NOT live until the user approves)
+## 0c. Slow-Network Update (December 22, approved and live)
 
 * **Wire format:** `shared/wire.ts` packs snapshots (30 a second) into binary, about 8 KB/s per player instead of 54. A new `FighterSnap` or `GameEvent` field must be added to `pack` and `unpack`; `test/network.test.ts` fails otherwise. Names and looks travel in `RoomInfo.roster`.
 * **Rivals' timing:** `client/src/game/Timeline.ts` draws rivals 70-400 ms in the past, depending on how unevenly snapshots arrive.
