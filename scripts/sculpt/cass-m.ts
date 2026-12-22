@@ -22,16 +22,15 @@ export const frame = (x: number, y: number, w: number, h: number, t: number): F 
 export function headphones({ B, front, side, back, cx, backCx }: Kit, cup: [number, number, number], r: number, arch: [number, number, number], bandZ: (y: number) => number, bandY: number, ringR: [number, number]) {
   const { pair, add } = B, [ox, cy, cz] = cup, X = cx + ox, lean = (s: Solid) => tilt(s, X, cy, 0.14);
   const art = [side([cz - r - 4, cy - r - 6, cz + r + 8, cy + r + 4], { min: 1.3, scale: 5, glow: 0.22, clip: [Array.from({ length: 24 }, (_, k): Pt => [cz + (r - 2.4) * Math.cos(k * Math.PI / 12), cy + (r - 2.4) * Math.sin(k * Math.PI / 12)])] })];
-  const rim = [front([cx - ox - 16, cy - r - 4, cx - ox + 12, cy + r + 4], { min: 0.7, scale: 4, glow: 0.3, trim: 1.4, clip: [[[X + 1, cy - r + 1], [X + 9, cy - r + 3], [X + 13, cy - 4], [X + 11, cy + 9], [X + 4, cy + r], [X - 6, cy + r], [X - 2, cy + 4], [X, cy - 8]].map(([x, y]): Pt => [2 * cx - x, y])] }),
-    front([X - 12, cy - r - 4, X + 16, cy + r + 4], { min: 0.7, scale: 4, glow: 0.3, trim: 1.4, clip: [[[X + 1, cy - r + 1], [X + 9, cy - r + 3], [X + 13, cy - 4], [X + 11, cy + 9], [X + 4, cy + r], [X - 6, cy + r], [X - 2, cy + 4], [X, cy - 8]]] }),
-    back([backCx - ox - 16, cy - r - 4, backCx - ox + 12, cy + r + 4], { min: 0.7, scale: 4, glow: 0.3, trim: 1.4, clip: [[[X + 1, cy - r + 1], [X + 9, cy - r + 3], [X + 13, cy - 4], [X + 11, cy + 9], [X + 4, cy + r], [X - 6, cy + r], [X - 2, cy + 4], [X, cy - 8]].map(([x, y]): Pt => [backCx + cx - x, y])] }),
-    back([backCx + ox - 12, cy - r - 4, backCx + ox + 16, cy + r + 4], { min: 0.7, scale: 4, glow: 0.3, trim: 1.4, clip: [[[X + 1, cy - r + 1], [X + 9, cy - r + 3], [X + 13, cy - 4], [X + 11, cy + 9], [X + 4, cy + r], [X - 6, cy + r], [X - 2, cy + 4], [X, cy - 8]].map(([x, y]): Pt => [backCx + x - cx, y])] })];
+  const E = X + 2.5, shell: Pt[] = [[E + 1, cy - r + 1], [E + 9, cy - r + 3], [E + 13, cy - 4], [E + 11, cy + 9], [E + 4, cy + r], [E - 6, cy + r], [E - 2, cy + 4], [E, cy - 8]];
+  const o = { min: 0.7, scale: 4, glow: 0.12, trim: 1.4 }, y0 = cy - r - 4, y1 = cy + r + 4, bx = backCx - cx;
+  const rim = [front([cx - ox - 18, y0, cx - ox + 12, y1], { ...o, clip: [flipX(shell, cx)] }), front([X - 12, y0, X + 18, y1], { ...o, clip: [shell] }), back([backCx - ox - 18, y0, backCx - ox + 12, y1], { ...o, clip: [flipX(move(shell, bx, 0), backCx)] }), back([backCx + ox - 12, y0, backCx + ox + 18, y1], { ...o, clip: [move(shell, bx, 0)] })];
   pair(lean(cut(discX([X - 6, cy, cz + 2], r + 1.6, 6.5, 4.5), discX([X - 13, cy, cz + 2], r - 8, 5, 1))), DARK, () => 'head', { step: 1.1, rough: 0.8, errLo: 1.3 });
   pair(lean(discX([X + 3.5, cy, cz], r, 8.5, 6)), GREEN, () => 'head', { step: 1, rough: 0.22, metal: 0.15, err: 0.2, errLo: 1.1, decals: [...art, ...rim] });
-  const ring = (a: number, t: number, out: number) => lean(cut(discX([X + 11, cy, cz], a + t, 2.6 + out, 0.5), discX([X + 11, cy, cz], a - t, 9, 0.1)));
+  const ring = (a: number, t: number, out: number) => lean(cut(discX([X + 11, cy, cz], a + t, 1.7 + out, 0.5), discX([X + 11, cy, cz], a - t, 9, 0.1)));
   pair(ring(ringR[0], 1.1, 0), GLOW, () => 'head', { step: 0.7, err: 0.1, glow: 0.95, rough: 0.3, errLo: 1.3 });
   pair(ring(ringR[1], 1, 0), GLOW, () => 'head', { step: 0.7, err: 0.1, glow: 0.95, rough: 0.3, far: false });
-  pair(lean(discX([X + 11, cy, cz], 4.2, 2.7, 0.8)), GLOW_HI, () => 'head', { step: 0.7, err: 0.1, glow: 1, errLo: 1 });
+  pair(lean(discX([X + 11, cy, cz], 4.2, 1.8, 0.7)), GLOW_HI, () => 'head', { step: 0.7, err: 0.1, glow: 1, errLo: 1 });
   // Yoke: stem, slider and the band.
   pair(union(lean(rbox([X + 2, cy - r - 3, cz], [2.6, 6, 6.6], 1.4)), rbox([cx + arch[1] - 0.8, bandY + 6.5, cz], [3.6, 4, 7.8], 1.4), cap([cx + arch[1] - 1, bandY, cz], [cx + arch[1] + 0.5, cy - r, cz], 2.6)), METAL, () => 'head', { step: 1, rough: 0.32, metal: 0.5, errLo: 1.6, decals: [side([cz - 12, bandY - 2, cz + 12, cy - r + 4], { min: 1.2, scale: 4, trim: 1 })] });
   const [ay, rx, ry] = arch, hoop: Solid = {
@@ -157,17 +156,17 @@ const mop = union(capHair,
   // front sweep and the loose strand over the forehead
   lk([206, 162, 737, 9], [192, 164, 742, 11], [184, 174, 740, 8], [191, 194, 737.5, 0]), lk([204, 160, 737, 9], [212, 164, 743, 11], [212, 174, 743, 8], [206, 182, 740, 0]), lk([210, 162, 736, 9], [225, 166, 735, 11], [234, 178, 727, 7], [238, 193, 716, 0]), lk([188, 166, 737, 8], [176, 176, 733, 9], [171, 186, 725, 6], [168, 200, 714, 0]), lk([214, 168, 740, 6], [216, 176, 745, 6], [214, 183, 747, 4], [211, 195, 743, 0]),
   // back of the head
-  lk([204, 158, 680, 10], [206, 157, 668, 9], [206, 158, 660, 6], [207, 153, 649, 0]), lk([200, 164, 664, 12], [196, 174, 651, 11], [193, 182, 645, 7], [190, 185, 636, 0]), lk([210, 166, 662, 12], [214, 182, 648, 11], [216, 193, 645, 7], [217, 203, 642, 0]),
+  lk([204, 158, 680, 10], [206, 157, 668, 9], [206, 160, 659, 6], [207, 160, 652, 0]), lk([200, 164, 664, 12], [196, 174, 651, 11], [193, 184, 645, 7], [191, 194, 641, 0]), lk([210, 166, 662, 12], [214, 182, 648, 11], [216, 193, 645, 7], [217, 203, 642, 0]),
   lk([190, 164, 666, 12], [180, 182, 653, 11], [176, 194, 650, 7], [172, 206, 650, 0]), lk([216, 164, 668, 12], [226, 182, 655, 11], [230, 193, 652, 7], [233, 205, 652, 0]), lk([202, 170, 656, 12], [203, 186, 645, 10], [203, 197, 644, 6], [203, 208, 648, 0]));
 add(mop, HAIR, 'head', { step: 1.1, rough: 0.55, err: 0.24, errLo: 1.9, decals: hairArt, guide: capHair });
-headphones(K, [42, 218, 677], 20, [187, 48, 38.5], (y) => 681 + (180 - y) * 0.3, 180, [14, 7.4]);
+headphones(K, [39.5, 218, 677], 20, [187, 48, 38.5], (y) => 681 + (180 - y) * 0.3, 180, [14, 7.4]);
 
 // ---------------------------------------------------------------- hoodie, varsity jacket
 const torso = loft([[270, CX, 36, 654, 700], [276, CX, 60, 646, 712], [283, CX, 71, 640, 720], [296, CX, 71, 637, 725], [320, CX, 66, 635, 730], [345, CX, 64, 635, 733], [380, CX, 66, 633, 737], [405, CX, 69.5, 631, 740], [418, CX, 68, 634, 740], [426, CX, 65, 638, 738]], 4);
 const gapAt = (y: number) => (y < 300 ? lerp(25, 20.5, smooth(272, 300, y)) : lerp(20.5, 31, smooth(300, 440, y)));
 const inner = inflate(torso, -4), openV: F = (x, y, z) => (z > 690 ? y - (291 - x0(x) * 1.08) : -9);
-const bodyArt: Pt[][] = [[[182, 306], [187, 295], [202, 299], [217, 295], [222, 306], [231, 428], [172, 428]]], badge: Pt[] = [[190, 355], [214, 355], [215, 395], [189, 395]];
-add(cut(inner, { f: openV }, 1.5), CREAM, 'chest', { step: 1.4, rough: 0.8, err: 0.24, errLo: 2.2, decals: [front([168, 272, 236, 432], { min: 0.6, scale: 4, clip: bodyArt, hide: [badge] })] });
+const bodyArt: Pt[][] = [[[178, 314], [184, 301], [202, 304], [220, 301], [226, 314], [231, 428], [172, 428]]], badge: Pt[] = [[190, 355], [214, 355], [215, 395], [189, 395]];
+add(cut(inner, { f: openV }, 1.5), CREAM, 'chest', { step: 1.4, rough: 0.8, err: 0.24, errLo: 2.2, decals: [front([168, 296, 236, 432], { min: 0.6, scale: 4, fade: 3, clip: bodyArt, hide: [badge] })] });
 const backArt = back([842, 268, 988, 428], { min: 0.8, scale: 3, clip: [[[846, 282], [868, 276], [884, 292], [900, 304], [915, 309], [930, 304], [948, 292], [962, 276], [986, 282], [978, 330], [976, 370], [982, 402], [976, 420], [854, 420], [848, 402], [854, 370], [852, 330]]] });
 add(both(cut(torso, inflate(torso, -7)), { f: (x, y, z) => (z > 690 ? gapAt(y) - x0(x) : -9) }, 0.8), GREEN_DK, 'chest', { step: 1.35, rough: 0.6, err: 0.24, errLo: 2, decals: [
   front([128, 268, 276, 428], { min: 0.4, scale: 3, clip: [[[134, 284], [144, 275], [160, 280], [172, 292], [177, 302], [173, 360], [168, 426], [140, 420], [134, 404], [140, 380], [146, 360], [147, 340], [141, 320]], [[270, 284], [260, 275], [244, 280], [230, 292], [226, 302], [230, 360], [236, 426], [264, 420], [270, 404], [264, 380], [258, 360], [257, 340], [263, 320]]] }), backArt] });

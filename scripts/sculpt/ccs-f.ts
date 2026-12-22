@@ -1,7 +1,7 @@
 import { blend, both, cap, cut, ell, leaf, lerp, loft, smooth, union, type F } from './sdf.ts';
 import type { Bone, Decal, Sculpt } from './mesh.ts';
 import { brushes } from './sheet.ts';
-import { behindVisor, collector, flipped, headgear, outfit, toned } from './ccs-m.ts';
+import { behindVisor, collector, flipped, headgear, jawShade, outfit, toned } from './ccs-m.ts';
 
 // CCS female: her own head, hair and paint; jacket, trousers, shoes and blasters are the male's, moved to her sheet by `outfit`.
 type Pt = [number, number];
@@ -23,15 +23,16 @@ const faceArt = await behindVisor({
   fill: [[[138, 239], [154, 238], [163, 227.5], [171, 219.5], [171, 204], [138, 204]], [[204, 218.5], [210, 225], [215, 235], [222, 238.5], [240, 241], [240, 204], [204, 204]], [[168, 204], [208, 204], [208, 219], [168, 219]], [[183, 254], [196, 254], [196, 259], [183, 259]], [[211, 285], [232, 285], [232, 298], [211, 298]]],
   face: [[151, 250], [151, 234], [157, 222], [168, 214], [206, 214], [218, 220], [226, 232], [227, 250], [224, 266], [222, 278], [214, 290], [203, 299], [189, 303.5], [177, 299], [167, 291], [160.5, 279], [157, 266]], soft: 1.8,
 });
-const neck = loft([[272, CX + 1, 21, 674, 726], [290, CX + 1, 17.5, 675, 718], [308, CX + 1, 17, 674, 715], [334, CX + 1, 23, 672, 714]], 4);
-add(blend(5, face, neck), SKIN, (_x, y) => ['chest', 'head', smooth(330, 304, y)], { step: 1.2, rough: 0.62, err: 0.2, errLo: 1.6, decals: [faceArt] });
+const neck = loft([[272, CX + 1, 21, 674, 726], [290, CX + 1, 16.5, 675, 718], [308, CX + 1, 16, 674, 714], [334, CX + 1, 23, 672, 714]], 4);
+add(blend(5, face, neck), SKIN, (_x, y) => ['chest', 'head', smooth(330, 304, y)], { step: 1.2, rough: 0.62, err: 0.2, errLo: 1.6, decals: [faceArt, jawShade(CX + 1, 308, 17)] });
 
 // ---------------------------------------------------------------- hair: smooth cap combed to the tie, swept bangs, side locks
 const hairArt = (await Promise.all([
   front([112, 164, 246, 308], { trim: 2, scale: 4.5, clip: [[[118, 250], [118, 215], [145, 205], [157, 194], [157, 166], [170, 165], [167, 185], [184, 187], [206, 187], [222, 197], [231, 210], [240, 236], [243, 246], [227, 239], [214, 225], [207, 214], [189, 216], [169, 214], [158, 227], [147, 240], [137, 251], [137, 266], [139, 277], [130, 270], [130, 246]]] }),
-  back([862, 180, 966, 294], { trim: 2, scale: 3.5, clip: [[[866, 210], [876, 205], [880, 225], [893, 250], [903, 284], [880, 268], [870, 245]], [[946, 210], [952, 200], [962, 225], [966, 240], [950, 262], [946, 280], [922, 286], [934, 262], [942, 235]]] }),
   side([616, 172, 744, 308], { trim: 2, scale: 4, clip: [[[619, 252], [619, 215], [633, 203], [640, 203], [637, 188], [655, 175], [646, 198], [660, 186], [690, 183], [712, 188], [734, 210], [738, 235], [737, 255], [728, 272], [708, 286], [704, 284], [713, 272], [716, 256], [711, 246], [722, 212], [714, 208], [700, 240], [680, 243], [664, 236], [654, 227], [645, 213], [632, 212], [627, 252]]] }),
 ])).map((d) => toned(d, 0.92, -12));
+// The sheet's back view shows only the ponytail here, so the back of the head is drawn: strands combed up to the tie.
+const nape: Decal = { view: 'back', rect: [BACK - 60, 160, BACK + 60, 320], scale: 2.5, svg: `<rect x="${BACK - 60}" y="160" width="120" height="160" fill="${HAIR}"/><g fill="none" stroke-linecap="round">${[-46, -37, -28, -19, -10, -1, 8, 17, 26, 35, 44].map((u, i) => `<path d="M${BACK + u * 0.2} 196 Q${BACK + u * 1.05} 226 ${BACK + u * 0.8} 296" stroke="${i % 2 ? '#3d3a42' : '#17161a'}" stroke-width="${i % 2 ? 2.6 : 1.4}"/>`).join('')}</g>` };
 const hairline: F = (x, y, z) => y - Math.max(z > 728 ? lerp(240, 217, smooth(727, 744, z)) : z > 700 ? 243 : lerp(289, 243, smooth(675, 701, z)), lerp(216, 244, smooth(15, 38, x0(x))) * +(z > 728));
 const capHair = both(loft([[178.5, CX + 1, 6, 687, 702], [181, CX + 1, 14, 679, 710], [186, CX + 1, 25, 667, 719], [194, CX + 1, 34, 655, 729], [204, CX + 1, 41, 648, 738], [216, CX + 1, 45.5, 644, 745.5], [232, CX + 1, 47, 642, 743], [248, CX + 1, 45.5, 643, 734], [260, CX + 1, 42.5, 647, 723], [272, CX, 37.5, 655, 714], [282, CX, 31, 666, 706], [291, CX, 24, 674, 700]], 4), { f: hairline }, 3);
 const lk = (...p: Lock) => leaf(p, [CX, 226, AZ], 0.5, 8, 1), twin = (...p: Lock) => [1, -1].map((s) => lk(...p.map(([x, y, z, w]) => [CX + s * x, y, z, w] as Lock[number])));
@@ -39,27 +40,27 @@ const mop = union(capHair,
   lk([190, 212, 744, 7], [170, 204, 747, 12], [152, 217, 741, 14], [141, 240, 732, 11], [136, 260, 726, 7], [141, 277, 722, 0]), // his right: long swept bang and the thin one outside it
   lk([172, 200, 742, 8], [150, 206, 741, 10], [133, 222, 742, 8], [125, 236, 744, 4.5], [123, 249, 746, 0]),
   lk([186, 212, 744, 7], [207, 204, 746, 12], [222, 219, 739, 13], [233, 235, 727, 9], [243, 246, 712, 0]), lk([204, 200, 742, 8], [222, 204, 735, 11], [235, 218, 722, 9], [241, 236, 706, 0]));
-add(mop, HAIR, 'head', { step: 1.15, rough: 0.5, err: 0.26, errLo: 2, decals: await Promise.all(hairArt), guide: capHair });
+add(mop, HAIR, 'head', { step: 1.15, rough: 0.5, err: 0.26, errLo: 2, decals: [...await Promise.all(hairArt), nape], guide: capHair });
 
-// Thin loose strands: the flick at the parting, the one at the tie, and the side locks in front of the headset.
-add(union(lk([178, 201, 741, 5], [166, 193, 742, 4.4], [160, 183, 738, 3.2], [165, 171, 728, 0]), leaf([[CX + 1, 193, 664, 5], [CX - 7, 181, 666, 4.4], [CX - 11, 171, 661, 3], [CX - 6, 160, 650, 0]], [CX, 226, AZ], 0.6),
+// Thin loose strands: the flick at the parting and the side locks in front of the headset.
+add(union(lk([178, 201, 741, 5], [166, 193, 742, 4.4], [160, 183, 738, 3.2], [165, 171, 728, 0]),
   ...twin([35, 262, 711, 6.5], [38, 278, 712, 6.5], [38, 292, 711, 4.5], [38, 305, 709, 0]), ...twin([38, 268, 714, 4.5], [43, 280, 715, 4], [50, 288, 716, 0])), '#292830', 'head', { step: 1, rough: 0.5, errLo: 1.6 });
 
 // Ponytail: rises from the tie, falls behind her left shoulder and ends in the drawn tips. All its paint is the side view's.
-const tk = (flat: number, ...p: Lock) => leaf(p, [CX + 20, 262, 660], flat, 9, 1);
+const tk = (flat: number, ...p: Lock) => leaf(p, [CX - 160, 262, 616], flat, 9, 1); // wide from the side, slim from behind so both shoulder pads show
+const mainLock: Lock = [[CX + 2, 199, 658, 12], [CX + 9, 178, 642, 15], [CX + 21, 175, 620, 18], [CX + 37, 194, 602, 22], [CX + 47, 232, 604, 23], [CX + 50, 274, 612, 23], [CX + 47, 308, 611, 19], [CX + 40, 338, 607, 12], [CX + 32, 365, 619, 0]];
 const tail = union(
-  tk(0.95, [CX + 2, 199, 658, 12], [CX + 5, 178, 642, 14], [CX + 9, 174, 620, 17], [CX + 17, 194, 601, 21], [CX + 25, 232, 604, 23], [CX + 31, 274, 612, 23], [CX + 38, 308, 611, 19], [CX + 45, 338, 607, 12], [CX + 50, 365, 619, 0]),
-  tk(0.8, [CX + 8, 180, 628, 10], [CX + 22, 192, 596, 13], [CX + 34, 238, 592, 14], [CX + 42, 282, 595, 12], [CX + 50, 314, 585, 7.5], [CX + 56, 342, 582, 0]),
-  tk(0.8, [CX + 8, 200, 624, 9], [CX + 14, 236, 626, 12], [CX + 20, 276, 632, 11], [CX + 24, 304, 634, 7], [CX + 28, 326, 627, 0]),
-  tk(0.8, [CX + 24, 250, 618, 10], [CX + 34, 300, 622, 11], [CX + 38, 326, 616, 7], [CX + 38, 347, 621, 0]),
-  tk(0.8, [CX + 28, 232, 596, 9], [CX + 42, 248, 588, 9], [CX + 62, 262, 582, 5], [CX + 86, 261, 570, 0]),
-  tk(0.8, [CX + 6, 176, 640, 9], [CX + 12, 162, 628, 9], [CX + 20, 160, 614, 6], [CX + 30, 166, 605, 0]));
+  tk(0.8, ...mainLock),
+  tk(0.65, [CX + 16, 180, 628, 11], [CX + 38, 192, 596, 14], [CX + 53, 238, 592, 14], [CX + 58, 282, 595, 12], [CX + 58, 314, 585, 7.5], [CX + 56, 342, 582, 0]),
+  tk(0.65, [CX + 10, 182, 634, 11], [CX + 27, 214, 616, 13], [CX + 38, 262, 622, 13], [CX + 38, 302, 634, 8], [CX + 34, 326, 627, 0]),
+  tk(0.65, [CX + 48, 250, 618, 10], [CX + 46, 300, 622, 11], [CX + 38, 326, 616, 7], [CX + 28, 347, 621, 0]),
+  tk(0.65, [CX + 50, 228, 594, 9], [CX + 57, 248, 586, 9], [CX + 68, 262, 580, 5.5], [CX + 82, 259, 568, 0]));
 const combed = (view: 'front' | 'back', cx: number, m: number): Decal => ({ // seen from behind: black hair turning blue toward the tips
   view, rect: [cx - 100, 150, cx + 100, 372], scale: 2.5, min: 0.5,
-  svg: `<linearGradient id="t" x1="0" y1="0" x2="0" y2="1"><stop offset=".25" stop-color="#28262c"/><stop offset=".6" stop-color="#2b3a55"/><stop offset=".95" stop-color="#3f72a6"/></linearGradient><rect x="${cx - 100}" y="150" width="200" height="222" fill="url(#t)"/>
-  <linearGradient id="s" gradientUnits="userSpaceOnUse" x1="0" y1="170" x2="0" y2="330"><stop offset=".15" stop-color="#2f7fd0" stop-opacity="0"/><stop offset=".6" stop-color="#2f7fd0" stop-opacity=".8"/><stop offset="1" stop-color="#4a9ade"/></linearGradient><g fill="none" stroke-linecap="round">${[[2, '#17161b', 1.6], [9, '#4a4650', 2.4], [15, '#17161b', 1.4], [21, 'url(#s)', 6], [23, 'url(#s)', 3], [30, '#17161b', 1.6], [-6, '#4a4650', 2]].map(([u, c, w]) => `<path d="M${cx + m * (Number(u) - 12)} 158 C${cx + m * (Number(u) - 6)} 210 ${cx + m * (Number(u) + 12)} 260 ${cx + m * (Number(u) + 24)} 352" stroke="${c}" stroke-width="${w}"/>`).join('')}</g>`,
+  svg: `<linearGradient id="t" x1="0" y1="0" x2="0" y2="1"><stop offset=".25" stop-color="#28262c"/><stop offset=".55" stop-color="#2b3a55"/><stop offset=".95" stop-color="#3f72a6"/></linearGradient><linearGradient id="s" gradientUnits="userSpaceOnUse" x1="0" y1="170" x2="0" y2="340"><stop offset=".1" stop-color="#2b78cc"/><stop offset=".6" stop-color="#3f9be6"/><stop offset="1" stop-color="#5cb4ee"/></linearGradient><rect x="${cx - 100}" y="150" width="200" height="222" fill="url(#t)"/>
+  ${[[-7, 5, '#4a4650'], [1, 2, '#17161b'], [5, 6, 'url(#s)'], [13, 2, '#17161b'], [-13, 4, 'url(#s)'], [18, 4, 'url(#s)'], [-2, 2, '#4a4650']].map(([u, w, c]) => { const x = (d: number) => cx + m * (d + Number(u)), q = Number(w); return `<path d="M${x(12)} 168 C${x(44 - q)} 190 ${x(52 - q)} 262 ${x(34)} 356 C${x(54 + q)} 262 ${x(46 + q)} 190 ${x(12)} 168Z" fill="${c}"/>`; }).join('')}`,
 });
-add(tail, HAIR, (_x, y): [Bone, Bone, number] => ['head', 'chest', smooth(286, 360, y) * 0.45], { step: 1.25, rough: 0.45, err: 0.28, errLo: 2,
+add(tail, HAIR, (_x, y): [Bone, Bone, number] => ['head', 'chest', smooth(286, 360, y) * 0.45], { step: 1.25, rough: 0.45, err: 0.28, errLo: 2, guide: leaf(mainLock, [CX - 160, 262, 616], 0.8, 9),
   decals: [side([704, 150, 822, 372], { trim: 2.4, scale: 3.2, min: 1.5, inner: true, clip: [[[721, 184], [718, 172], [732, 160], [730, 176], [745, 160], [758, 157], [776, 166], [787, 184], [789, 206], [791, 240], [796, 254], [812, 260], [800, 268], [786, 264], [788, 290], [803, 312], [801, 336], [790, 316], [791, 340], [764, 366], [769, 346], [758, 346], [764, 332], [752, 326], [738, 308], [734, 290], [738, 262], [746, 238], [746, 222], [738, 210], [733, 200]]] }), combed('back', BACK, -1), combed('front', CX, 1)] });
 const tie = (h: number): F => (_x, y, z) => Math.abs((y - 197) * 0.77 + (z - 655) * 0.64) - h, ring = cap([CX + 2, 209, 665], [CX + 3.5, 185, 645], 14.5);
 add(both(ring, { f: tie(6.5) }, 2), '#8fb4bf', 'head', { step: 1.1, rough: 0.3, metal: 0.2 });
@@ -75,7 +76,7 @@ const sleeveB: Pt[][] = [[[855, 345], [862, 355], [865, 380], [858, 405], [848, 
 const patchF: Pt[][] = [[[104, 318], [134, 318], [134, 352], [125, 365], [106, 365]]];
 const legF: Pt[][] = [[[157, 446], [187, 446], [187, 480], [180, 494], [153, 488]], [[138, 446], [145, 446], [142, 490], [131, 475]], [[129, 506], [142, 508], [176, 513], [172, 536], [163, 540], [158, 530], [140, 528], [128, 536]], [[122, 556], [130, 570], [150, 572], [160, 557], [166, 557], [169, 575], [162, 590], [128, 591], [119, 576]]];
 const legB: Pt[][] = [[[866, 438], [914, 438], [914, 482], [906, 498], [862, 490], [862, 470]], [[853, 505], [902, 513], [898, 535], [852, 534]], [[850, 552], [893, 556], [892, 580], [884, 594], [850, 594], [842, 580]]];
-const padF: Pt[][] = [[[131, 319], [154, 311], [157, 330], [138, 342]]], padB: Pt[][] = [[[853, 321], [879, 312], [883, 332], [862, 339]]], cuffF: Pt[][] = [[[87, 430], [100, 428], [110, 434], [106, 445], [86, 440]]];
+const padF: Pt[][] = [[[131, 319], [154, 311], [157, 330], [138, 342]]], padB: Pt[][] = [[[853, 321], [879, 312], [883, 332], [862, 339]]];
 const kneeF: Pt[][] = [[[130, 532], [153, 530], [159, 545], [155, 564], [143, 569], [132, 566], [127, 550]]], elbowB: Pt[][] = [[[829, 388], [838, 382], [850, 386], [852, 398], [844, 411], [832, 410], [828, 400]]];
 outfit(kit, {
   cx: CX, backCx: BACK, az: AZ, soleY: SOLE, k: 0.915, dz: 4, grip: '#5d5552',
@@ -93,7 +94,7 @@ outfit(kit, {
       back([800, 318, 868, 440], { min: 1.75, scale: 3.5, glow: 0.25, clip: sleeveB }), back([958, 318, 1026, 440], { min: 1.75, scale: 3.5, glow: 0.25, clip: bx(sleeveB) }),
       side([664, 316, 730, 438], { scale: 3.5, glow: 0.25, clip: [[[682, 332], [695, 324], [710, 326], [720, 340], [721, 372], [711, 386], [710, 410], [712, 420], [700, 434], [674, 427], [670, 420], [679, 395], [679, 360]]], hide: [[[690, 338], [711, 338], [711, 356], [690, 356]]] }),
     ],
-    cuff: [front([76, 420, 122, 454], { min: 1.6, scale: 3.5, clip: cuffF }), front([254, 420, 300, 454], { min: 1.6, scale: 3.5, clip: mx(cuffF) }), side([660, 424, 712, 454], { scale: 3.5, clip: [[[670, 431], [700, 440], [697, 450], [667, 443]]] })],
+    cuff: [side([660, 424, 712, 454], { min: 1.7, scale: 3.5, clip: [[[670, 431], [700, 440], [697, 450], [667, 443]]] })],
     pad: [front([122, 302, 164, 350], { min: 1.5, scale: 4.5, clip: padF }), front([212, 302, 254, 350], { min: 1.5, scale: 4.5, clip: mx(padF) }), back([846, 302, 890, 350], { min: 1.5, scale: 4.5, clip: padB }), back([936, 302, 980, 350], { min: 1.5, scale: 4.5, clip: bx(padB) })],
     elbow: [back([812, 376, 862, 418], { min: 0, scale: 4, clip: elbowB }), back([964, 376, 1014, 418], { min: 0, scale: 4, clip: bx(elbowB) })],
     pants: [front([112, 440, 264, 602], { min: 1.1, clip: [...legF, ...mx(legF)] }), back([836, 436, 990, 602], { min: 1.1, clip: two(legB) }),

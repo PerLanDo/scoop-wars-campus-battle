@@ -44,6 +44,9 @@ export const toned = async (d: Decal, gain: number, lift = 0): Promise<Decal> =>
   const uri = (await sharp(data, { raw: { width: info.width, height: info.height, channels: 4 } }).png().toBuffer()).toString('base64');
   return { ...d, sheet: undefined, svg: `<image x="${x0}" y="${y0}" width="${x1 - x0}" height="${y1 - y0}" preserveAspectRatio="none" href="data:image/png;base64,${uri}"/>` };
 };
+/** The drawn shadow under the jaw, soft on every side. */
+export const jawShade = (cx: number, y: number, w: number): Decal => ({ view: 'front', rect: [cx - w - 14, y, cx + w + 14, y + 34], scale: 2, min: -1,
+  svg: `<radialGradient id="j"><stop offset="0" stop-color="#8a4c30" stop-opacity=".8"/><stop offset=".55" stop-color="#8a4c30" stop-opacity=".5"/><stop offset="1" stop-color="#8a4c30" stop-opacity="0"/></radialGradient><ellipse cx="${cx}" cy="${y + 12}" rx="${w + 8}" ry="11.5" fill="url(#j)"/>` });
 /** Collects parts; `pair` takes a part modelled on the fighter's left (right side of the front view) and adds both sides. */
 export const collector = (cx: number) => {
   const parts: Part[] = [], add = (s: Solid, color: string, w: Part['w'], o: Partial<Part> = {}) => { parts.push({ s, color, w, ...o }); };
@@ -122,7 +125,7 @@ for (const s of [-1, 1]) {
 }
 // collar, tilted up at the back
 const ring = loft([[280, CX, 45, 596, 676], [300, CX, 42, 598, 672], [316, CX, 36, 598, 664], [328, CX, 34, 598, 662]], 1);
-const lip = (y: number, z: number) => 281 + Math.max(0, z - 598) * 0.3 - y;
+const lip = (y: number, z: number) => 280 + Math.max(0, z - 598) * 0.22 - y;
 const collar = both(cut(ring, inflate(ring, -4)), { f: (x, y, z) => Math.max(lip(y, z), z > 640 ? lerp(25, 19, smooth(292, 326, y)) - x0(x) : -9) }, 3);
 add(collar, BLUE, 'chest', { step: 1.4, rough: 0.55 });
 add(both(cut(inflate(ring, -3), inflate(ring, -6.2)), { f: (x, y, z) => Math.max(lip(y, z) + 1, z > 640 ? lerp(26, 20, smooth(292, 326, y)) - x0(x) : -9) }), '#9aa0ac', 'chest', { step: 1.4, rough: 0.9, err: 0.5, errLo: 2 });
@@ -248,8 +251,8 @@ const faceArt = await behindVisor({
   fill: [[[1127, 172], [1154, 172], [1158, 178], [1147, 189], [1137, 203.5], [1131, 203], [1129, 190]], [[1186, 168], [1212, 172], [1212, 184], [1203, 194], [1190, 199], [1188, 198], [1193, 188], [1192, 178]], [[1156, 226], [1174, 226], [1174, 240], [1156, 240]], [[1193, 272], [1216, 272], [1216, 288], [1193, 288]], [[1100, 236], [1122, 246], [1126, 258], [1112, 264], [1100, 250]], [[1208, 252], [1230, 236], [1230, 264], [1206, 262]]],
   face: [[1113, 206], [1114, 194], [1122, 188], [1132, 182], [1156, 179], [1192, 178], [1208, 183], [1214, 194], [1217, 206], [1218, 236], [1207, 254], [1201, 268], [1193, 280], [1179, 290], [1166, 294.5], [1153, 291], [1142, 281], [1133, 267], [1127, 254], [1118, 238]], soft: 2.2,
 });
-const neck = loft([[268, CX, 23, 608, 664], [288, CX, 20, 610, 661], [304, CX, 21.5, 606, 660], [328, CX, 27, 604, 659]], 4);
-add(blend(5, face, neck), SKIN, (_x, y) => ['chest', 'head', smooth(322, 296, y)], { step: 1.3, rough: 0.62, err: 0.2, errLo: 1.6, decals: [faceArt] });
+const neck = loft([[268, CX, 23, 608, 664], [288, CX, 18.5, 610, 661], [304, CX, 18.5, 606, 659], [328, CX, 27, 604, 659]], 4);
+add(blend(5, face, neck), SKIN, (_x, y) => ['chest', 'head', smooth(322, 296, y)], { step: 1.3, rough: 0.62, err: 0.2, errLo: 1.6, decals: [faceArt, jawShade(CX, 302, 20)] });
 
 // ---------------------------------------------------------------- hair: a cap inside the drawn outline and one clump for every drawn spike
 const hairArt = await Promise.all([
@@ -297,7 +300,7 @@ outfit(kit, {
       back([742, 314, 810, 444], { min: 1.75, scale: 3.5, glow: 0.25, clip: sleeveB }), back([914, 314, 982, 444], { min: 1.75, scale: 3.5, glow: 0.25, clip: bx(sleeveB) }),
       side([580, 312, 650, 440], { scale: 3.5, glow: 0.25, clip: [[[598, 322], [612, 318], [630, 322], [640, 340], [640, 370], [637, 395], [645, 420], [645, 430], [612, 439], [604, 432], [592, 410], [588, 380], [586, 350], [590, 335]]], hide: [[[600, 332], [628, 332], [628, 354], [600, 354]]] }),
     ],
-    cuff: [front([46, 424, 92, 456], { min: 1.6, scale: 3.5, clip: [[[55, 431], [70, 429], [87, 440], [83, 453], [53, 443]]] }), front([242, 424, 288, 456], { min: 1.6, scale: 3.5, clip: mx([[[55, 431], [70, 429], [87, 440], [83, 453], [53, 443]]]) }), side([600, 426, 652, 458], { scale: 3.5, clip: [[[608, 442], [640, 432], [645, 446], [615, 455]]] })],
+    cuff: [side([600, 426, 652, 458], { min: 1.7, scale: 3.5, clip: [[[608, 442], [640, 432], [645, 446], [615, 455]]] })],
     pad: [
       front([94, 298, 136, 344], { min: 1.5, scale: 4.5, clip: padF }), front([198, 298, 240, 344], { min: 1.5, scale: 4.5, clip: mx(padF) }), back([788, 298, 834, 344], { min: 1.5, scale: 4.5, clip: padB }), back([890, 298, 936, 344], { min: 1.5, scale: 4.5, clip: bx(padB) }),
     ],

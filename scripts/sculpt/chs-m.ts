@@ -1,3 +1,4 @@
+import sharp from 'sharp';
 import { band, blend, both, bump, cap, cut, discX, ell, frontZ, inflate, leaf, lerp, loft, rbox, slab, smooth, strand, turnY, union, type F, type Ring, type Solid } from './sdf.ts';
 import type { Decal, Part, Sculpt } from './mesh.ts';
 import { makeBuilder, makeWeaponHelper, type Builder } from './parts.ts';
@@ -11,8 +12,15 @@ export const C = {
   GLOW: '#48d2f8', GLOW_LT: '#c4f6ff', BAND: '#4a3f38',
 };
 /** Bakes a sheet decal into an SVG one: it can then be moved (`to`), flopped, shown in another view, or drawn over. */
-export async function art(d: Decal, o: { to?: Rect; view?: Decal['view']; flop?: boolean; over?: string; under?: string } = {}): Promise<Decal> {
-  const k = d.scale ?? 2.5, [x0, y0, x1, y1] = d.rect, png = await renderSheet(d, Math.round((x1 - x0) * k), Math.round((y1 - y0) * k)), r = o.to ?? d.rect, w = r[2] - r[0];
+export async function art(d: Decal, o: { to?: Rect; view?: Decal['view']; flop?: boolean; over?: string; under?: string; dark?: boolean; plainBelow?: number } = {}): Promise<Decal> {
+  const k = d.scale ?? 2.5, [x0, y0, x1, y1] = d.rect; let png = await renderSheet(d, Math.round((x1 - x0) * k), Math.round((y1 - y0) * k));
+  if (o.dark) { // hair: drop skin, page and rim light that slipped inside the outline, with a margin; the plain hair color shows there
+    const { data, info: { width: W, height: H } } = await sharp(png).ensureAlpha().raw().toBuffer({ resolveWithObject: true }), bad = new Uint8Array(W * H), m = Math.round(k * 0.8);
+    for (let i = 0; i < W * H; i++) { const [a, g, b] = data.subarray(i * 4, i * 4 + 3); if ((a > 55 && a - b > a * 0.38) || b - a > 14 || Math.min(a, g, b) > 150) for (let v = -m; v <= m; v++) for (let u = -m; u <= m; u++) { const x = (i % W) + u, y = ((i / W) | 0) + v; if (x >= 0 && x < W && y >= 0 && y < H) bad[y * W + x] = 1; } }
+    for (let i = 0; i < W * H; i++) { const y = y0 + ((i / W) | 0) / k; if (bad[i]) data[i * 4 + 3] = 0; else if (o.plainBelow) data[i * 4 + 3] = Math.round(data[i * 4 + 3] * Math.max(0, Math.min(1, (o.plainBelow - y) / 9))); }
+    png = await sharp(data, { raw: { width: W, height: H, channels: 4 } }).blur(1.2).png().toBuffer();
+  }
+  const r = o.to ?? d.rect, w = r[2] - r[0];
   const img = `<image ${o.flop ? `transform="translate(${r[0] * 2 + w} 0) scale(-1 1)"` : ''} x="${r[0]}" y="${r[1]}" width="${w}" height="${r[3] - r[1]}" preserveAspectRatio="none" href="data:image/png;base64,${png.toString('base64')}"/>`;
   return { ...d, sheet: undefined, rect: r, view: o.view ?? d.view, svg: (o.under ?? '') + img + (o.over ?? '') };
 }
@@ -99,18 +107,19 @@ export function addBoots(B: Builder, FX: number, turn: number, top: number, SOLE
   const D = 47 * k, BOOT = '#d9dce5', mid = zb + 25, r = 20, T = (s: Solid) => turnY(s, FX, mid, turn), toeC = zf - 21;
   const put = (s: Solid, c: string, o: Partial<Part> = {}) => B.pair(T(s), c, (k) => `shin${k}`, { step: 1.15, rough: 0.55, err: 0.22, errLo: 1.5, ...o });
   const shell = blend(9, loft([[top + 3, FX, 20.5 * k, zb + 2, zb + D], [top + 26, FX, 19.5 * k, zb + 2, zb + D], [top + 44, FX, 19.5 * k, zb + 1, zb + D + 6], [SOLE - 4, FX, 20 * k, zb + 1, zb + D + 19]], 3), ell([FX + 1, SOLE - 14, toeC], [halfToe - 2.5, 17, 18.5]), ell([FX, SOLE - 28, toeC - 15], [16, 14, 19]));
-  put(both(shell, { f: (_x, y) => y - SOLE + 8 }), BOOT, { decals: [{ view: 'side', inner: true, min: 1.2, rect: [zb, top + 4, zf - 4, SOLE - 8], scale: 4, svg: `<path d="M${zb + 3} ${top + 20} H${zb + 21} Q${zb + 24} ${top + 20} ${zb + 24} ${top + 23} V${top + 33} H${zb + 3} M${zf - 26} ${SOLE - 10} Q${zf - 24} ${SOLE - 24} ${zf - 32} ${SOLE - 33} M${zb + 25} ${SOLE - 14} Q${zb + 34} ${SOLE - 28} ${zb + 44} ${SOLE - 14}" fill="none" stroke="#8a93a8" stroke-width=".9"/><g fill="#9aa3b4" stroke="#59636f" stroke-width=".7"><circle cx="${zb + 30}" cy="${top + 19}" r="1.7"/><circle cx="${zb + 30}" cy="${top + 27}" r="1.7"/></g>` }] });
+  put(both(shell, { f: (_x, y) => y - SOLE + 8 }), BOOT, { decals: [{ view: 'side', inner: true, min: 1.2, rect: [zb, top + 4, zf - 4, SOLE - 8], scale: 4, svg: `${BLUR}<g fill="#9aa2ba" filter="url(#b)" opacity=".6"><path d="M${zb} ${SOLE - 17} H${zf} V${SOLE} H${zb}Z"/><path d="M${zb + 25} ${top + 34} L${zb + 52} ${top + 12} L${zb + 58} ${top + 24} L${zb + 34} ${top + 46}Z"/><path d="M${zb} ${top} H${zf} V${top + 17} H${zb}Z"/></g><path d="M${zb + 3} ${top + 20} H${zb + 21} Q${zb + 24} ${top + 20} ${zb + 24} ${top + 23} V${top + 33} H${zb + 3} M${zf - 26} ${SOLE - 10} Q${zf - 24} ${SOLE - 24} ${zf - 32} ${SOLE - 33} M${zb + 25} ${SOLE - 14} Q${zb + 34} ${SOLE - 28} ${zb + 44} ${SOLE - 14}" fill="none" stroke="#8a93a8" stroke-width=".9"/><g fill="#9aa3b4" stroke="#59636f" stroke-width=".7"><circle cx="${zb + 30}" cy="${top + 19}" r="1.7"/><circle cx="${zb + 30}" cy="${top + 27}" r="1.7"/></g>` }] });
   const plan: F = (x, _y, z) => { const t = smooth(zb + 20, toeC, z), c = Math.max(zb + r, Math.min(toeC, z)); return Math.hypot((x - FX - t) * (21 / lerp(20.5 * k, halfToe + 1, t)), z - c) - 21; };
   const topOf = (z: number) => SOLE - 14.5 - 4 * smooth(toeC + 6, toeC + 16, z) - 2 * smooth(zb + 22, zb + 6, z);
   put({ f: (x, y, z) => { const a = plan(x, y, z) + 2, b = Math.max(topOf(z) - y, y - SOLE + Math.max(0, 1.6 * Math.cos(z * 0.5) - 0.4)) + 2; return Math.min(Math.max(a, b), 0) + Math.hypot(Math.max(a, 0), Math.max(b, 0)) - 2; }, b: [FX - 27, SOLE - 23, zb - 3, FX + 29, SOLE, zf + 2] }, C.BLUE, { rough: 0.6 });
   // Straps lie across the instep and run down and back on both sides, as in the side view.
   const t = (y: number, z: number) => (z - zb - D) * 0.66 + (y - top - 24) * 0.75, run = (y: number, z: number) => (zb + D - z) * 0.75 + (y - top - 24) * 0.66;
+  put(union(band(shell, 1.5, (_x, y, z) => Math.max(Math.abs(t(y, z) - 0.5) - 7.9, run(y, z) - 20.5)), band(shell, 1.5, (_x, y, z) => Math.max(Math.abs(t(y, z) - 17.5) - 6.9, run(y, z) - 18.5))), C.INK, { step: 1, errLo: 1.6, rough: 0.6 });
   put(band(shell, 2.4, (_x, y, z) => Math.max(Math.abs(t(y, z) - 0.5) - 6.4, run(y, z) - 19)), C.BLUE, { step: 0.95, errLo: 1, rough: 0.5 });
   put(band(shell, 2.4, (_x, y, z) => Math.max(Math.abs(t(y, z) - 17.5) - 5.4, run(y, z) - 17)), C.BLUE, { step: 0.95, errLo: 1, rough: 0.5 });
   put(band(shell, 1.6, (x, y, z) => Math.max((Math.hypot((z - zb) / 29, (y - SOLE + 12) / 28, (x - FX) / 27) - 1) * 23, y - SOLE + 14)), C.BLUE_LT, { step: 1, errLo: 1.1 });
   // Padded cuff, open at the front for the tongue.
   put(band(shell, 1.8, (_x, y, z) => Math.max(y - top - 15, top + 3 - y, z - zb - 34)), BOOT, { step: 1.1, errLo: 1.3 });
-  put(rbox([FX, top + 9, zb + D - 1], [11 * k, 12, 4], 2.5), BOOT, { step: 1 });
+  put(rbox([FX, top + 9, zb + D - 1], [9.5 * k, 11, 3.4], 2.6), BOOT, { step: 1 });
   put(rbox([FX, top + 5.5, zb + D + 2.6], [5.6, 6, 1.6], 1), C.BLUE, { step: 0.9, errLo: 0.9 });
   put(rbox([FX, top + 11, zb], [5.4, 7, 1.8], 1), C.BLUE, { step: 0.9, errLo: 0.9 });
 }
@@ -155,6 +164,42 @@ export function addBadge(B: Builder, torso: Solid, x: number, y: number) {
   const z = frontZ(torso, x, y);
   B.add(rbox([x, y, z + 0.8], [14, 10, 1.8], 1), '#e9edf3', 'chest', { step: 0.95, rough: 0.4, errLo: 1, decals: [{ view: 'front', rect: [x - 16, y - 12, x + 16, y + 12], scale: 6, min: 2, svg: `<rect x="${x - 16}" y="${y - 12}" width="32" height="24" fill="#eef1f6"/><rect x="${x - 16}" y="${y - 12}" width="32" height="7" fill="${C.BLUE}"/><rect x="${x - 11}" y="${y - 2.5}" width="8" height="9.5" rx="1" fill="#9aa5b5"/><circle cx="${x - 7}" cy="${y + 0.8}" r="2" fill="#6f7b8d"/><path d="M${x} ${y - 1} h11 M${x} ${y + 2.5} h9 M${x} ${y + 6} h10" stroke="#98a4b8" stroke-width="1.3"/>` }] });
   B.add(rbox([x, y - 11, z + 1.4], [2.6, 5, 1.8], 1), C.STEEL, 'chest', { step: 0.8, rough: 0.35, metal: 0.4 });
+}
+/** Seams, folds and shading of the white tunic, drawn from the parts of the sheet that the rifle leaves free. `u` are half widths of armhole, waist and hem, `y` the heights of shoulder, armpit, waist, hem. */
+export function clothArt(c: number, [ua, uw, uh]: number[], [ys, ya, yw, yh]: number[], back = false) {
+  const both2 = (f: (s: number) => string) => f(-1) + f(1), P = '#8a92a8';
+  return BLUR + both2((s) => `<g fill="#9aa1bb" filter="url(#b)"><path opacity=".42" d="M${c + s * (ua + 8)} ${ya - 6} L${c + s * (ua - 9)} ${ya + 8} L${c + s * (uw - 6)} ${yw} L${c + s * (uh - 9)} ${yh} H${c + s * (uh + 6)} L${c + s * (uw + 5)} ${yw}Z"/>
+    <path opacity=".6" d="M${c + s * (ua - 2)} ${ya + 4} L${c + s * (uw - 26)} ${ya + 30} L${c + s * (ua - 6)} ${ya + 18}Z"/><path opacity=".5" d="M${c + s * (uw - 2)} ${yw - 14} L${c + s * (uw - 34)} ${yw + 8} L${c + s * (uw - 4)} ${yw - 1}Z"/><path opacity=".5" d="M${c + s * (uw - 14)} ${yw + 10} L${c + s * (uh - 22)} ${yh - 6} L${c + s * (uh - 30)} ${yh - 6}Z"/><path opacity=".35" d="M${c + s * 14} ${ya + 26} L${c + s * 24} ${yw + 22} L${c + s * 18} ${yw + 24}Z"/></g>
+    ${line(`M${c + s * (ua - 5)} ${ys} Q${c + s * (ua - 11)} ${(ys + ya) / 2} ${c + s * (ua - 3)} ${ya}`, P, 0.8)}${line(`M${c + s * (uw - 8)} ${ya + 14} Q${c + s * (uw - 13)} ${yw} ${c + s * (uh - 14)} ${yh - 6}`, P, 0.7, 0.75)}${line(`M${c + s * (uw - 3)} ${yw - 12} L${c + s * (uw - 20)} ${yw - 3} M${c + s * (uw - 2)} ${yw - 4} L${c + s * (uw - 14)} ${yw + 6}`, P, 0.7, 0.7)}`)
+    + line(`M${c - uh - 2} ${yh - 7} Q${c} ${yh - 1} ${c + uh + 2} ${yh - 7}`, P, 0.8) + line(`M${c - uh - 2} ${yh - 4.6} Q${c} ${yh + 1.4} ${c + uh + 2} ${yh - 4.6}`, P, 0.5, 0.7)
+    + (back ? line(`M${c - ua} ${ys + 14} Q${c} ${ys + 24} ${c + ua} ${ys + 14}`, P, 0.8) + line(`M${c} ${yw + 14} V${yh - 5}`, P, 0.6, 0.6) : '');
+}
+/** The tunic's side panel between front and back paint, shaded to meet both. */
+export function flankArt(z0: number, z1: number, y0: number, y1: number): Decal {
+  const w = z1 - z0, Z = (t: number) => z0 + w * t, Y = (t: number) => y0 + (y1 - y0) * t;
+  return { view: 'side', rect: [z0, y0, z1, y1], scale: 2, min: 0.5, svg: `${BLUR}<rect x="${z0 - 9}" y="${y0 - 9}" width="${w + 18}" height="${y1 - y0 + 18}" fill="#9aa1bb" opacity=".42"/><g filter="url(#b)"><path fill="#fff" opacity=".35" d="M${Z(0.44)} ${Y(0.3)} L${Z(0.52)} ${Y(0.3)} L${Z(0.52)} ${Y(1)} L${Z(0.42)} ${Y(1)}Z"/><path fill="#9aa1bb" opacity=".6" d="M${Z(0.1)} ${Y(0.56)} L${Z(0.7)} ${Y(0.66)} L${Z(0.12)} ${Y(0.64)}Z M${Z(0.9)} ${Y(0.6)} L${Z(0.36)} ${Y(0.74)} L${Z(0.9)} ${Y(0.68)}Z"/></g>${line(`M${z0} ${y1 - 13} H${z1}`, '#8a92a8', 0.8)}` };
+}
+/** Sleeve folds and armhole seam, seen from the front or back; points are [offset, y]. */
+export function sleeveArt(view: 'front' | 'back', c: number, u0: number, u1: number, y0: number, y1: number): Decal {
+  const w = u1 - u0, X = (t: number) => c + u0 + w * t, Y = (t: number) => y0 + (y1 - y0) * t;
+  const one = `<g fill="#9aa1bb" filter="url(#b)"><path opacity=".6" d="M${X(0)} ${Y(0.3)} L${X(0.3)} ${Y(0.55)} L${X(0.34)} ${Y(1.1)} L${X(0)} ${Y(1.1)}Z"/><path opacity=".55" d="M${X(0.22)} ${Y(0.34)} L${X(0.62)} ${Y(0.86)} L${X(0.5)} ${Y(0.9)}Z"/><path opacity=".4" d="M${X(0.5)} ${Y(0.3)} L${X(0.84)} ${Y(0.7)} L${X(0.74)} ${Y(0.74)}Z"/></g>
+    ${line(`M${X(0.3)} ${Y(0.02)} Q${X(0.12)} ${Y(0.3)} ${X(0.16)} ${Y(0.7)}`, '#8a92a8', 0.8)}${line(`M${X(0.24)} ${Y(0.52)} L${X(0.5)} ${Y(0.7)} M${X(0.2)} ${Y(0.68)} L${X(0.4)} ${Y(0.82)}`, '#8a92a8', 0.7, 0.7)}`;
+  return { view, rect: [c - u1 - 2, y0 - 2, c + u1 + 2, y1 + 6], scale: 2.5, min: 0.9, svg: `${BLUR}${one}<g transform="translate(${c * 2} 0) scale(-1 1)">${one}</g>` };
+}
+/** Painted form shading on bare arms: inner edge, elbow, forearm muscle. `m` gives the arm's middle and half width at y. */
+export function armArt(view: 'front' | 'back', c: number, m: (y: number) => [number, number], y0: number, el: number, y1: number, shade: string, light: string): Decal {
+  const p = (y: number, t: number) => { const [a, h] = m(y); return `${(c + a + h * t).toFixed(1)} ${y}`; }, ys = [y0, (y0 + el) / 2, el, (el + y1) / 2, y1], back = view === 'back';
+  const one = `<g filter="url(#b)"><path fill="${shade}" opacity=".6" d="M${ys.map((y) => p(y, -1.4)).join(' L')} L${ys.map((y, i) => p(y, [-0.35, -0.5, -0.2, -0.5, -0.6][i])).reverse().join(' L')}Z"/><path fill="${shade}" opacity=".55" d="M${p(y0, -1.3)} L${p(y0, 1.3)} L${p(y0 + 9, 1.3)} L${p(y0 + 15, -1.3)}Z"/>
+    <path fill="${light}" opacity=".55" d="M${p(el + 8, 0.2)} L${p(el + 20, 0.55)} L${p(y1 - 12, 0.3)} L${p(el + 24, 0.05)}Z"/>${back ? `<path fill="${shade}" opacity=".9" d="M${p(el - 3, -0.45)} L${p(el + 5, 0)} L${p(el - 3, 0.5)} L${p(el + 10, 0.25)} L${p(el + 10, -0.25)}Z"/><path fill="${light}" opacity=".7" d="M${p(el - 11, -0.2)} L${p(el - 11, 0.3)} L${p(el - 1, 0.2)} L${p(el - 1, -0.2)}Z"/>` : `<path fill="${shade}" opacity=".7" d="M${p(el - 6, -0.9)} L${p(el, 0.3)} L${p(el + 3, 0.25)} L${p(el + 2, -0.9)}Z"/>`}</g>
+    ${back ? line(`M${p(el + 2, -0.35)} Q${p(el + 7, 0)} ${p(el + 2, 0.4)}`, shade, 0.9, 0.9) : line(`M${p(el - 3, -0.7)} Q${p(el + 1, -0.2)} ${p(el, 0.25)}`, shade, 0.9, 0.9)}`;
+  const [a, h] = m(y1); return { view, rect: [c - a - h - 9, y0, c + a + h + 9, y1], scale: 2.5, min: 1.1, svg: `${BLUR}${one}<g transform="translate(${c * 2} 0) scale(-1 1)">${one}</g>` };
+}
+/** Knee pad face: dark rim, beveled plate, bright upper facet, four slots. The outline is [offset, y] about the pad's middle. */
+export function kneeArt(cx: number, kx: number, out: Pt[]): Decal {
+  const y0 = Math.min(...out.map((p) => p[1])), y1 = Math.max(...out.map((p) => p[1])), h = y1 - y0, m = (y0 + y1) / 2, pts = (k: number, g = 0) => out.map(([u, y]) => `${(kx + u * k).toFixed(1)},${(m + (y - m) * k + g).toFixed(1)}`).join(' '), Y = (t: number) => y0 + h * t;
+  const slot = (u: number, t: number, a: number) => `<rect x="${kx + u - 1.3}" y="${Y(t) - 2.8}" width="2.6" height="5.6" rx="1.2" fill="${C.INK}" transform="rotate(${a} ${kx + u} ${Y(t)})"/>`;
+  const one = `<rect x="${kx - 26}" y="${y0 - 4}" width="52" height="${h + 8}" fill="#24507a"/><polygon points="${pts(0.92)}" fill="#3c86bd"/><polygon points="${pts(0.76)}" fill="url(#k)" stroke="#265a88" stroke-width="1.1"/><path d="M${kx - 9.5} ${Y(0.2)} L${kx + 8.5} ${Y(0.2)} L${kx + 9.5} ${Y(0.42)} L${kx + 5} ${Y(0.54)} L${kx - 6} ${Y(0.54)} L${kx - 10.5} ${Y(0.42)}Z" fill="#6fb9e2" opacity=".75"/>${slot(-8, 0.24, -28)}${slot(8, 0.24, 28)}${slot(-6.5, 0.78, 24)}${slot(6.5, 0.78, -24)}`;
+  return { view: 'front', rect: [cx - 72, y0 - 3, cx + 72, y1 + 3], scale: 4, min: 0.35, svg: `<defs><linearGradient id="k" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4f9fd2"/><stop offset=".5" stop-color="#3f8ac0"/><stop offset="1" stop-color="#2a6293"/></linearGradient></defs>${one}<g transform="translate(${cx * 2} 0) scale(-1 1)">${one}</g>` };
 }
 export { cylY, cylZ, mirrorX };
 
@@ -210,18 +255,18 @@ add(mop, HAIR, 'head', { step: 1.1, rough: 0.55, err: 0.24, errLo: 1.6, decals: 
 const torso = loft([[256, CX, 26, 594, 642], [263, CX, 44, 588, 646], [273, CX, 57, 584, 651], [290, CX, 59, 580, 659], [312, CX, 57, 580, 664], [345, CX, 55, 583, 666], [380, CX, 54.5, 585, 666], [410, CX, 57, 583, 665], [430, CX, 60, 578, 665], [448, CX, 61, 575, 664]], 4);
 const topW: Part['w'] = (_x, y) => ['chest', 'hips', smooth(398, 436, y)];
 const placket = 'M121 254 L144 298 M168 254 L144 298 Q138 304 138 314 L138 452', PEN = '#7d879c';
-const tunicFront: Decal = { view: 'front', rect: [84, 252, 212, 452], min: 0.6, scale: 3, svg: `${BLUR}${soft('M100 326 L122 400 L112 404Z')}${soft('M200 330 L176 402 L188 408Z')}${soft('M154 356 L166 408 L156 404Z', 0.4)}${soft('M124 300 L132 340 L127 344Z', 0.4)}${soft('M96 414 L116 436 L98 436Z')}${soft('M204 408 L186 436 L204 436Z')}
+const tunicFront: Decal = { view: 'front', rect: [84, 252, 212, 452], min: 0.6, scale: 3, svg: `${clothArt(CX, [58, 54.5, 61], [262, 345, 384, 447])}${line('M151 304 L146 316 L146 440', PEN, 0.6, 0.7)}
   <path d="M125 250 L166 250 L146 289Z" fill="${SKIN}"/><path d="M125 250 L166 250 L158 266 Q146 274 133 266Z" fill="#a5623f" opacity=".6"/>
   ${line('M129 254 L146.5 288 L163 254', '#f1f1f4', 5)}${line('M132 254 L146.5 284 L160 254', '#a0a5b5', 0.7)}${line(placket, C.INK, 6.6)}${line(placket, C.BLUE_LT, 5)}
-  ${line('M88 440 Q148 447 210 440', PEN, 0.8)}${line('M152 440 L149 412 L186 410 L190 438', PEN, 0.8, 0.8)}${line('M126 440 L129 412 L102 411 L98 438', PEN, 0.8, 0.8)}` };
-const tunicBack: Decal = { view: 'back', rect: [780, 252, 912, 452], min: 0.6, scale: 2.5, svg: `${BLUR}${soft('M800 384 L892 384 L884 404 L812 404Z', 0.8)}${soft('M796 392 L812 436 L798 436Z')}${soft('M896 392 L880 436 L894 436Z')}${soft('M840 402 L850 436 L834 436Z', 0.35)}${line('M784 440 Q846 446 908 440', PEN, 0.8)}` };
+  ${line('M152 440 L149 412 L186 410 L190 438', PEN, 0.8, 0.8)}${line('M126 440 L129 412 L102 411 L98 438', PEN, 0.8, 0.8)}` };
+const tunicBack: Decal = { view: 'back', rect: [780, 252, 912, 452], min: 0.6, scale: 2.5, svg: `${clothArt(BACK, [58, 54.5, 61], [262, 345, 384, 447], true)}${soft('M800 384 L892 384 L884 404 L812 404Z', 0.9)}` };
 const slit = (x: number): Decal => ({ view: 'side', rect: [x - 6, 412, x + 6, 450], scale: 3, svg: `<path d="M${x} 418 L${x - 3.5} 452 L${x + 3.5} 452Z" fill="#6f7a92"/>${line(`M${x} 418 L${x - 3.5} 451 M${x} 418 L${x + 3.5} 451`, C.INK, 0.9)}` });
-add(torso, C.WHITE, topW, { step: 1.4, rough: 0.65, err: 0.26, errLo: 2, decals: [tunicFront, tunicBack, slit(612)] });
+add(torso, C.WHITE, topW, { step: 1.4, rough: 0.65, err: 0.26, errLo: 2, decals: [slit(612), tunicFront, tunicBack, flankArt(540, 690, 262, 454)] });
 addCollar(B, loft([[230, CX, 38, 589, 658], [256, CX, 36, 591, 656], [288, CX, 31, 594, 659]], 1), (z) => 236 + Math.max(0, z - 594) * 0.34, (y) => lerp(26, 4, smooth(250, 292, y)), 628, CX - 1);
 
 // Harness straps over the shoulders, down the chest and under the arms: raised, with the strap paint of the sheet.
 const strapMid = (y: number) => lerp(47, 60, smooth(322, 362, y));
-pair(band(torso, 2.8, (x, y, z) => Math.max(Math.abs(x0(x) - (z > 618 ? strapMid(y) : 46)) - 9.5, y - 366, z < 618 ? y - 300 : -9)), C.BLUE_DK, () => 'chest', { step: 1.1, rough: 0.6, errLo: 1, decals: [strapDecal(CX, strapMid, 250, 370, 277, 318)] });
+pair(band(torso, 2.8, (x, y, z) => Math.max(Math.abs(x0(x) - (z > 618 ? strapMid(y) : 46)) - 9.5, y - 366, z < 618 ? y - 300 : -9)), C.BLUE_DK, () => 'chest', { step: 1.1, rough: 0.6, errLo: 1.5, decals: [strapDecal(CX, strapMid, 250, 370, 277, 318)] });
 pair(cut(rbox([CX + 47, 305, frontZ(torso, CX + 47, 305) + 3], [8.4, 8.5, 2.8], 1.6), rbox([CX + 47, 309, 680], [5, 2, 16], 0.8)), C.STEEL_DK, () => 'chest', { step: 0.95, rough: 0.4, metal: 0.35, errLo: 1 });
 addScope(B, torso, [167, 305], [[119, 266], [118, 274], [119, 281]], [[119, 281], [113.5, 284], [111.5, 292], [111.5, 300], [111.5, 306], [113, 316], [117, 323], [122, 321], [126, 312], [127.5, 298], [125, 286]], [[179, 262], [174, 280], [168, 297]]);
 addBadge(B, torso, 169, 338);
@@ -232,11 +277,11 @@ const sleeve = bump(sleeveBody, (x, y, z) => 0.6 * Math.sin(y * 0.22 + z * 0.12 
 const hemY = (x: number) => 344 - (x0(x) - 76) * 0.42;
 const sideSleeve = side([600, 276, 658, 332], { min: 1.5, scale: 5, trim: 2, fade: 5, clip: [[[602, 284], [628, 276], [654, 284], [656, 331], [602, 331]]] });
 const flip = (r: Rect, c: number): Rect => [2 * c - r[2], r[1], 2 * c - r[0], r[3]];
-pair(both(sleeve, { f: (x, y) => y - hemY(x) }, 1), C.WHITE, armW, { step: 1.35, rough: 0.65, err: 0.28, errLo: 2, decals: [sideSleeve] });
+pair(both(sleeve, { f: (x, y) => y - hemY(x) }, 1), C.WHITE, armW, { step: 1.35, rough: 0.65, err: 0.28, errLo: 2, decals: [sideSleeve, sleeveArt('front', CX, 50, 98, 268, 344), sleeveArt('back', BACK, 50, 98, 268, 344)] });
 pair(both(cut(inflate(sleeveBody, 1.6), inflate(sleeveBody, -4)), { f: (x, y) => Math.max(y - hemY(x) - 1, hemY(x) - 9.5 - y) }, 1), C.BLUE_LT, armW, { step: 1.1, rough: 0.55, errLo: 1.2 });
-const arm = loft([[330, CX + 74.5, 16.5, 586, 624], [350, CX + 77.5, 17, 586, 624], [370, CX + 84.5, 17.5, 587, 624], [386, CX + 88, 17.5, 588, 624], [402, CX + 91.5, 15, 592, 624], [416, CX + 95, 12.8, 595, 623], [436, CX + 97, 11.5, 597, 622]], 4);
-const armBack = back([730, 336, 800, 436], { min: 1.9, scale: 2.5, fade: 6, trim: 2.5, clip: [[[752, 345], [786, 352], [779, 376], [770, 400], [763, 418], [742, 418], [741, 384], [745, 364]]] });
-pair(arm, SKIN, armW, { step: 1.35, rough: 0.6, errLo: 1.8, decals: [armBack, await art(armBack, { to: flip(armBack.rect, BACK), flop: true })] });
+const arm = blend(5, loft([[330, CX + 74.5, 17, 585, 625], [350, CX + 78, 17.6, 585, 625], [364, CX + 82.5, 16, 588, 622], [374, CX + 85.5, 16, 588, 622], [388, CX + 88, 18.3, 588, 626], [402, CX + 91, 16.5, 591, 625], [416, CX + 95, 12.6, 596, 623], [436, CX + 97, 11, 598, 621]], 4), ell([CX + 85, 372, 590], [7, 9, 6]));
+const armMid = (y: number): [number, number] => [lerp(76, 97, smooth(335, 432, y)), lerp(17.5, 12, smooth(390, 425, y))];
+pair(arm, SKIN, armW, { step: 1.3, rough: 0.6, errLo: 1.8, decals: [armArt('front', CX, armMid, 338, 372, 418, '#a8643f', '#e9b487'), armArt('back', BACK, armMid, 338, 372, 418, '#a8643f', '#e9b487')] });
 pair(loft([[417, CX + 95.5, 14.5, 592, 626], [435, CX + 97, 14, 594, 626]], 2.5), C.BAND, (s) => `fore${s}`, { step: 1.15, rough: 0.6, errLo: 1.4 });
 addHand(B, CX + 97, 438, 610, SKIN, '#cb8a5a', 1.04);
 
@@ -245,12 +290,12 @@ const leg = loft([[456, CX + 29, 28, 588, 656], [480, CX + 31, 29.5, 588, 652], 
 const seat = loft([[428, CX, 53, 586, 656], [446, CX, 57, 586, 658], [462, CX, 59, 586, 656], [472, CX, 56, 589, 652], [480, CX, 42, 596, 644]], 5);
 const legs = blend(6, seat, leg, mirrorX(CX, leg));
 // Below the hips the front view stands 5 pixels to the side, so each drawn leg moves onto its modelled one.
-const LL: Pt[] = [[95, 454], [142, 454], [143, 484], [138, 500], [138, 532], [132, 542], [131, 560], [135, 585], [131, 606], [126, 616], [92, 614], [87, 606], [89, 590], [88, 580], [92, 566], [87, 548], [88, 524], [92, 470]], RL: Pt[] = LL.map(([x, y]) => [297 - x, y]);
+const LL: Pt[] = [[91, 484], [143, 484], [138, 500], [138, 532], [132, 542], [131, 560], [135, 585], [131, 606], [126, 616], [92, 614], [87, 606], [89, 590], [88, 580], [92, 566], [87, 548], [88, 524]], RL: Pt[] = LL.map(([x, y]) => [297 - x, y]);
 const kneeCut: Pt[][] = [[[80, 526], [118, 526], [140, 540], [140, 566], [118, 580], [80, 580]], [[216, 526], [176, 526], [158, 540], [160, 566], [178, 580], [222, 580]]];
 const legF = [
-  front([82, 448, 214, 486], { min: 0.9, fade: 5, clip: [[[92, 456], [206, 456], [212, 510], [152, 510], [148, 477], [143, 510], [86, 510]]], hide: [[[78, 462], [92, 462], [90, 500], [78, 500]], [[191, 463], [222, 463], [222, 500], [196, 500]], [[122, 440], [150, 440], [146, 463], [140, 463]]] }),
+  front([82, 448, 214, 486], { min: 0.9, fade: 5, clip: [[[92, 456], [206, 456], [209, 488], [89, 488]]], hide: [[[78, 462], [92, 462], [90, 500], [78, 500]], [[191, 463], [222, 463], [222, 500], [196, 500]], [[122, 440], [150, 440], [146, 463], [140, 463]]] }),
   await art(front([80, 477, 146, 628], { min: 0.9, fade: 6, clip: [LL], hide: kneeCut }), { to: [78, 477, 144, 628] }),
-  await art(front([154, 477, 220, 628], { min: 0.9, fade: 6, clip: [[[148, 462], [160, 500], [163, 532], [170, 542], [172, 564], [176, 585], [180, 606], [186, 618], [218, 616], [224, 606], [219, 590], [221, 580], [214, 560], [214, 524], [204, 512], [198, 462]]], hide: [...kneeCut, [[190, 462], [222, 462], [222, 522], [198, 520]]] }), { to: [152, 477, 218, 628] })];
+  await art(front([154, 477, 220, 628], { min: 0.9, fade: 6, clip: [[[154, 484], [160, 500], [163, 532], [170, 542], [172, 564], [176, 585], [180, 606], [186, 618], [218, 616], [224, 606], [219, 590], [221, 580], [214, 560], [214, 524], [204, 512], [201, 484]]], hide: [...kneeCut, [[190, 462], [222, 462], [222, 522], [198, 520]]] }), { to: [152, 477, 218, 628] })];
 const BL: Pt[] = [[791, 446], [845, 446], [845, 474], [838, 500], [833, 522], [833, 534], [828, 542], [825, 562], [826, 585], [820, 602], [821, 612], [814, 620], [783, 620], [775, 612], [778, 600], [777, 585], [782, 562], [781, 542], [783, 520], [789, 500]];
 const strapCut: Pt[][] = [[[776, 536], [832, 540], [828, 566], [778, 560]], [[916, 536], [860, 540], [864, 566], [914, 560]]];
 add(legs, C.WHITE, pantsW, { step: 1.55, rough: 0.8, err: 0.32, errLo: 2, decals: [...legF,
@@ -262,8 +307,9 @@ pair(band(leg, 2, (x, y) => Math.abs(y - 552 - (x0(x) - 42) * -0.06) - 10.5), C.
 // Knee pads: the drawn outline, as a shell that stands off the leg.
 const KX = CX + 43, knee: Pt[] = [[-16, 541], [-11, 531], [-7, 528], [8, 528], [15, 537], [17, 550], [13, 569], [5, 579], [-8, 579], [-15, 566], [-17, 552]].map(([x, y]) => [KX + x, y]);
 const kneeSolid = both(slab(knee, 'z', 618, 660, 1.5), { f: (x, y, z) => Math.max(leg.f(x, y, z) - 6.2, -leg.f(x, y, z) - 1) }, 3);
-const padClip: Pt[][] = [[[178, 548], [182, 535], [188, 530], [202, 528], [209, 538], [213, 550], [208, 570], [200, 578.5], [188, 578.5], [180, 566]]], padFront = front([174, 524, 218, 583], { min: 0.7, scale: 4, trim: 2.4, fade: 2.5, clip: padClip });
-pair(kneeSolid, C.BLUE, (s) => () => [`thigh${s}`, `shin${s}`, 0.5], { step: 1, rough: 0.45, errLo: 1, decals: [await art(padFront, { to: [KX - 21.5, 524, KX + 22.5, 583] }), await art(padFront, { to: [2 * CX - KX - 22.5, 524, 2 * CX - KX + 21.5, 583], flop: true }), side([580, 524, 616, 582], { min: 0.3, clip: [[[586, 532], [600, 530], [610, 548], [611, 570], [604, 576], [596, 570], [587, 548]]] })] });
+const kneeOut: Pt[] = knee.map(([x, y]) => [x - KX, y]);
+pair(kneeSolid, C.BLUE, (s) => () => [`thigh${s}`, `shin${s}`, 0.5], { step: 1, rough: 0.45, errLo: 1, decals: [kneeArt(CX, KX, kneeOut)] });
+pair(both(slab(kneeOut.map(([u, y]) => [KX + u * 0.72, 553.5 + (y - 553.5) * 0.76]), 'z', 618, 664, 1.5), { f: (x, y, z) => Math.max(leg.f(x, y, z) - 8, -leg.f(x, y, z) + 3) }, 2.5), C.BLUE, (s) => () => [`thigh${s}`, `shin${s}`, 0.5], { step: 1, rough: 0.4, errLo: 1.2, decals: [kneeArt(CX, KX, kneeOut)] });
 
 addBoots(B, CX + 52, 0.3, 617, SOLE, 578, 671, 23);
 

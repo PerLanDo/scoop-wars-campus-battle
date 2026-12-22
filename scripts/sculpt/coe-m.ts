@@ -6,21 +6,22 @@ import { addBody, addLauncher, C, facePaint, goggles, lighten } from './coe-f.ts
 
 /*
  * The male sheet covers half the figure with the launcher and turns the body a little, so the outfit, which is the same, comes
- * from the female sheet stretched to his measures: 6% wider, 8.5% taller above the hem, 2% shorter below. Head, hair, goggles,
+ * from the female sheet stretched to his measures: 6% wider, 11.5% taller above the hem, 2% shorter below. Head, hair, goggles,
  * backpack, pouches and crest are measured and painted from his own sheet.
  */
 const CX = 228, BACK = 963, AZ = 729, SOLE = 686, SCALE = 0.00546;
 const B = makeBuilder(CX, BACK, AZ), { add, pair, x0 } = B, { front, side, back } = brushes('coe-m', CX, AZ, BACK);
 const SKIN = '#d88f60', HAIR = '#2d2827';
 
-await addBody(B, { name: 'coe-m', skin: SKIN, crest: { sheet: 'coe-m', x: 1201, y: 651, r: 23.5 }, cx: CX, back: BACK, az: AZ, kx: 1.06, kz: 1.04, up: 1.085, low: 0.978 });
+await addBody(B, { name: 'coe-m', skin: SKIN, crest: { sheet: 'coe-m', x: 1201, y: 651, r: 23.5 }, cx: CX, back: BACK, az: AZ, kx: 1.06, kz: 1.04, up: 1.115, low: 0.978 });
 
 // ---------------------------------------------------------------- head
 const skull = loft([[168, CX, 20, 704, 754], [185, CX, 29, 697, 766], [200, CX, 30.5, 695, 771], [216, CX, 30.2, 697, 772], [230, CX, 29.5, 701, 771], [240, CX, 27.8, 710, 771], [249, CX, 24, 722, 771], [257, CX, 18, 735, 769.5], [263, CX, 12.5, 746, 768], [268.5, CX, 6.5, 753, 765]], 4);
 const face = blend(5, cut(cut(skull, ell([CX - 15.5, 225, 777], [9.5, 6.5, 6]), 5), ell([CX + 15.5, 225, 777], [9.5, 6.5, 6]), 5),
   cap([CX, 223, 769.5], [CX, 236, 773.5], 2.2, 3.2), ell([CX, 239, 774.5], [5.4, 3.8, 5]), ell([CX, 250.5, 769], [9, 4, 4]), ell([CX, 262, 764], [8, 5, 5.5]));
-add(face, SKIN, 'head', { step: 1, rough: 0.6, err: 0.16, errLo: 1.1, decals: [await facePaint('coe-m', [1.4148, -0.0197, 0, 1.3991, 888.72, -83.58], [192, 196, 264, 274], [[200, 208], [214, 202], [230, 200], [246, 204], [256, 209], [257, 228], [254.5, 241], [250, 250], [243, 257.5], [236, 263], [228, 265.5], [219, 263], [212, 257], [207, 248], [203.5, 238], [201, 224]], 1)] });
-pair(cut(turnY(ell([CX + 36.5, 230.5, 724], [4.8, 13, 9]), CX + 36, 724, 0.35), turnY(ell([CX + 41, 230, 727], [3, 8.5, 5]), CX + 36, 724, 0.35), 1.5), SKIN, () => 'head', { step: 0.9, rough: 0.62, errLo: 1.3 });
+add(face, SKIN, 'head', { step: 1, rough: 0.6, err: 0.16, errLo: 1.1, decals: [await facePaint('coe-m', [1.4148, -0.0197, 0, 1.3991, 888.72, -83.58], [192, 196, 264, 274], [[200, 208], [214, 202], [230, 200], [246, 204], [255, 209], [255, 228], [251.5, 240], [248, 249], [243, 257.5], [236, 263], [228, 265.5], [219, 263], [212, 257], [208.5, 247], [205.5, 238], [202.5, 224]], 1)] });
+const earArt = [front([184, 212, 204, 250], { min: 0.2, scale: 5, fade: 1.5, clip: [[[190, 226], [193, 221], [197, 220], [200, 232], [201, 243], [196, 241], [191, 234]]] }), front([253, 212, 274, 250], { min: 0.2, scale: 5, fade: 1.5, clip: [[[269, 224], [266, 219], [261, 220], [258, 232], [258, 243], [263, 241], [268, 234]]] })];
+pair(blend(3, cut(turnY(ell([CX + 32.5, 230.5, 724], [4.4, 12.5, 8.5]), CX + 32, 724, 0.45), turnY(ell([CX + 37.5, 229.5, 727], [2.8, 8, 4.6]), CX + 32, 724, 0.45), 1.5), ell([CX + 28, 232, 726], [4, 9, 7])), SKIN, () => 'head', { step: 0.9, rough: 0.62, errLo: 1.3, decals: earArt });
 
 // ---------------------------------------------------------------- hair: a cap filling the outline, then one clump for each drawn spike
 const hairArt = [
@@ -32,7 +33,7 @@ const capHair = both(loft([[163, CX, 9, 716, 742], [166.5, CX, 20, 705, 752], [1
 const lk = (...p: [number, number, number, number][]): Solid => leaf(p, [CX, 206, 729], 0.55, 8, 0.9);
 const mop = union(capHair,
   // crown spikes
-  lk([214, 176, 744, 10], [205, 170, 750, 9], [200, 164, 757, 5.5], [198, 156, 764, 0]), lk([236, 173, 724, 10], [231, 165, 729, 9], [227, 160, 733, 5.5], [222, 154, 738, 0]), lk([246, 176, 726, 10], [250, 169, 721, 9], [247, 162, 717, 5.5], [240, 156, 714, 0]),
+  lk([216, 183, 742, 10], [206, 172, 750, 9], [200, 164, 757, 5.5], [198, 156, 764, 0]), lk([236, 173, 724, 10], [231, 165, 729, 9], [227, 160, 733, 5.5], [222, 154, 738, 0]), lk([246, 176, 726, 10], [250, 169, 721, 9], [247, 162, 717, 5.5], [240, 156, 714, 0]),
   lk([246, 178, 738, 9], [256, 172, 736, 7.5], [262, 172, 733, 4.5], [269, 175, 729, 0]), lk([252, 178, 742, 9], [265, 184, 738, 9], [271, 193, 732, 5.5], [279, 199, 726, 0]), lk([252, 176, 724, 9], [264, 180, 718, 7], [272, 188, 713, 0]),
   lk([210, 176, 744, 11], [196, 181, 738, 10], [186, 183, 730, 6.5], [175, 178, 722, 0]), lk([202, 184, 746, 10], [192, 191, 740, 9.5], [186, 199, 734, 6], [175, 203, 727, 0]), lk([196, 196, 748, 8], [191, 204, 743, 7], [188, 210, 739, 4], [185, 217, 736, 0]), lk([260, 192, 742, 8], [267, 200, 736, 7], [269, 207, 731, 4], [269, 215, 727, 0]),
   lk([226, 172, 748, 11], [232, 168, 762, 9], [238, 170, 772, 5], [242, 175, 780, 0]), lk([206, 176, 756, 9], [198, 180, 758, 8], [191, 188, 756, 5], [186, 193, 752, 0]),
@@ -41,16 +42,16 @@ const mop = union(capHair,
   // back of the head: long clumps falling over the strap, then the nape
   ...[-3, -2, -1, 0, 1, 2, 3].map((i) => lk([CX + i * 3, 172, 710, 10], [CX + i * 8.4, 184, 696 + i * i * 0.6, 11], [CX + i * 11, 200, 687.5 + i * i * 1.5, 8], [CX + i * 11.4 + 2, 215 + (i % 2) * 3, 687 + i * i * 1.9, 0])),
   lk([240, 180, 706, 9], [262, 190, 706, 9], [268, 204, 704, 6], [270, 215, 700, 0]), lk([216, 180, 706, 9], [195, 190, 706, 9], [189, 204, 704, 6], [185, 214, 700, 0]), lk([228, 176, 706, 9], [232, 186, 692, 9], [240, 198, 685, 5], [246, 207, 680, 0]), lk([222, 176, 706, 9], [214, 184, 692, 8], [206, 188, 686, 0]),
-  ...[-16, -8, 0, 8, 16].map((d) => lk([CX + d * 1.1, 236, 695 + Math.abs(d) * 0.35, 6], [CX + d, 246, 701 + Math.abs(d) * 0.35, 5], [CX + d * 0.95, 256, 707 + Math.abs(d) * 0.35, 0])));
-add(mop, HAIR, 'head', { step: 1.1, rough: 0.5, err: 0.24, errLo: 1.5, decals: hairArt, guide: capHair });
+  ...[-16, -8, 0, 8, 16].map((d) => lk([CX + d * 1.1, 234, 701 + Math.abs(d) * 0.35, 6], [CX + d, 246, 701 + Math.abs(d) * 0.35, 5], [CX + d * 0.95, 256, 707 + Math.abs(d) * 0.35, 0])));
+add(mop, HAIR, 'head', { step: 1.1, rough: 0.5, err: 0.24, errLo: 2.6, decals: hairArt, guide: capHair });
 
 await goggles(B, 'coe-m', 187.5, 775, 20, 13.8, [[1179, 174], [1234, 172]], 19.6);
 const strapY = (z: number) => lerp(219, 193, smooth(696, 755, z));
 add(band(capHair, 1.9, (x, y, z) => Math.max(Math.abs(y - strapY(z)) - 6, z > 744 && x0(x) < 27 ? 5 : -5), 2), '#744628', 'head', { step: 1.1, rough: 0.65, errLo: 0.9 });
 pair(rbox([CX + 36.8, 197, 748], [2, 6.4, 4], 1.2), C.BRASS, () => 'head', { step: 0.9, rough: 0.32, metal: 0.35 });
 
-// Shoulder-mounted: held by the front grip so the tube lies on the shoulder
-await addLauncher(B, SOLE, 1172, 478, 0.92);
+await addLauncher(B, SOLE, 1238, 472, 0.86);
+B.parts.filter((p) => p.w === 'gunR').forEach((p) => { p.errLo = (p.errLo ?? 1.1) * 1.3; });
 lighten(B);
 
 export default { name: 'coe-m', cx: CX, backCx: BACK, sole: SOLE, axisZ: AZ, scale: SCALE, parts: B.parts } satisfies Sculpt;
