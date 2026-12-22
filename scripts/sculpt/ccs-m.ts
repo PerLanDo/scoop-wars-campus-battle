@@ -2,6 +2,7 @@ import sharp from 'sharp';
 import { band, blend, leaf, both, bump, cap, cut, discX, ell, frontZ, inflate, lerp, loft, mirror, rbox, slab, smooth, strand, tilt, turnY, union, type F, type Solid, type V3 } from './sdf.ts';
 import type { Bone, Decal, Part, Sculpt, Weight } from './mesh.ts';
 import { brushes, renderSheet } from './sheet.ts';
+import { connectNeck } from './parts.ts';
 
 // CCS male. This file also holds what the CCS female shares with him: `headgear` and `outfit`.
 type Pt = [number, number];
@@ -31,7 +32,7 @@ export const flipped = (c: number, list: Pt[][]) => list.map((q) => q.map(([x, y
 /** Headset with microphone and antenna, and the visor: `e` is the visor's top line; sizes follow the head width `k` (1 = male). */
 export function headgear({ add, pair }: ReturnType<typeof collector>, g: { cx: number; az: number; cup: Pt; half: number; r: number; top: number; low: number; notch: number; wide: number; front: number; aerial: [V3, V3, V3]; mic: [number, number, number, number][]; star: boolean }) {
   const { cx, half, r } = g, [cy, cz] = g.cup, at = (x: number): V3 => [cx + half + x, cy, cz];
-  pair(discX(at(-11), r * 0.95, 6, 3), '#2b2b30', () => 'head', { step: 1.4 });
+  pair(blend(2.5, discX(at(-12.5), r * 0.95, 7.5, 3), discX(at(-19), r * 0.72, 5.5, 3)), '#2b2b30', () => 'head', { step: 1.4 });
   pair(discX(at(-3.5), r, 5.5, 4), STEEL, () => 'head', { step: 1.3, rough: 0.35, metal: 0.3 });
   pair(discX(at(0), r * 0.74, 2.4, 1), '#2f7fb8', () => 'head', { step: 1.2, rough: 0.3 });
   pair(cut(discX(at(0), r * 0.75, 3, 0.8), discX(at(3), r * 0.62, 9, 0.5)), CYAN, () => 'head', { step: 0.9, glow: 0.9, errLo: 0.9 });
@@ -218,8 +219,8 @@ const face = blend(7,
 );
 // Drawn without the visor; the outline goes around the bangs and the microphone.
 const faceArt = front([124, 202, 210, 302], { hd: 'clean', min: 0.4, scale: 9, trim: 1.2, fade: 2.2, clip: [[[128.1, 225.4], [131, 217], [137.6, 211.5], [139.1, 221.4], [142.8, 226.9], [149.5, 217.4], [158.5, 207], [170.4, 208], [185.3, 207], [186.3, 214.5], [184.3, 222.9], [193.2, 217.4], [199.2, 209.5], [203.7, 217.4], [205.2, 226.4], [205.2, 255.2], [202.7, 267.1], [199.2, 275], [190.3, 278], [188.8, 287], [178.3, 295], [165.4, 298.4], [155.5, 295], [144.5, 287], [135.6, 276], [131.1, 265], [129.1, 250]]] });
-const neck = loft([[268, CX, 23, 608, 664], [288, CX, 18.5, 610, 661], [304, CX, 18.5, 606, 659], [328, CX, 27, 604, 659]], 4);
-add(blend(5, face, neck), SKIN, (_x, y) => ['chest', 'head', smooth(322, 296, y)], { step: 1.3, rough: 0.62, err: 0.2, errLo: 1.6, decals: [faceArt, jawShade(CX, 302, 20)] });
+const head = connectNeck(face, [[270, CX, 22, 611, 664], [292, CX, 17.8, 611, 658], [308, CX, 19.8, 607, 657], [320, CX, 24.5, 604, 658], [330, CX, 29, 602, 658]], 4.8);
+add(head, SKIN, (_x, y) => ['chest', 'head', smooth(326, 297, y)], { step: 1.3, rough: 0.62, err: 0.2, errLo: 1.6, decals: [faceArt, jawShade(CX, 302, 20)] });
 
 // ---------------------------------------------------------------- hair: a cap inside the drawn outline and one clump for every drawn spike
 const hairArt = await Promise.all([

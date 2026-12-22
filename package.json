@@ -13,6 +13,7 @@
     "typecheck": "tsc --noEmit",
     "test": "node --import tsx --test test/*.test.ts",
     "build": "vite build && node scripts/compress.mjs && esbuild server/index.ts --bundle --platform=node --format=esm --packages=external --outfile=dist/server.js",
+    "apk": "bash android/build.sh",
     "start": "node dist/server.js"
   },
   "dependencies": {

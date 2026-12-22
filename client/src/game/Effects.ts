@@ -2,10 +2,11 @@ import * as THREE from 'three';
 import { COLLEGES } from '../../../shared/colleges';
 import { ULT_RADIUS } from '../../../shared/world';
 import { EMBLEMS } from './Buildings';
-import { Sprites } from './Sprites';
+import { GLOW, STAR, STREAK, Sprites, color as spriteColor } from './Sprites';
 import { blob } from './Surfaces';
 
-const MAX_PAPERS = 160;
+const MAX_PAPERS = 220;
+const MAX_FADES = 96;
 interface Bit { p: THREE.Vector3; v: THREE.Vector3; rot: THREE.Euler; spin: THREE.Vector3; life: number; size: number }
 
 function newsprint() {
@@ -31,11 +32,13 @@ export class Effects {
   private pb: Bit[] = [];
   private rings: { mesh: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>; r: number; life: number; dur: number; inward: boolean }[] = [];
   private ringGeo = new THREE.RingGeometry(0.8, 1, 48).rotateX(-Math.PI / 2);
+  private dashRingGeo = new THREE.RingGeometry(0.74, 1, 32);
   private fades: { mesh: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>; life: number; dur: number; step: (k: number) => void }[] = [];
   private scorchGeo = new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2);
   private beamGeo = new THREE.CylinderGeometry(1, 1, 1, 24, 1, true).translate(0, 0.5, 0);
   private emblems = EMBLEMS.map((p) => new THREE.ShapeGeometry(new THREE.Shape(p.map(([x, y]) => new THREE.Vector2(x, y)))).rotateX(-Math.PI / 2));
   private tmp = new THREE.Object3D();
+  private vec = new THREE.Vector3();
 
   constructor() {
     this.papers.frustumCulled = false; this.papers.count = 0;
@@ -65,6 +68,10 @@ export class Effects {
     this.rings.push({ mesh, r, life: dur, dur, inward });
   }
   private fade(geo: THREE.BufferGeometry, color: string, x: number, y: number, z: number, dur: number, opacity: number, step: (m: THREE.Mesh, k: number) => void, map: THREE.Texture | null = null) {
+    if (this.fades.length >= MAX_FADES) {
+      const old = this.fades.shift();
+      if (old) this.removeRing(old.mesh);
+    }
     const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color, map, transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide }));
     mesh.position.set(x, y, z);
     this.group.add(mesh);
@@ -94,6 +101,219 @@ export class Effects {
       default: this.beam(x, z, c, 2.2, 8, 1); around(10, 2.4, (px, pz) => this.burst(px, pz, '#ffffff', 2, 1.5, 12)); break;
     }
   }
+
+  /** Dramatic 3D elimination burst using the eliminated fighter's college color. */
+  death(i: number, x: number, z: number): void {
+    const idx = ((i % COLLEGES.length) + COLLEGES.length) % COLLEGES.length;
+    const col = COLLEGES[idx];
+
+    // Dual expanding ground shockwave rings (fast bright inner + slower wide outer)
+    this.ring(x, z, col.glow, 4.4, 0.32);
+    this.ring(x, z, col.color, 8.4, 0.74);
+
+    // Ascending translucent vertical shatter beam (~0.75s) + bright core flash beam
+    this.fade(this.beamGeo, col.color, x, 0.1, z, 0.75, 0.66, (m, k) => {
+      const r = 1.55 * (1 - k * 0.72);
+      m.position.y = 0.1 + k * 5.2;
+      m.scale.set(r, 3.6 + k * 7.8, r);
+    });
+    this.fade(this.beamGeo, '#ffffff', x, 0.15, z, 0.45, 0.72, (m, k) => {
+      const r = 0.65 * (1 - k * 0.8);
+      m.position.y = 0.15 + k * 6.5;
+      m.scale.set(r, 4.5 + k * 8.5, r);
+    });
+
+    // Spinning rising 3D college emblem badge + glowing shard ring
+    this.fade(this.emblems[idx], col.color, x, 1.0, z, 0.95, 0.95, (m, k) => {
+      const ease = 1 - (1 - k) ** 3;
+      const s = k < 0.18 ? 0.35 + (k / 0.18) * 1.15 : 1.5 - (k - 0.18) * 0.35;
+      m.position.y = 1.0 + ease * 3.8;
+      m.rotation.set(0.42, k * Math.PI * 3.5, 0);
+      m.scale.setScalar(s);
+    });
+    this.fade(this.dashRingGeo, col.trim, x, 1.0, z, 0.85, 0.8, (m, k) => {
+      const ease = 1 - (1 - k) ** 3;
+      m.position.y = 1.0 + ease * 3.6;
+      m.rotation.set(Math.PI * 0.35 + k * 2.4, k * 4.2, k * 1.8);
+      m.scale.setScalar(0.8 + ease * 1.5);
+    });
+
+    // ~22 flying newspaper pages exploding outward
+    for (let n = 0; n < 22 && this.pb.length < MAX_PAPERS; n++) {
+      this.pb.push(this.bit(x, 1.5, z, 9.5, 11.5, 1.85, 0.85 + Math.random() * 0.65));
+    }
+
+    // Core flash + ~30 bright sparks
+    this.sprites.puff(x, 1.5, z, 0, 0, 0, '#ffffff', { life: 0.16, from: 2.5, to: 4.3, frame: STAR });
+    this.sprites.puff(x, 1.5, z, 0, 0, 0, col.color, { life: 0.34, from: 3.8, to: 1.4, alpha: 0.82 });
+    this.sprites.sparks(x, 1.4, z, col.color, 18, 12, 9);
+    this.sprites.sparks(x, 1.5, z, col.glow, 12, 14, 11);
+
+    // Lingering dark scorch mark + scorch ring on the ground
+    this.scorch(x, z);
+    this.fade(this.ringGeo, '#14100d', x, 0.13, z, 3.4, 0.55, (m) => m.scale.setScalar(2.6));
+  }
+
+  /** Rising emerald/cyan glowing sparkles + soft expanding ground heal ring. */
+  healPulse(x: number, z: number): void {
+    this.fade(this.ringGeo, '#34d399', x, 0.2, z, 0.55, 0.72, (m, k) => {
+      m.scale.setScalar(0.6 + 2.1 * (1 - (1 - k) ** 3));
+    });
+    this.sprites.puff(x, 0.25, z, 0, 0, 0, '#5eead4', { life: 0.42, from: 2.1, to: 3.1, alpha: 0.32, frame: GLOW });
+    for (let i = 0; i < 10; i++) {
+      const a = (i / 10) * Math.PI * 2 + Math.random() * 0.4;
+      const rad = 0.4 + Math.random() * 0.95;
+      const c = i % 2 === 0 ? '#34d399' : '#5eead4';
+      this.sprites.puff(
+        x + Math.cos(a) * rad,
+        0.35 + Math.random() * 0.8,
+        z + Math.sin(a) * rad,
+        Math.cos(a) * 0.45,
+        2.6 + Math.random() * 1.9,
+        Math.sin(a) * 0.45,
+        c,
+        { life: 0.56, from: 0.34, to: 0.07, alpha: 0.92, frame: i % 3 === 0 ? STAR : GLOW, drag: 1.1, gravity: 0 },
+      );
+    }
+  }
+
+  /** Directional speed streaks + small tilted shock ring left behind on dash. */
+  dashTrail(x: number, z: number, dx: number, dz: number, color: string): void {
+    const len = Math.hypot(dx, dz);
+    const nx = len > 1e-4 ? dx / len : 0;
+    const nz = len > 1e-4 ? dz / len : 1;
+    const px = -nz, pz = nx; // perpendicular in XZ plane
+    const tint = spriteColor(color);
+
+    // Immediate crisp directional speed streaks
+    for (const side of [-0.55, 0, 0.55]) {
+      const y = side === 0 ? 1.25 : 0.95 + Math.abs(side) * 0.3;
+      this.vec.set(x + px * side, y, z + pz * side);
+      this.sprites.streak(this.vec, nx, 0, nz, side === 0 ? 2.4 : 1.75, side === 0 ? 0.32 : 0.22, tint, 0.92);
+    }
+    // Lingering trailing streak particles whipping backward
+    for (let i = 0; i < 6; i++) {
+      const side = (Math.random() - 0.5) * 1.3;
+      const spd = 4.5 + Math.random() * 5.5;
+      this.sprites.puff(
+        x + px * side - nx * 0.25,
+        0.7 + Math.random() * 1.0,
+        z + pz * side - nz * 0.25,
+        -nx * spd + px * (Math.random() - 0.5) * 1.2,
+        0.2 + Math.random() * 0.6,
+        -nz * spd + pz * (Math.random() - 0.5) * 1.2,
+        i % 3 === 0 ? '#ffffff' : color,
+        { life: 0.22, from: 0.26, to: 0.05, alpha: 0.9, frame: STREAK, drag: 3.2, gravity: 0, stretch: 0.14 },
+      );
+    }
+    // Small tilted shock ring left behind on dash
+    const yaw = Math.atan2(nx, nz);
+    this.fade(this.dashRingGeo, color, x - nx * 0.45, 1.15, z - nz * 0.45, 0.28, 0.85, (m, k) => {
+      m.rotation.order = 'YXZ';
+      m.rotation.set(0.24, yaw, 0);
+      m.scale.setScalar(0.55 + 1.35 * (1 - (1 - k) ** 3));
+    });
+  }
+
+  /** Pulsing golden carrier aura sparks rising gently around the Scoop carrier. */
+  scoopAura(x: number, z: number, t: number): void {
+    const pulse = 0.5 + 0.5 * Math.sin(t * 6);
+    // Zero-allocation pulsing golden ground aura + orbiting star glints
+    this.vec.set(x, 0.32, z);
+    this.sprites.draw(this.vec, 2.2 + pulse * 0.55, spriteColor('#fbbf24'), 0.26 + pulse * 0.12, GLOW, 1);
+
+    for (let k = 0; k < 2; k++) {
+      const a = t * 3.1 + k * Math.PI;
+      const lift = (t * 0.85 + k * 0.5) % 1;
+      const rad = 0.85 + Math.sin(t * 4 + k) * 0.15;
+      this.vec.set(x + Math.cos(a) * rad, 0.55 + lift * 1.9, z + Math.sin(a) * rad);
+      this.sprites.draw(this.vec, 0.42 * (1 - lift * 0.55), spriteColor(k === 0 ? '#fde047' : '#fffbeb'), 0.85 * Math.sin(lift * Math.PI), STAR, 1, t * 2);
+    }
+
+    // Gentle rising golden aura sparks (rate-controlled for per-frame calls)
+    if (Math.random() < 0.5) {
+      const a = Math.random() * Math.PI * 2;
+      const rad = 0.35 + Math.random() * 0.85;
+      const palette = ['#facc15', '#fde047', '#fef08a'];
+      this.sprites.puff(
+        x + Math.cos(a) * rad,
+        0.45 + Math.random() * 0.5,
+        z + Math.sin(a) * rad,
+        -Math.sin(a) * 0.55,
+        1.7 + Math.random() * 1.2,
+        Math.cos(a) * 0.55,
+        palette[(Math.random() * palette.length) | 0],
+        { life: 0.65, from: 0.24, to: 0.04, alpha: 0.88, frame: Math.random() < 0.35 ? STAR : GLOW, drag: 1.0, gravity: 0 },
+      );
+    }
+  }
+
+  /** Multi-ring 3D firework burst for podium celebrations. */
+  firework(x: number, y: number, z: number, color: string): void {
+    // Bright white flash core + colored bloom
+    this.sprites.puff(x, y, z, 0, 0, 0, '#ffffff', { life: 0.18, from: 2.3, to: 3.9, frame: STAR });
+    this.sprites.puff(x, y, z, 0, 0, 0, color, { life: 0.38, from: 3.3, to: 1.0, alpha: 0.76, frame: GLOW });
+
+    // Outer 3D spherical burst ring of radial colored sparks
+    const outerCount = 24;
+    const golden = Math.PI * (3 - Math.sqrt(5));
+    for (let i = 0; i < outerCount; i++) {
+      const dy = 1 - (i / (outerCount - 1)) * 2;
+      const rad = Math.sqrt(Math.max(0, 1 - dy * dy));
+      const theta = golden * i + Math.random() * 0.25;
+      const spd = 6.5 + Math.random() * 4.0;
+      this.sprites.puff(
+        x, y, z,
+        Math.cos(theta) * rad * spd,
+        dy * spd + 1.2,
+        Math.sin(theta) * rad * spd,
+        color,
+        { life: 0.95, from: 0.22, to: 0.05, alpha: 0.98, frame: STREAK, drag: 1.9, gravity: 6.5, stretch: 0.085 },
+      );
+    }
+
+    // Inner tilted ring of bright white/gold sparks
+    const innerCount = 14;
+    const tilt = (Math.random() - 0.5) * 1.1;
+    const ct = Math.cos(tilt), st = Math.sin(tilt);
+    for (let i = 0; i < innerCount; i++) {
+      const a = (i / innerCount) * Math.PI * 2;
+      const spd = 3.6 + Math.random() * 2.1;
+      const vx = Math.cos(a) * spd;
+      const vy = Math.sin(a) * spd * st + 1.0;
+      const vz = Math.sin(a) * spd * ct;
+      this.sprites.puff(
+        x, y, z, vx, vy, vz,
+        i % 2 === 0 ? '#ffffff' : '#fde047',
+        { life: 0.75, from: 0.18, to: 0.04, alpha: 0.95, frame: STREAK, drag: 2.1, gravity: 5.5, stretch: 0.07 },
+      );
+    }
+
+    // Glowing embers drifting down with gravity
+    for (let i = 0; i < 12; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const s = 1.6 + Math.random() * 3.4;
+      this.sprites.puff(
+        x + (Math.random() - 0.5) * 0.6,
+        y + (Math.random() - 0.5) * 0.6,
+        z + (Math.random() - 0.5) * 0.6,
+        Math.cos(a) * s,
+        0.5 + Math.random() * 2.5,
+        Math.sin(a) * s,
+        i % 3 === 0 ? '#fff7cc' : color,
+        { life: 1.25, from: 0.28, to: 0.04, alpha: 0.9, frame: i % 2 === 0 ? STAR : GLOW, drag: 1.5, gravity: 4.2 },
+      );
+    }
+
+    // Subtle expanding 3D shock halo ring
+    const rx = (Math.random() - 0.5) * Math.PI;
+    const ry = Math.random() * Math.PI * 2;
+    this.fade(this.dashRingGeo, color, x, y, z, 0.45, 0.55, (m, k) => {
+      m.rotation.set(rx, ry, 0);
+      m.scale.setScalar(0.45 + 3.0 * (1 - (1 - k) ** 3));
+    });
+  }
+
   private removeRing(m: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>) { this.group.remove(m); m.material.dispose(); }
 
   private step(list: Bit[], mesh: THREE.InstancedMesh, dt: number, gravity: number, drag: number) {

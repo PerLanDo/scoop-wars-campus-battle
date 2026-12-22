@@ -26,6 +26,7 @@ export class Engine {
   private before: { quality: number; typical: number } | null = null;
   private settled = false;
   private target = new THREE.Vector3();
+  private push = { x: 0, z: 0 };
   private v = new THREE.Vector3();
   private ray = new THREE.Raycaster();
   private plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
@@ -68,6 +69,12 @@ export class Engine {
 
   addShake(n: number) { this.shake = Math.min(1, this.shake + n * (calm.matches ? 0.3 : 1)); }
 
+  /** Shoves the view for a moment, against the way a shot goes. */
+  recoil(dx: number, dz: number, n: number) {
+    if (calm.matches) return;
+    this.push.x -= dx * n; this.push.z -= dz * n;
+  }
+
   follow(x: number, z: number, dt: number, snap = false) {
     const k = snap ? 1 : 1 - Math.exp(-9 * dt);
     this.target.x += (x - this.target.x) * k;
@@ -93,6 +100,9 @@ export class Engine {
     this.camera.position.copy(this.target).addScaledVector(CAM_OFFSET, this.zoom);
     this.camera.position.x += Math.sin(t * 61) * s;
     this.camera.position.z += Math.cos(t * 53) * s;
+    this.camera.position.x += this.push.x; this.camera.position.z += this.push.z;
+    const ease = Math.exp(-14 * dt);
+    this.push.x *= ease; this.push.z *= ease;
     this.camera.updateMatrixWorld();
     this.campus.update(t, dt);
     this.renderer.render(this.scene, this.camera);

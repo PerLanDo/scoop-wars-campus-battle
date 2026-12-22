@@ -1,8 +1,8 @@
 import * as THREE from 'three';
-import { COLLEGES } from '../../../shared/colleges';
+import { COLLEGES, type ShotType } from '../../../shared/colleges';
 import type { FighterSnap, GameEvent, Phase, Snapshot } from '../../../shared/protocol';
 import { packCommand, roundCommand, unpack } from '../../../shared/wire';
-import { BASES, DT, domeRadius, stepMove, type Command, type MoveState } from '../../../shared/world';
+import { BASES, DT, FIGHTER_R, SHOT_R, domeRadius, isBlocked, segmentDistance, stepMove, type Command, type MoveState } from '../../../shared/world';
 import { sfx } from '../audio';
 import { me, net, socket } from '../net';
 import { HUD } from '../ui/hud';
@@ -12,6 +12,12 @@ import type { Engine } from './Engine';
 import { FighterView, ScoopView, ShotView } from './Entities';
 import { Input } from './Input';
 import { COAST_MS, Timeline } from './Timeline';
+
+/** How far a shot of ours shoves the view, in meters. */
+const KICK: Record<ShotType, number> = { rapid: 0.07, rocket: 0.5, slow: 0.18, spread: 0.3, sniper: 0.45, pierce: 0.18, leech: 0.1 };
+
+/** Our own shot, shown the moment we fire. The server's version is matched to it when it arrives, and decides the damage. */
+interface OwnShot { view: ShotView; born: number; id: number | null; done: boolean }
 
 export class Battle {
   phase: Phase = 'countdown';
@@ -35,8 +41,16 @@ export class Battle {
   private aim = { x: 0, z: 1 };
   private lastBeep = 99;
   private started = false;
-  private reload = 0; // when our weapon can fire again, by our own clock
-  private pulled = -1e4; // when we last showed our own shot
+  private streaks = new Map<number, number>();
+  private multiKills = new Map<number, { count: number; at: number }>();
+  private firstBlood = false;
+  private prevUlt = 0;
+  private lastHealFx = new Map<number, number>();
+  private lastAuraFx = new Map<number, number>();
+  private lastCountdownSec = 99;
+  private reload = 0; // seconds until our weapon can fire again, counted in commands exactly as the server counts
+  private own: OwnShot[] = [];
+  private aimUntil = 0; // keeps facing the target for a moment after an aimed shot
   private at = new THREE.Vector3();
   private college = me()!.college;
   private onSnap = (b: ArrayBuffer | Uint8Array) => this.receive(unpack(b, net.room?.roster ?? []));
@@ -89,7 +103,9 @@ export class Battle {
       const g = this.engine.pick(i.mouse.x, i.mouse.y);
       const dx = (g?.x ?? 0) - p.x, dz = (g?.z ?? 0) - p.z, d = Math.hypot(dx, dz);
       if (g && d > 0.3) this.aim = { x: dx / d, z: dz / d };
-    } else if (Math.hypot(i.mx, i.mz) > 0.1) {
+    } else if (i.fire && (this.seek(p) || this.faced())) {
+      // aimed at the nearest rival, as the server will
+    } else if (Math.hypot(i.mx, i.mz) > 0.1 && !this.faced()) {
       const d = Math.hypot(i.mx, i.mz);
       this.aim = { x: i.mx / d, z: i.mz / d };
     }
@@ -99,14 +115,67 @@ export class Battle {
     if (socket.connected) socket.emit('input', packCommand(c)); // stale moves are not worth queueing for a reconnect
     this.pending.push(c);
     if (this.pending.length > 60) this.pending.shift();
-    const now = performance.now(), me = this.views.get(this.college);
-    if (c.fire && me && !f.stun && now >= this.reload) {
-      this.reload = now + COLLEGES[this.college].fireCd * (f.boost ? 550 : 1000);
-      this.pulled = now;
-      this.kick(me, i.auto ? Math.atan2(f.az, f.ax) : Math.atan2(this.aim.z, this.aim.x));
-    }
     this.prev = { x: p.x, z: p.z };
     stepMove(p, c, this.speed);
+    this.reload = Math.max(0, this.reload - DT);
+    if (c.fire && !f.stun && this.reload <= 0) this.shoot(p, f.boost);
+  }
+
+  /** Points our aim at the nearest rival in reach, by the server's rules. */
+  private seek(p: MoveState) {
+    let best = COLLEGES[this.college].range + 2, found = false;
+    for (const [i, v] of this.views) {
+      if (i === this.college || v.down) continue;
+      const dx = v.pos.x - p.x, dz = v.pos.z - p.z, d = Math.hypot(dx, dz);
+      if (d < best && d > 0.01 && !isBlocked(p, v.pos)) { best = d; found = true; this.aim = { x: dx / d, z: dz / d }; }
+    }
+    if (found) this.aimUntil = performance.now() + 350;
+    return found;
+  }
+  private faced() { return performance.now() < this.aimUntil; }
+
+  /** Fires on our own screen at once, without waiting for the server. */
+  private shoot(p: MoveState, boost: boolean) {
+    const me = this.views.get(this.college), c = COLLEGES[this.college], a = Math.atan2(this.aim.z, this.aim.x);
+    if (!me) return;
+    this.reload = c.fireCd * (boost ? 0.55 : 1);
+    this.input.fired();
+    this.hud.fired(this.reload);
+    this.kick(me, a);
+    c.volley.forEach(([turn, side], k) => {
+      const cx = Math.cos(a + turn), cz = Math.sin(a + turn);
+      const view = new ShotView(this.college, c.shot, p.x - cz * side, p.z + cx * side, cx * c.speed, cz * c.speed, c.range / c.speed, me.hero.muzzle(k === 0, this.at));
+      this.own.push({ view, born: performance.now(), id: null, done: false });
+      this.engine.scene.add(view.mesh);
+    });
+  }
+
+  /** Flies our own shots, and stops them at walls and at rivals as we see them. */
+  private flyOwn(dt: number) {
+    const now = performance.now();
+    for (const s of this.own) {
+      if (s.done) continue;
+      const v = s.view, from = { x: v.x, z: v.z };
+      if (!v.update(dt, this.fx)) { this.finish(s); continue; }
+      for (const [i, r] of this.views) {
+        if (i === this.college || r.down || v.hits.has(i) || segmentDistance(from, v, r.pos) >= FIGHTER_R + SHOT_R) continue;
+        v.hits.add(i);
+        if (v.type !== 'pierce') { this.finish(s, r.pos); break; }
+        this.fx.sprites.impact(r.pos.x, 1.4, r.pos.z, v.dx, v.dz, COLLEGES[v.owner].glow, v.type);
+      }
+      if (!s.done && isBlocked(from, v)) { this.finish(s, from); sfx.wall(this.near(from.x, from.z)); }
+    }
+    this.own = this.own.filter((s) => !s.done || now - s.born < 3000); // finished ones stay known until the server has reported them
+  }
+  private finish(s: OwnShot, at?: { x: number; z: number }) {
+    s.done = true;
+    this.engine.scene.remove(s.view.mesh);
+    if (at) this.land(s.view, at.x, at.z);
+  }
+  private land(s: ShotView, x: number, z: number) {
+    const color = COLLEGES[s.owner].glow, near = this.near(x, z);
+    this.fx.sprites.impact(x, 1.4, z, s.dx, s.dz, color, s.type);
+    if (s.type === 'rocket') { this.fx.ring(x, z, color, 4, 0.35); this.fx.scorch(x, z); sfx.boom(near * 0.5); this.engine.addShake(near * 0.18); }
   }
 
   frame(t: number, dt: number) {
@@ -114,6 +183,13 @@ export class Battle {
     this.input.poll();
     if (last) {
       const mine = this.mine(last);
+      if (mine) {
+        if (this.phase === 'playing' && mine.ult >= 100 && this.prevUlt < 100) {
+          sfx.ultReady();
+          this.hud.ultReady();
+        }
+        this.prevUlt = mine.ult;
+      }
       if (this.phase === 'playing' && mine && mine.dead <= 0 && this.pred) {
         this.acc = Math.min(this.acc + dt, 0.2);
         while (this.acc >= DT) { this.acc -= DT; this.command(mine); }
@@ -129,14 +205,26 @@ export class Battle {
     for (const [id, s] of this.shots) {
       if (!s.update(dt, this.fx)) { this.engine.scene.remove(s.mesh); this.shots.delete(id); }
     }
+    this.flyOwn(dt);
     this.fx.update(dt);
     this.hud.frame(this.engine, dt);
   }
 
+  private resetMatchState() {
+    this.streaks.clear();
+    this.multiKills.clear();
+    this.firstBlood = false;
+    this.prevUlt = 0;
+    this.lastHealFx.clear();
+    this.lastAuraFx.clear();
+    this.lastCountdownSec = 99;
+  }
+
   private countdown(s: Snapshot) {
     if (s.phase === 'countdown') {
+      if (this.started) { this.started = false; this.resetMatchState(); }
       const n = Math.ceil(s.left);
-      if (n !== this.lastBeep) { this.lastBeep = n; sfx.beep(); this.hud.banner(String(n), 'Grab a Scoop and publish it in your dome'); }
+      if (n !== this.lastBeep) { this.lastBeep = n; sfx.countdownTick(false); this.hud.banner(String(n), 'Grab a Scoop and publish it in your dome'); }
     } else if (s.phase === 'playing') {
       if (!this.started) {
         this.started = true;
@@ -144,7 +232,10 @@ export class Battle {
         if (this.lastBeep !== 99) { sfx.beep(true); this.hud.banner('Go!', '', 900); } else this.hud.clearBanner();
       }
       const n = Math.ceil(s.left);
-      if (n <= 5 && n !== this.lastBeep) { this.lastBeep = n; sfx.beep(); }
+      if (s.left <= 5 && s.left > 0 && n !== this.lastCountdownSec) {
+        this.lastCountdownSec = n;
+        sfx.countdownTick(true);
+      }
     }
   }
 
@@ -176,14 +267,20 @@ export class Battle {
         const m = this.acc / DT;
         x = lerp(this.prev.x, this.pred.x, m) + this.err.x;
         z = lerp(this.prev.z, this.pred.z, m) + this.err.z;
-        // While auto-aiming, show the direction the server actually chose.
-        ({ x: ax, z: az } = this.input.fire && this.input.auto ? { x: f.ax, z: f.az } : this.aim);
+        ({ x: ax, z: az } = this.aim);
       } else {
         const jump = Math.hypot(fb.x - fa.x, fb.z - fa.z) > 5; // respawn
         x = jump ? fb.x : lerp(fa.x, fb.x, move);
         z = jump ? fb.z : lerp(fa.z, fb.z, move);
       }
       v.update(f, x, z, ax, az, t, dt);
+      if (f.carry && f.dead <= 0) {
+        const prevAura = this.lastAuraFx.get(f.i) ?? -1;
+        if (t - prevAura >= 0.22) {
+          this.lastAuraFx.set(f.i, t);
+          this.fx.scoopAura(x, z, t);
+        }
+      }
       if (own) {
         this.engine.follow(x, z, dt);
         // Show the way home with a Scoop, otherwise the way to the closest one.
@@ -212,10 +309,13 @@ export class Battle {
   /** Everything the shooter does at the moment of firing: recoil, flash, smoke and sound. */
   private kick(v: FighterView, angle: number) {
     const { shot, glow } = COLLEGES[v.i], dx = Math.cos(angle), dz = Math.sin(angle), mine = v.i === this.college;
-    v.hero.fire();
-    for (const left of v.hero.dual ? [true, false] : [false]) this.fx.sprites.muzzle(v.hero.muzzle(left, this.at), dx, dz, glow, shot);
+    v.hero.fire(Math.atan2(dx, dz));
+    for (const left of v.hero.dual ? [true, false] : [false]) {
+      this.fx.sprites.muzzle(v.hero.muzzle(left, this.at), dx, dz, glow, shot);
+      if (shot === 'rapid' || shot === 'spread' || shot === 'sniper') this.fx.sprites.shells(this.at, dx, dz, shot === 'spread' ? 2 : 1);
+    }
     sfx.shot(shot, this.near(v.pos.x, v.pos.z) * (mine ? 1 : 0.6));
-    if (mine && (shot === 'rocket' || shot === 'sniper')) this.engine.addShake(0.2);
+    if (mine) this.engine.recoil(dx, dz, KICK[shot]);
   }
 
   private play(ev: GameEvent) {
@@ -225,13 +325,14 @@ export class Battle {
     switch (ev.e) {
       case 'shot': {
         const now = performance.now();
+        const shown = ev.i === own && this.own.find((s) => s.id === null && now - s.born < 1500 && s.view.dx * ev.vx + s.view.dz * ev.vz > 0.8 * Math.hypot(ev.vx, ev.vz)); // the same way, so a special's ring is not mistaken for it
+        if (shown) { shown.id = ev.id; break; }
         let from: THREE.Vector3 | undefined;
         if (v) {
           v.volley = now - v.shotAt < 40 ? v.volley + 1 : 0;
           v.shotAt = now;
           from = v.hero.muzzle(v.volley === 0, this.at);
-          // Our own trigger pull was already shown, without waiting for the server.
-          if (v.volley === 0 && !(ev.i === own && now - this.pulled < 1000)) this.kick(v, Math.atan2(ev.vz, ev.vx));
+          if (v.volley === 0) this.kick(v, Math.atan2(ev.vz, ev.vx));
         }
         const s = new ShotView(ev.i, ev.type, ev.x, ev.z, ev.vx, ev.vz, ev.life, from);
         this.shots.set(ev.id, s);
@@ -239,11 +340,11 @@ export class Battle {
         break;
       }
       case 'end': {
+        const mine = this.own.find((q) => q.id === ev.id);
+        if (mine) { if (!mine.done) this.finish(mine, ev); break; }
         const s = this.shots.get(ev.id);
         if (!s) break;
-        const color = COLLEGES[s.owner].glow, near = this.near(ev.x, ev.z);
-        this.fx.sprites.impact(ev.x, 1.4, ev.z, s.dx, s.dz, color, s.type);
-        if (s.type === 'rocket') { this.fx.ring(ev.x, ev.z, color, 4, 0.35); this.fx.scorch(ev.x, ev.z); sfx.boom(near * 0.5); this.engine.addShake(near * 0.18); }
+        this.land(s, ev.x, ev.z);
         this.engine.scene.remove(s.mesh);
         this.shots.delete(ev.id);
         break;
@@ -251,22 +352,74 @@ export class Battle {
       case 'dmg':
         v?.hero.hit();
         if (ev.i === own) { sfx.hurt(); this.engine.addShake(0.22); this.hud.hurt(); }
-        else if (ev.by === own) sfx.hit(1);
-        if (ev.i === own || ev.by === own) this.hud.float(x, z, `-${ev.n}`, ev.i === own ? 'bad' : 'good');
+        else if (ev.by === own) { const strong = ev.n >= 450; sfx.hit(strong); this.fx.sprites.hit(x, z, COLLEGES[own].glow, strong); this.hud.marker(x, z, strong); }
+        if (ev.i === own || ev.by === own) this.hud.float(x, z, `-${ev.n}`, ev.i === own ? 'bad' : ev.n >= 450 ? 'good strong' : 'good');
         break;
-      case 'heal':
+      case 'heal': {
         if (ev.i === own) this.hud.float(x, z, `+${ev.n}`, 'heal');
+        const nowMs = performance.now();
+        const prev = this.lastHealFx.get(ev.i) ?? 0;
+        if (nowMs - prev >= 450) {
+          this.lastHealFx.set(ev.i, nowMs);
+          this.fx.healPulse(x, z);
+          if (ev.i === own) sfx.healPulse();
+        }
         break;
-      case 'ko':
+      }
+      case 'ko': {
+        this.fx.death(ev.i, ev.x, ev.z);
         this.fx.news(ev.x, ev.z, 14);
         this.fx.burst(ev.x, ev.z, glow, 18, 9);
         this.fx.ring(ev.x, ev.z, '#ffffff', 4);
         sfx.boom(this.near(ev.x, ev.z));
-        if (ev.i === own) this.engine.addShake(0.8);
+        if (ev.i === own) {
+          sfx.death();
+          this.hud.koVignette();
+          this.engine.addShake(1.1);
+        }
+        const victimStreak = this.streaks.get(ev.i) ?? 0;
+        this.streaks.set(ev.i, 0);
+        this.multiKills.delete(ev.i);
+        if (ev.by !== undefined && ev.by >= 0 && ev.by !== ev.i) {
+          const newStreak = (this.streaks.get(ev.by) ?? 0) + 1;
+          this.streaks.set(ev.by, newStreak);
+          const nowMs = performance.now();
+          const prevMk = this.multiKills.get(ev.by);
+          const multiCount = prevMk && nowMs - prevMk.at <= 5000 ? prevMk.count + 1 : 1;
+          this.multiKills.set(ev.by, { count: multiCount, at: nowMs });
+          if (ev.by === own) sfx.kill(newStreak);
+          const snapF = this.snaps.at(-1)?.f;
+          const killerCol = COLLEGES[ev.by];
+          const victimCol = COLLEGES[ev.i];
+          const killerName = snapF?.find((q) => q.i === ev.by)?.n ?? killerCol?.id ?? 'Fighter';
+          const victimName = snapF?.find((q) => q.i === ev.i)?.n ?? victimCol?.id ?? 'Rival';
+          let banner: { tier: 'first' | 'double' | 'triple' | 'rampage' | 'shutdown'; title: string; sub: string } | null = null;
+          if (!this.firstBlood) {
+            this.firstBlood = true;
+            banner = { tier: 'first', title: 'FIRST BLOOD!', sub: `${killerCol?.pub ?? killerName} draws first ink!` };
+          } else if (multiCount === 2) {
+            banner = { tier: 'double', title: 'DOUBLE SCOOP!', sub: `${killerName} ×2` };
+          } else if (multiCount === 3) {
+            banner = { tier: 'triple', title: 'TRIPLE EDITION!', sub: `${killerName} ×3` };
+          } else if (multiCount >= 4) {
+            banner = { tier: 'rampage', title: 'UNSTOPPABLE!', sub: `${killerName} ×${multiCount}` };
+          } else if (victimStreak >= 3) {
+            banner = { tier: 'shutdown', title: 'SHUT DOWN!', sub: `${killerName} ended ${victimName}'s streak!` };
+          } else if (newStreak === 3) {
+            banner = { tier: 'triple', title: 'KILLING SPREE!', sub: `${killerName} is on fire (3 KOs)` };
+          } else if (newStreak >= 5) {
+            banner = { tier: 'rampage', title: 'RAMPAGE!', sub: `${killerName} dominates (${newStreak} KOs)` };
+          }
+          if (banner) {
+            this.hud.announce(banner.title, banner.sub, ev.by, ev.i, banner.tier);
+            sfx.announce(banner.tier);
+          }
+        }
         if (ev.by === own) { this.hud.float(ev.x, ev.z, '+25', 'gold'); this.hud.stamp(`${COLLEGES[ev.i].id} out of print!`); }
         this.hud.ko(ev.by, ev.i);
         this.hud.news(ev.by, `eliminates ${COLLEGES[ev.i].id}${ev.drop ? ', and the Scoop is loose' : ''}`);
         break;
+      }
       case 'pick':
         this.fx.burst(x, z, '#ffd54a', 10);
         if (ev.i === own) { sfx.pick(); this.hud.float(x, z, 'Scoop! Take it home', 'gold'); }
@@ -280,20 +433,30 @@ export class Battle {
         this.hud.news(ev.i, 'publishes a Scoop and grows its dome');
         break;
       }
-      case 'dash':
-        this.fx.news(x, z, 3); this.fx.ring(x, z, glow, 2.6, 0.3); sfx.dash(this.near(x, z));
+      case 'dash': {
+        const snapF = this.snaps.at(-1)?.f.find((q) => q.i === ev.i);
+        let dx = snapF?.ax ?? 0, dz = snapF?.az ?? 1;
+        if (ev.i === own && this.pred && (this.pred.dashX || this.pred.dashZ)) {
+          dx = this.pred.dashX; dz = this.pred.dashZ;
+        }
+        this.fx.news(x, z, 3);
+        this.fx.ring(x, z, glow, 2.6, 0.3);
+        this.fx.dashTrail(x, z, dx, dz, COLLEGES[ev.i]?.color ?? '#38bdf8');
+        sfx.dash(this.near(x, z));
         break;
+      }
       case 'ult':
         v?.hero.ult();
         this.fx.special(ev.i, ev.x, ev.z);
         this.fx.news(ev.x, ev.z, 8);
-        sfx.boom(this.near(ev.x, ev.z));
+        sfx.ult(ev.i);
         this.engine.addShake(0.5 * this.near(ev.x, ev.z));
         this.hud.news(ev.i, `runs a special issue: ${COLLEGES[ev.i].ultName}`);
         break;
       case 'spawn':
         this.fx.ring(x, z, glow, 3.4);
         this.fx.beam(x, z, glow, 1.6, 7);
+        if (ev.i === own) sfx.respawn();
         break;
       case 'lead':
         this.hud.news(ev.i, 'takes the lead', true);
@@ -318,5 +481,6 @@ export class Battle {
     for (const v of this.views.values()) { scene.remove(v.group); v.dispose(); }
     for (const v of this.scoops.values()) scene.remove(v.group);
     for (const v of this.shots.values()) scene.remove(v.mesh);
+    for (const s of this.own) scene.remove(s.view.mesh);
   }
 }

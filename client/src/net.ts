@@ -1,5 +1,5 @@
-import { io, type Socket } from 'socket.io-client';
-import type { ClientToServer, Reply, RoomInfo, ServerToClient } from '../../shared/protocol';
+import { connect } from '#connection';
+import type { Reply, RoomInfo } from '../../shared/protocol';
 
 // Per-tab identity: lets a dropped player reclaim their seat, while two tabs stay two players.
 function readToken() {
@@ -13,7 +13,7 @@ function readToken() {
 }
 const token = readToken();
 
-export const socket: Socket<ServerToClient, ClientToServer> = io({ transports: ['websocket', 'polling'] });
+export const socket = connect();
 export const net = { room: null as RoomInfo | null, ping: 0, name: '' };
 
 export const me = () => net.room?.players.find((p) => p.slot === net.room!.you);

@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
-import { band, blend, both, bump, cap, cut, ell, frontZ, inflate, leaf, lerp, loft, rbox, slab, smooth, strand, turnY, union, type F, type Solid } from './sdf.ts';
+import { band, blend, both, bump, cap, cut, ell, frontZ, inflate, leaf, lerp, loft, rbox, slab, smooth, strand, turnY, union, type F, type Ring, type Solid } from './sdf.ts';
 import type { Decal, Part, Sculpt } from './mesh.ts';
-import { makeBuilder, makeWeaponHelper } from './parts.ts';
+import { connectNeck, jawShade, makeBuilder, makeWeaponHelper, refinedEar } from './parts.ts';
 import { brushes } from './sheet.ts';
 
 // The reference for sheet-painted fighters: every width below is measured with tools/trace.py and tools/grid.py, and the surface paint comes from the sheet.
@@ -20,9 +20,9 @@ const faceArt = [
   // Generous around the brows, narrow below the eyes: the drawn cheek shadow and outline must stay out, or they show as a line in 3/4 view.
   front([150, 198, 210, 271], { hd: true, min: 0.5, scale: 9, trim: 1.8, fade: 2, clip: [[[167, 207], [180, 203], [201, 203], [206, 212], [207, 221], [204, 228], [203, 234], [202, 244], [196, 256], [188, 264], [180, 267], [172, 264], [164, 256], [158, 244], [156.5, 234], [155, 228], [152.5, 223], [152.5, 216], [158, 210.5], [163.5, 215]]] }),
 ];
-add(face, SKIN, 'head', { step: 1.1, rough: 0.62, err: 0.16, errLo: 1.2, decals: faceArt });
-pair(cut(ell([CX + 30.5, 233, 661], [6, 12, 9]), ell([CX + 37, 232, 663], [4, 7, 5]), 2), SKIN, () => 'head', { step: 1.1, rough: 0.62, decals: [side([650, 219, 674, 247], { min: 0.9, scale: 4, clip: [[[656, 226], [662, 221], [669, 225], [671, 233], [669, 243], [664, 244], [657, 237]]] })] });
-add(loft([[246, CX, 18, 650, 690], [262, CX, 18.5, 648, 692], [276, CX, 20, 646, 692]], 3), SKIN, (_x, y) => ['chest', 'head', smooth(276, 256, y)], { step: 1.5, rough: 0.65 });
+const neck: Ring[] = [[246, CX, 18.5, 651, 690], [257, CX, 17, 649, 688], [268, CX, 18, 648, 689], [280, CX, 20.5, 647, 691]];
+add(connectNeck(face, neck, 4.8), SKIN, (_x, y) => ['chest', 'head', smooth(276, 264, y)], { step: 1.1, rough: 0.62, err: 0.16, errLo: 1.2, decals: [...faceArt, jawShade(CX, 266, 17)] });
+pair(refinedEar([CX + 30.5, 233, 661], { rx: 5.5, ry: 11.6, rz: 8.6 }), SKIN, () => 'head', { step: 0.95, rough: 0.62, err: 0.14, errLo: 1.3, decals: [side([650, 219, 674, 247], { min: 0.9, scale: 4, clip: [[[656, 226], [662, 221], [669, 225], [671, 233], [669, 243], [664, 244], [657, 237]]] })] });
 
 // ---------------------------------------------------------------- hair: a cap that fills the drawn outline, then one clump for each drawn spike
 const hairArt = [
@@ -67,7 +67,11 @@ const lapel: Pts = [[146, 264], [152, 261], [158, 284], [167, 309], [155, 291], 
 add(collar, WHITE, 'chest', { step: 1, rough: 0.6, err: 0.2, errLo: 1, decals: [
   front([130, 250, 230, 314], { min: 0.7, scale: 4, trim: 1.8, clip: [lapel, swap(lapel)] }),
   side([632, 250, 708, 300], { min: 1.2, scale: 3, fade: 4, clip: [[[640, 256], [666, 262], [690, 270], [690, 290], [664, 278], [641, 271]]] })] });
-pair(strand([284, 291, 298, 306].map((y): Q => [CX + flare(y, 703), y, Math.max(702, frontZ(torso, CX + flare(y, 703), y)), 1.2]), 3), GOLD, () => 'chest', { step: 0.8, rough: 0.35, metal: 0.35, errLo: 0.8 });
+const collarTrim: Solid = {
+  ...both(inflate(collar, 1), { f: (_x, y, z) => 700.2 - Math.max(0, 272 - y) * 1.1 - z }, 0.35),
+  b: [CX - 49, 266, 695, CX + 49, 313, 708],
+};
+add(collarTrim, GOLD, 'chest', { step: 0.75, rough: 0.3, metal: 0.45, err: 0.14, errLo: 0.9 });
 add(loft([[267, CX, 21.4, 645, 694], [284, CX, 21.6, 645, 696], [296, CX, 21.6, 644, 699.5], [310, CX, 22, 644, 702.5]], 2), NAVY, 'chest', { step: 1.4, rough: 0.85, decals: [front([154, 262, 206, 316], { min: 0.6, scale: 3, clip: [[[163, 274], [180, 276], [197, 274], [197, 290], [189, 310], [184, 308], [179, 296], [174, 308], [171, 310], [163, 290]]] })] });
 
 // The star stands off the jacket front and back.

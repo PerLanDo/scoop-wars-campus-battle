@@ -10,6 +10,8 @@ export class Input {
   /** Touch, and Space on a keyboard, aim automatically. */
   auto = true;
   mouse: { x: number; y: number } | null = null;
+  /** A press not yet turned into a shot, so that the quickest tap still fires. */
+  private tap: { auto: boolean; until: number } | null = null;
   private dashQ = false;
   private ultQ = false;
   private keys = new Set<string>();
@@ -25,6 +27,7 @@ export class Input {
       if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
       if (!e.repeat && e.code.startsWith('Shift')) this.dashQ = true;
       if (!e.repeat && e.code === 'KeyE') this.ultQ = true;
+      if (!e.repeat && e.code === 'Space') this.press(true);
       this.keys.add(e.code);
     }, o);
     addEventListener('keyup', (e) => this.keys.delete(e.code), o);
@@ -34,7 +37,7 @@ export class Input {
     // Mouse aiming on the arena itself.
     root.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse') this.mouse = toStage(e); }, o);
     root.addEventListener('pointerdown', (e) => {
-      if (e.pointerType === 'mouse' && e.button === 0 && !(e.target as HTMLElement).closest('button')) { this.mouse = toStage(e); this.mouseFire = true; }
+      if (e.pointerType === 'mouse' && e.button === 0 && !(e.target as HTMLElement).closest('button')) { this.mouse = toStage(e); this.mouseFire = true; this.press(false); }
     }, o);
     addEventListener('pointerup', (e) => { if (e.pointerType === 'mouse') this.mouseFire = false; }, o);
 
@@ -74,10 +77,14 @@ export class Input {
       b.addEventListener('pointerdown', (e) => { e.preventDefault(); b.setPointerCapture(e.pointerId); b.classList.add('down'); down(); }, o);
       for (const ev of ['pointerup', 'pointercancel'] as const) b.addEventListener(ev, () => { b.classList.remove('down'); up?.(); }, o);
     };
-    button('#bFire', () => { this.touchFire = true; }, () => { this.touchFire = false; });
+    button('#bFire', () => { this.touchFire = true; this.press(true); }, () => { this.touchFire = false; });
     button('#bDash', () => { this.dashQ = true; });
     button('#bUlt', () => { this.ultQ = true; });
   }
+
+  private press(auto: boolean) { this.tap = { auto, until: performance.now() + 350 }; }
+  /** Call when the weapon has fired. */
+  fired() { this.tap = null; }
 
   poll() {
     const k = (...c: string[]) => (c.some((x) => this.keys.has(x)) ? 1 : 0);
@@ -89,6 +96,8 @@ export class Input {
     const autoFire = this.touchFire || this.keys.has('Space');
     this.fire = autoFire || this.mouseFire;
     this.auto = autoFire || !this.mouse;
+    if (this.tap && performance.now() > this.tap.until) this.tap = null;
+    if (this.tap && !this.fire) { this.fire = true; this.auto = this.tap.auto; }
   }
   /** One-shot presses, consumed by the next command. */
   take() {

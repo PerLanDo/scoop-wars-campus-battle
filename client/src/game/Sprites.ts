@@ -134,6 +134,17 @@ export class Sprites {
     this.sparks(p.x, p.y, p.z, c, sparks, 4, 2, dx * 1.4, dz * 1.4);
     if (smoke) this.smoke(x, p.y, z, smoke, size * 0.5, '#a8a39d', dx * 2.2, dz * 2.2);
   }
+  /** Spent shells thrown out to the right of a weapon. */
+  shells(p: THREE.Vector3, dx: number, dz: number, n: number) {
+    for (let i = 0; i < n; i++) this.puff(p.x - dx * 0.9, p.y, p.z - dz * 0.9, -dz * (2.5 + Math.random() * 2) - dx, 4 + Math.random() * 2, dx * (2.5 + Math.random() * 2) - dz, '#ffcf6b', { life: 0.6, from: 0.16, frame: STREAK, drag: 0.6, gravity: 18, stretch: 0.045, add: 0.35 });
+  }
+  /** Bright confirmation that one of our shots did damage. */
+  hit(x: number, z: number, c: string, strong: boolean) {
+    const k = strong ? 1.5 : 1;
+    this.puff(x, 1.7, z, 0, 0, 0, '#ffffff', { life: 0.12, from: 1.5 * k, to: 2.3 * k, frame: STAR });
+    this.puff(x, 1.7, z, 0, 0, 0, c, { life: 0.22, from: 2.6 * k, to: 1.2 * k, alpha: 0.7 });
+    this.sparks(x, 1.7, z, '#fff1c9', strong ? 12 : 5, strong ? 9 : 6, 5);
+  }
   /** Where a shot lands; (dx, dz) is the way it was flying, so sparks bounce back. */
   impact(x: number, y: number, z: number, dx: number, dz: number, c: string, type: ShotType) {
     const big = type === 'rocket', size = big ? 3.4 : type === 'sniper' ? 2 : 1.25;

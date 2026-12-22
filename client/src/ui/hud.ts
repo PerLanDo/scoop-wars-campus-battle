@@ -5,12 +5,14 @@ import type { Engine } from '../game/Engine';
 import type { FighterView } from '../game/Entities';
 import { net } from '../net';
 import { stage } from '../stage';
-import { $, asset, esc, fighterId, isTouch, portrait } from '../util';
+import { $, asset, esc, fighterId, isTouch, offline, portrait } from '../util';
 import { ICON } from './icons';
 import { muteButton } from './screens';
 
 const crest = (i: number) => asset(`crest-${COLLEGES[i].id.toLowerCase()}`);
-interface Float { el: HTMLElement; x: number; z: number; life: number; dx: number }
+const TIER_PRIO: Record<string, number> = { first: 2, double: 2, triple: 3, shutdown: 4, rampage: 5 };
+interface Float { el: HTMLElement; x: number; z: number; life: number; dx: number; still?: boolean }
+interface AnnounceItem { title: string; sub: string; by: number; victim?: number; tier: string }
 
 /** DOM overlay for the battle: bars, scoreboard, minimap, ticker, touch controls. */
 export class HUD {
@@ -19,27 +21,36 @@ export class HUD {
   private floats: Float[] = [];
   private map: CanvasRenderingContext2D;
   private bannerTimer = 0;
+  private announceHideTimer = 0;
+  private announceClearTimer = 0;
+  private announceTier = '';
+  private announceQueue: AnnounceItem[] = [];
+  private koFlashTimer = 0;
+  private ultReadyTimer = 0;
   private headline = 0; // time until which the current headline must stay up
   private lastBoard = '';
   private views: Map<number, FighterView> | null = null;
   private snap: Snapshot | null = null;
 
   constructor() {
+    this.root.id = 'hud';
     this.root.className = `hud ${isTouch ? 'touch' : 'desk'}`;
     this.root.innerHTML = `
-      <div id="hurt"></div><div id="plates"></div><div id="floats"></div>
+      <div id="hurt"></div><div id="koFlash" aria-hidden="true"><span>ELIMINATED</span></div><div id="plates"></div><div id="floats"></div>
       <div class="me"><img alt="" /><div><b class="nm"></b><div class="bar hp"><i></i><span></span></div><div class="bar ult"><i></i></div></div></div>
       <div class="clock">2:00</div><ol class="board"></ol>
       <div class="side"><canvas width="236" height="236"></canvas><div class="meta"><span class="perf"></span><button class="snd"></button></div></div>
       <div class="feed"></div>
+      <div id="mlbbAnnounce" aria-live="polite"></div>
       <div class="banner"><b></b><span></span></div>
       <div class="stamp"></div><div class="objective"></div>
       <div class="ticker"><b>Silahis</b><p>Live from the broadcast tower</p></div>
       <div id="stickZone"><div id="stick"><div id="knob"></div></div></div>
+      <div class="ult-toast" aria-hidden="true">SPECIAL READY!</div>
       <div class="acts">
         <button id="bUlt"><i></i>${ICON.special}<span>Special</span><kbd>E</kbd></button>
         <button id="bDash"><i></i>${ICON.dash}<span>Dash</span><kbd>Shift</kbd></button>
-        <button id="bFire">${ICON.fire}<span>Fire</span><kbd>Click</kbd></button>
+        <button id="bFire"><i></i>${ICON.fire}<span>Fire</span><kbd>Click</kbd></button>
       </div>`;
     $('#ui').replaceChildren(this.root);
     this.map = $<HTMLCanvasElement>('.side canvas', this.root).getContext('2d')!;
@@ -55,7 +66,7 @@ export class HUD {
     const clock = this.q('.clock');
     clock.textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
     clock.classList.toggle('late', s.phase === 'playing' && left <= 15);
-    this.q('.perf').textContent = `${Math.round(fps)} fps  ${net.ping} ms`;
+    this.q('.perf').textContent = `${Math.round(fps)} fps${offline ? '' : `  ${net.ping} ms`}`;
 
     const board = [...s.f].sort((a, b) => b.score - a.score || b.pubs - a.pubs || b.kos - a.kos);
     const key = board.map((b) => `${b.i}:${b.score}`).join();
@@ -116,20 +127,36 @@ export class HUD {
     this.floats = this.floats.filter((f) => {
       f.life -= dt;
       if (f.life <= 0) { f.el.remove(); return false; }
-      const at = engine.project(f.x, 4 + (1 - f.life) * 2.4, f.z);
+      const at = engine.project(f.x, f.still ? 1.7 : 4 + (1 - f.life) * 2.4, f.z);
       f.el.style.transform = `translate(${(at.x + f.dx).toFixed(1)}px, ${at.y.toFixed(1)}px) translate(-50%, -50%)`;
       f.el.style.opacity = String(Math.min(1, f.life * 3));
       return true;
     });
   }
 
-  float(x: number, z: number, text: string, kind: 'good' | 'bad' | 'heal' | 'gold') {
+  float(x: number, z: number, text: string, kind: 'good' | 'good strong' | 'bad' | 'heal' | 'gold') {
     if (this.floats.length > 28) this.floats.shift()!.el.remove();
     const el = document.createElement('b');
     el.className = kind;
     el.textContent = text;
     this.q('#floats').append(el);
     this.floats.push({ el, x, z, life: 1, dx: kind === 'gold' ? 0 : (Math.random() - 0.5) * 44 });
+  }
+
+  /** Crossed lines over a rival we have just hit. */
+  marker(x: number, z: number, strong: boolean) {
+    if (this.floats.length > 28) this.floats.shift()!.el.remove();
+    const el = document.createElement('b');
+    el.className = strong ? 'mark strong' : 'mark';
+    this.q('#floats').append(el);
+    this.floats.push({ el, x, z, life: 0.25, dx: 0, still: true });
+  }
+  /** The Fire button jumps, then fills up again while the weapon reloads. */
+  fired(seconds: number) {
+    const b = this.q('#bFire');
+    b.getAnimations({ subtree: true }).forEach((a) => a.cancel());
+    b.animate([{ scale: 0.9 }, { scale: 1 }], { duration: 130, easing: 'ease-out' });
+    if (seconds > 0.3) $('i', b).animate([{ transform: 'scaleY(1)' }, { transform: 'scaleY(0)' }], { duration: seconds * 1000 });
   }
 
   private drawMap(s: Snapshot, own: number) {
@@ -198,5 +225,93 @@ export class HUD {
     el.classList.remove('no');
     void el.offsetWidth;
     el.classList.add('no');
+  }
+
+  /** MLBB-style center-top kill streak / special event announcer banner. */
+  announce(title: string, sub: string, by: number, victim?: number, tier = 'first') {
+    const item: AnnounceItem = { title, sub, by, victim, tier };
+    if (this.announceHideTimer) {
+      const nextPrio = TIER_PRIO[tier] ?? 1;
+      const curPrio = TIER_PRIO[this.announceTier] ?? 0;
+      if (nextPrio >= curPrio) {
+        this.showAnnounce(item);
+      } else {
+        if (this.announceQueue.length >= 2) this.announceQueue.shift();
+        this.announceQueue.push(item);
+      }
+      return;
+    }
+    this.showAnnounce(item);
+  }
+
+  private showAnnounce({ title, sub, by, victim, tier }: AnnounceItem) {
+    clearTimeout(this.announceHideTimer);
+    clearTimeout(this.announceClearTimer);
+    this.announceTier = tier;
+    const el = this.q('#mlbbAnnounce');
+    const killer = COLLEGES[by];
+    const victimCol = victim !== undefined ? COLLEGES[victim] : undefined;
+    if (killer) {
+      el.style.setProperty('--a-color', killer.color);
+      el.style.setProperty('--a-trim', killer.trim);
+      el.style.setProperty('--a-glow', killer.glow);
+    }
+    el.dataset.tier = tier;
+    el.innerHTML = `
+      <i class="mlbb-wing left" aria-hidden="true"></i>
+      <div class="mlbb-core">
+        ${killer ? `<div class="mlbb-side killer"><img src="${crest(by)}" alt="${killer.id}" /><em>${killer.id}</em></div>` : ''}
+        <div class="mlbb-copy">
+          <strong class="mlbb-title">${esc(title)}</strong>
+          <span class="mlbb-sub">${esc(sub)}</span>
+        </div>
+        ${victimCol && victim !== undefined ? `<div class="mlbb-side victim"><img src="${crest(victim)}" alt="${victimCol.id}" /><em>${victimCol.id}</em></div>` : ''}
+      </div>
+      <i class="mlbb-wing right" aria-hidden="true"></i>`;
+    el.classList.remove('in', 'out');
+    void el.offsetWidth;
+    el.classList.add('in');
+    this.announceHideTimer = window.setTimeout(() => {
+      if (!this.root.isConnected) return;
+      el.classList.remove('in');
+      el.classList.add('out');
+      this.announceClearTimer = window.setTimeout(() => {
+        this.announceHideTimer = 0;
+        this.announceTier = '';
+        if (!this.root.isConnected) return;
+        el.classList.remove('out');
+        const next = this.announceQueue.shift();
+        if (next) this.showAnnounce(next);
+      }, 320);
+    }, 2300);
+  }
+
+  /** Crimson screen vignette + ELIMINATED pulse when our own fighter is knocked out. */
+  koVignette() {
+    const el = this.q('#koFlash');
+    el.classList.remove('on');
+    void el.offsetWidth;
+    el.classList.add('on');
+    clearTimeout(this.koFlashTimer);
+    this.koFlashTimer = window.setTimeout(() => {
+      if (this.root.isConnected) el.classList.remove('on');
+    }, 1150);
+  }
+
+  /** Celebratory burst ring + toast when Special Issue reaches 100%. */
+  ultReady() {
+    const btn = this.q('#bUlt');
+    const toastEl = this.q('.ult-toast');
+    btn.classList.remove('just-ready');
+    toastEl.classList.remove('show');
+    void btn.offsetWidth;
+    btn.classList.add('just-ready');
+    toastEl.classList.add('show');
+    clearTimeout(this.ultReadyTimer);
+    this.ultReadyTimer = window.setTimeout(() => {
+      if (!this.root.isConnected) return;
+      btn.classList.remove('just-ready');
+      toastEl.classList.remove('show');
+    }, 1250);
   }
 }

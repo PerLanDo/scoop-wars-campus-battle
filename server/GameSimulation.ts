@@ -2,7 +2,7 @@ import { COLLEGES, type ShotType } from '../shared/colleges.ts';
 import type { FighterSnap, GameEvent, Phase, Snapshot } from '../shared/protocol.ts';
 import {
   BASES, COUNTDOWN_SECONDS, DT, FIGHTER_R, MATCH_SECONDS, MAX_HP, RESPAWN_SECONDS, SPAWNS, ULT_RADIUS,
-  domeRadius, isBlocked, resolveCollisions, segmentDistance, stepMove,
+  SHOT_R, domeRadius, isBlocked, resolveCollisions, segmentDistance, stepMove,
   type Command, type MoveState, type Vec,
 } from '../shared/world.ts';
 import { botCommand, newBrain, type BotBrain } from './bot.ts';
@@ -11,7 +11,7 @@ const SCOOP_COUNT = 4;
 const SCOOP_PICKUP_R = 1.8;
 const PUBLISH_SCORE = 100;
 const KO_SCORE = 25;
-const SHOT_R = 0.35;
+const TRIGGER_MEMORY = 0.1; // seconds; covers uneven delivery, so a tap is never lost
 const ROCKET_SPLASH_R = 4;
 const DOME_HEAL_PER_SEC = 550;
 const SHIELD_DAMAGE = 0.35;
@@ -23,6 +23,8 @@ export interface Fighter extends MoveState {
   fireCd: number; slowT: number; stunT: number; shieldT: number; boostT: number; respawnT: number;
   score: number; pubs: number; kos: number; deaths: number;
   queue: Command[]; budget: number; ack: number; last: Command | null; silentT: number;
+  /** Latest pull of the trigger, honoured for a moment if the weapon is about to be ready. */
+  want: Command | null; wantT: number;
 }
 /** Who fills a seat. `female` picks the character art and never affects the rules. */
 export interface Entry { college: number; name: string; bot: boolean; female?: boolean }
@@ -53,7 +55,7 @@ export class GameSimulation {
         i: e.college, name: e.name, bot: e.bot, female: e.female === true, brain: newBrain(), x: s.x, z: s.z, ax: -s.x / d, az: -s.z / d,
         dashT: 0, dashCd: 0, dashX: 0, dashZ: 0, hp: MAX_HP, ult: 30, carry: false,
         fireCd: 0, slowT: 0, stunT: 0, shieldT: 0, boostT: 0, respawnT: 0,
-        score: 0, pubs: 0, kos: 0, deaths: 0, queue: [], budget: 0, ack: 0, last: null, silentT: 0,
+        score: 0, pubs: 0, kos: 0, deaths: 0, queue: [], budget: 0, ack: 0, last: null, silentT: 0, want: null, wantT: 0,
       });
     }
     while (this.scoops.length < SCOOP_COUNT) this.spawnScoop();
@@ -65,7 +67,7 @@ export class GameSimulation {
   setControl(college: number, bot: boolean, name?: string) {
     const f = this.fighter(college);
     if (!f) return;
-    f.bot = bot; f.queue = []; f.budget = 0; f.ack = 0; f.last = null;
+    f.bot = bot; f.queue = []; f.budget = 0; f.ack = 0; f.last = f.want = null;
     if (name) f.name = name;
   }
 
@@ -116,13 +118,16 @@ export class GameSimulation {
       // sending extra commands to run faster, while still absorbing network jitter.
       f.budget = Math.min(9, f.budget + 1.1); // a backlog after a signal drop clears in about two seconds
       f.silentT = f.queue.length ? 0 : f.silentT + DT;
+      f.wantT -= DT;
       while (f.queue.length && f.budget >= 1) {
         f.budget--;
         const c = f.queue.shift()!;
         f.ack = c.seq; f.last = c;
         this.apply(f, c);
+        if (c.fire) { f.want = c; f.wantT = TRIGGER_MEMORY; }
       }
-      if (f.last?.fire && f.stunT <= 0 && f.silentT < 0.4) this.fire(f, f.last);
+      if (f.last?.fire && f.silentT < 0.4) { f.want = f.last; f.wantT = TRIGGER_MEMORY; } // still held, the next command is late
+      if (f.want && f.wantT > 0 && f.stunT <= 0 && this.fire(f, f.want)) f.want = null;
     }
 
     const home = BASES[f.i];
@@ -156,7 +161,7 @@ export class GameSimulation {
   }
 
   private fire(f: Fighter, c: Command) {
-    if (f.fireCd > 0) return;
+    if (f.fireCd > 0) return false;
     const col = COLLEGES[f.i];
     f.fireCd = col.fireCd * (f.boostT > 0 ? 0.55 : 1);
     if (c.auto) {
@@ -167,6 +172,7 @@ export class GameSimulation {
     for (const [da, side] of col.volley) {
       this.shoot(f, a + da, side, col.shot, col.dmg, col.speed, col.range);
     }
+    return true;
   }
 
   private shoot(f: Fighter, a: number, side: number, type: ShotType, dmg: number, speed: number, range: number) {
