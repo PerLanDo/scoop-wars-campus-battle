@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { COLLEGES, type ShotType } from '../../../shared/colleges';
+import { POWERS, type PowerKind } from '../../../shared/powers';
 import type { FighterSnap } from '../../../shared/protocol';
 import { ball, box, cyl, hoop, Kit } from './build';
 import { sprite } from './CampusScene';
@@ -12,7 +13,7 @@ const flatRing = (a: number, b: number) => new THREE.RingGeometry(a, b, 40).rota
 const glow = (color: string, opacity = 1) =>
   new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false });
 
-const RING = flatRing(1.08, 1.22), SHADOW = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+const RING = flatRing(1.08, 1.22), BUFF_RING = flatRing(1.26, 1.52), SHADOW = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
 const ARROW = new THREE.ShapeGeometry(new THREE.Shape([[1.5, -0.45], [2.25, 0], [1.5, 0.45], [1.68, 0]].map(([x, y]) => new THREE.Vector2(x, y)))).rotateX(-Math.PI / 2);
 const SHIELD = new THREE.SphereGeometry(1.75, 24, 16);
 const shadowMat = softShadow(0.62);
@@ -20,6 +21,13 @@ let scoopTex: THREE.Texture | undefined;
 const scoopTexture = () => (scoopTex ??= sprite('scoop'));
 
 const CHEVRON = new THREE.ShapeGeometry(new THREE.Shape([[-0.35, -0.7], [0.35, 0], [-0.35, 0.7], [0.1, 0.7], [0.8, 0], [0.1, -0.7]].map(([x, y]) => new THREE.Vector2(x, y)))).rotateX(-Math.PI / 2);
+
+const POWER_CRYSTAL = new THREE.OctahedronGeometry(0.68, 0);
+const POWER_CORE = new THREE.OctahedronGeometry(0.38, 0);
+const POWER_RING_A = new THREE.TorusGeometry(0.95, 0.055, 8, 28);
+const POWER_RING_B = new THREE.TorusGeometry(1.16, 0.04, 8, 28);
+const POWER_BEACON = flatRing(0.85, 1.32);
+const POWER_PILLAR = new THREE.CylinderGeometry(0.45, 0.72, 4.2, 14, 1, true).translate(0, 2.1, 0);
 
 export class FighterView {
   readonly group = new THREE.Group();
@@ -30,6 +38,7 @@ export class FighterView {
   volley = 0;
   private marks = new THREE.Group();
   private arrow: THREE.Mesh;
+  private buffRing: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
   private shield: THREE.Mesh<THREE.SphereGeometry, THREE.MeshBasicMaterial>;
   private scoop: THREE.Sprite;
   private guide: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>[] = [];
@@ -43,6 +52,9 @@ export class FighterView {
     this.hero = new Hero(i, female, 1.22, isMe);
     const ring = new THREE.Mesh(RING, glow(isMe ? '#ffffff' : c.glow, 0.95));
     ring.position.y = 0.14;
+    this.buffRing = new THREE.Mesh(BUFF_RING, glow('#fde047', 0.72));
+    this.buffRing.position.y = 0.16;
+    this.buffRing.visible = false;
     this.arrow = new THREE.Mesh(ARROW, glow(isMe ? '#ffffff' : c.glow, isMe ? 0.95 : 0.6));
     this.arrow.position.y = 0.15;
     const shadow = new THREE.Mesh(SHADOW, shadowMat);
@@ -50,8 +62,8 @@ export class FighterView {
     shadow.position.y = 0.12; shadow.scale.set(2.1, 1, 1.9);
     const cast = new THREE.Mesh(SHADOW, shadowMat);
     cast.position.set(-SUN.x * 1.1, 0.11, -SUN.z * 1.1); cast.scale.set(3.3, 1, 1.5); cast.rotation.y = -Math.atan2(SUN.z, SUN.x);
-    this.marks.add(cast, shadow, ring, this.arrow);
-    this.shield = new THREE.Mesh(SHIELD, glow('#a5f3fc', 0.3));
+    this.marks.add(cast, shadow, ring, this.buffRing, this.arrow);
+    this.shield = new THREE.Mesh(SHIELD, glow('#38bdf8', 0.3));
     this.shield.position.y = 1.7;
     this.shield.scale.setScalar(1.2);
     this.shield.renderOrder = 4;
@@ -100,9 +112,19 @@ export class FighterView {
     this.marks.visible = !dead;
     this.arrow.rotation.y = -Math.atan2(az, ax);
 
-    this.shield.visible = !dead && (s.shield || s.boost);
-    this.shield.material.color.set(s.shield ? '#a5f3fc' : '#fde047');
+    this.shield.visible = !dead && (s.shield || s.armor || s.boost);
+    this.shield.material.color.set(s.shield ? '#38bdf8' : s.armor ? '#a78bfa' : '#fde047');
     this.shield.material.opacity = 0.24 + Math.sin(t * 10) * 0.06;
+
+    this.buffRing.visible = !dead && (s.power || s.rapid || s.haste || s.armor || s.boost);
+    if (this.buffRing.visible) {
+      const buffColor = s.power ? '#fb7185' : s.rapid ? '#fde047' : s.haste ? '#34d399' : s.armor ? '#a78bfa' : '#fde047';
+      const bp = 0.5 + 0.5 * Math.sin(t * 8 + this.i);
+      this.buffRing.material.color.set(buffColor);
+      this.buffRing.scale.setScalar(0.96 + bp * 0.12);
+      this.buffRing.material.opacity = 0.48 + bp * 0.36;
+    }
+
     this.scoop.visible = s.carry && !dead;
     this.scoop.position.set(0, 4.75 + Math.sin(t * 5) * 0.12, 0);
   }
@@ -127,6 +149,89 @@ export class ScoopView {
     p.x += (x - p.x) * k; p.z += (z - p.z) * k;
     this.icon.position.y = 1.5 + Math.sin(t * 3 + this.id) * 0.25;
     this.halo.scale.setScalar(1 + Math.sin(t * 4 + this.id) * 0.16);
+  }
+}
+
+export class PowerView {
+  readonly group = new THREE.Group();
+  private orb = new THREE.Group();
+  private crystal: THREE.Mesh<THREE.OctahedronGeometry, THREE.MeshLambertMaterial>;
+  private core: THREE.Mesh<THREE.OctahedronGeometry, THREE.MeshBasicMaterial>;
+  private ringA: THREE.Mesh<THREE.TorusGeometry, THREE.MeshBasicMaterial>;
+  private ringB: THREE.Mesh<THREE.TorusGeometry, THREE.MeshBasicMaterial>;
+  private beacon: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
+  private pillar: THREE.Mesh<THREE.CylinderGeometry, THREE.MeshBasicMaterial>;
+
+  constructor(readonly id: number, readonly kind: PowerKind, x: number, z: number) {
+    const def = POWERS[kind];
+    this.crystal = new THREE.Mesh(
+      POWER_CRYSTAL,
+      new THREE.MeshLambertMaterial({
+        color: def.color,
+        emissive: def.glow,
+        emissiveIntensity: 0.55,
+        transparent: true,
+        opacity: 0.86,
+      }),
+    );
+    this.core = new THREE.Mesh(
+      POWER_CORE,
+      new THREE.MeshBasicMaterial({ color: '#ffffff' }),
+    );
+    this.ringA = new THREE.Mesh(POWER_RING_A, glow(def.glow, 0.92));
+    this.ringB = new THREE.Mesh(POWER_RING_B, glow(def.color, 0.78));
+    this.orb.position.y = 1.65;
+    this.orb.add(this.crystal, this.core, this.ringA, this.ringB);
+
+    this.beacon = new THREE.Mesh(POWER_BEACON, glow(def.glow, 0.82));
+    this.beacon.position.y = 0.17;
+
+    this.pillar = new THREE.Mesh(
+      POWER_PILLAR,
+      new THREE.MeshBasicMaterial({
+        color: def.glow,
+        transparent: true,
+        opacity: 0.18,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      }),
+    );
+    this.pillar.position.y = 0.1;
+    this.pillar.renderOrder = 3;
+
+    this.group.position.set(x, 0, z);
+    this.group.add(this.beacon, this.pillar, this.orb);
+  }
+
+  update(t: number, x: number, z: number, dt: number): void {
+    const p = this.group.position, k = Math.min(1, dt * 10);
+    p.x += (x - p.x) * k;
+    p.z += (z - p.z) * k;
+
+    const phase = t * 3.2 + this.id * 1.7;
+    this.orb.position.y = 1.65 + Math.sin(phase) * 0.28;
+
+    this.crystal.rotation.y = t * 2.1 + this.id;
+    this.crystal.rotation.x = Math.sin(t * 1.4 + this.id) * 0.28;
+    this.core.rotation.y = -t * 3.4 - this.id;
+    this.core.rotation.z = t * 2.2;
+
+    this.ringA.rotation.set(Math.PI * 0.34 + Math.sin(t * 1.8 + this.id) * 0.18, t * 2.4 + this.id, Math.PI * 0.15);
+    this.ringB.rotation.set(-Math.PI * 0.32 + Math.cos(t * 1.5 + this.id) * 0.18, -t * 2.9 - this.id, -Math.PI * 0.2);
+
+    const pulse = 0.5 + 0.5 * Math.sin(t * 4.5 + this.id);
+    this.beacon.scale.setScalar(0.92 + pulse * 0.24);
+    this.beacon.material.opacity = 0.58 + pulse * 0.32;
+    this.pillar.material.opacity = 0.13 + pulse * 0.09;
+  }
+
+  dispose(): void {
+    this.crystal.material.dispose();
+    this.core.material.dispose();
+    this.ringA.material.dispose();
+    this.ringB.material.dispose();
+    this.beacon.material.dispose();
+    this.pillar.material.dispose();
   }
 }
 

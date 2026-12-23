@@ -1,15 +1,17 @@
 import * as THREE from 'three';
 import { COLLEGES, type ShotType } from '../../../shared/colleges';
+import { POWERS } from '../../../shared/powers';
 import type { FighterSnap, GameEvent, Phase, Snapshot } from '../../../shared/protocol';
 import { packCommand, roundCommand, unpack } from '../../../shared/wire';
 import { BASES, DT, FIGHTER_R, SHOT_R, domeRadius, isBlocked, segmentDistance, stepMove, type Command, type MoveState } from '../../../shared/world';
-import { sfx } from '../audio';
+import { bgm, sfx } from '../audio';
 import { me, net, socket } from '../net';
+import { recordPowerUp } from '../stats';
 import { HUD } from '../ui/hud';
 import { lerp } from '../util';
 import { Effects } from './Effects';
 import type { Engine } from './Engine';
-import { FighterView, ScoopView, ShotView } from './Entities';
+import { FighterView, PowerView, ScoopView, ShotView } from './Entities';
 import { Input } from './Input';
 import { COAST_MS, Timeline } from './Timeline';
 
@@ -26,6 +28,7 @@ export class Battle {
   private input = new Input(this.hud.root);
   private views = new Map<number, FighterView>();
   private scoops = new Map<number, ScoopView>();
+  private powers = new Map<number, PowerView>();
   private shots = new Map<number, ShotView>();
   private snaps: Snapshot[] = [];
   private queue: { at: number; ev: GameEvent }[] = [];
@@ -47,7 +50,11 @@ export class Battle {
   private prevUlt = 0;
   private lastHealFx = new Map<number, number>();
   private lastAuraFx = new Map<number, number>();
+  private lastBuffFx = new Map<number, number>();
   private lastCountdownSec = 99;
+  private bestOwnStreak = 0;
+  private matchStartedAt = 0;
+  private finishPlayed = false;
   private reload = 0; // seconds until our weapon can fire again, counted in commands exactly as the server counts
   private own: OwnShot[] = [];
   private aimUntil = 0; // keeps facing the target for a moment after an aimed shot
@@ -118,7 +125,7 @@ export class Battle {
     this.prev = { x: p.x, z: p.z };
     stepMove(p, c, this.speed);
     this.reload = Math.max(0, this.reload - DT);
-    if (c.fire && !f.stun && this.reload <= 0) this.shoot(p, f.boost);
+    if (c.fire && !f.stun && this.reload <= 0) this.shoot(p, f);
   }
 
   /** Points our aim at the nearest rival in reach, by the server's rules. */
@@ -135,16 +142,18 @@ export class Battle {
   private faced() { return performance.now() < this.aimUntil; }
 
   /** Fires on our own screen at once, without waiting for the server. */
-  private shoot(p: MoveState, boost: boolean) {
+  private shoot(p: MoveState, f: FighterSnap) {
     const me = this.views.get(this.college), c = COLLEGES[this.college], a = Math.atan2(this.aim.z, this.aim.x);
     if (!me) return;
-    this.reload = c.fireCd * (boost ? 0.55 : 1);
+    this.reload = c.fireCd * (f.boost ? 0.55 : 1) * (f.rapid ? 0.72 : 1);
+    const speed = c.speed * (f.rapid ? 2 : 1);
+    const range = c.range * (f.rapid ? 1.25 : 1);
     this.input.fired();
     this.hud.fired(this.reload);
     this.kick(me, a);
     c.volley.forEach(([turn, side], k) => {
       const cx = Math.cos(a + turn), cz = Math.sin(a + turn);
-      const view = new ShotView(this.college, c.shot, p.x - cz * side, p.z + cx * side, cx * c.speed, cz * c.speed, c.range / c.speed, me.hero.muzzle(k === 0, this.at));
+      const view = new ShotView(this.college, c.shot, p.x - cz * side, p.z + cx * side, cx * speed, cz * speed, range / speed, me.hero.muzzle(k === 0, this.at));
       this.own.push({ view, born: performance.now(), id: null, done: false });
       this.engine.scene.add(view.mesh);
     });
@@ -199,6 +208,7 @@ export class Battle {
       while (this.queue.length && this.queue[0].at <= now) this.play(this.queue.shift()!.ev);
       this.drawFighters(now, t, dt);
       this.drawScoops(last, t, dt);
+      this.drawPowers(last, t, dt);
       this.hud.update(last, this.college, this.pred?.dashCd ?? 0, this.engine.fps, this.views);
       this.countdown(last);
     }
@@ -217,25 +227,45 @@ export class Battle {
     this.prevUlt = 0;
     this.lastHealFx.clear();
     this.lastAuraFx.clear();
+    this.lastBuffFx.clear();
     this.lastCountdownSec = 99;
+    this.bestOwnStreak = 0;
+    this.matchStartedAt = 0;
+    this.finishPlayed = false;
   }
 
   private countdown(s: Snapshot) {
     if (s.phase === 'countdown') {
       if (this.started) { this.started = false; this.resetMatchState(); }
+      bgm.setIntense(false);
+      this.hud.setFinalSeconds(0);
       const n = Math.ceil(s.left);
       if (n !== this.lastBeep) { this.lastBeep = n; sfx.countdownTick(false); this.hud.banner(String(n), 'Grab a Scoop and publish it in your dome'); }
     } else if (s.phase === 'playing') {
       if (!this.started) {
         this.started = true;
+        this.matchStartedAt = performance.now();
         // Someone rejoining mid-match should not be told it just began.
         if (this.lastBeep !== 99) { sfx.beep(true); this.hud.banner('Go!', '', 900); } else this.hud.clearBanner();
       }
-      const n = Math.ceil(s.left);
-      if (s.left <= 5 && s.left > 0 && n !== this.lastCountdownSec) {
-        this.lastCountdownSec = n;
-        sfx.countdownTick(true);
+      if (s.left <= 0.15) {
+        this.hud.setFinalSeconds(0);
+        this.playFinishClimax();
+      } else if (s.left <= 10 && s.left > 0) {
+        if (!this.finishPlayed) bgm.setIntense(true);
+        const n = Math.ceil(s.left);
+        this.hud.setFinalSeconds(n);
+        if (s.left <= 5 && n !== this.lastCountdownSec) {
+          this.lastCountdownSec = n;
+          sfx.countdownTick(true);
+        }
+      } else {
+        bgm.setIntense(false);
+        this.hud.setFinalSeconds(0);
       }
+    } else {
+      bgm.setIntense(false);
+      this.hud.setFinalSeconds(0);
     }
   }
 
@@ -281,6 +311,14 @@ export class Battle {
           this.fx.scoopAura(x, z, t);
         }
       }
+      if (f.dead <= 0 && (f.power || f.rapid || f.haste || f.armor)) {
+        const prevBuff = this.lastBuffFx.get(f.i) ?? -1;
+        if (t - prevBuff >= 0.26) {
+          this.lastBuffFx.set(f.i, t);
+          const kind = f.power ? 'power' : f.rapid ? 'rapid' : f.haste ? 'haste' : 'armor';
+          this.fx.buffAura(x, z, POWERS[kind].glow, kind);
+        }
+      }
       if (own) {
         this.engine.follow(x, z, dt);
         // Show the way home with a Scoop, otherwise the way to the closest one.
@@ -296,6 +334,16 @@ export class Battle {
     for (const [id, x, z] of s.s) {
       let v = this.scoops.get(id);
       if (!v) { v = new ScoopView(id, x, z); this.scoops.set(id, v); this.engine.scene.add(v.group); }
+      v.update(t, x, z, dt);
+    }
+  }
+
+  private drawPowers(s: Snapshot, t: number, dt: number) {
+    const live = new Set(s.p.map(([id]) => id));
+    for (const [id, v] of this.powers) if (!live.has(id)) { this.engine.scene.remove(v.group); this.powers.delete(id); }
+    for (const [id, kind, x, z] of s.p) {
+      let v = this.powers.get(id);
+      if (!v) { v = new PowerView(id, kind, x, z); this.powers.set(id, v); this.engine.scene.add(v.group); }
       v.update(t, x, z, dt);
     }
   }
@@ -387,7 +435,10 @@ export class Battle {
           const prevMk = this.multiKills.get(ev.by);
           const multiCount = prevMk && nowMs - prevMk.at <= 5000 ? prevMk.count + 1 : 1;
           this.multiKills.set(ev.by, { count: multiCount, at: nowMs });
-          if (ev.by === own) sfx.kill(newStreak);
+          if (ev.by === own) {
+            this.bestOwnStreak = Math.max(this.bestOwnStreak, newStreak);
+            sfx.kill(newStreak);
+          }
           const snapF = this.snaps.at(-1)?.f;
           const killerCol = COLLEGES[ev.by];
           const victimCol = COLLEGES[ev.i];
@@ -424,6 +475,18 @@ export class Battle {
         this.fx.burst(x, z, '#ffd54a', 10);
         if (ev.i === own) { sfx.pick(); this.hud.float(x, z, 'Scoop! Take it home', 'gold'); }
         break;
+      case 'power': {
+        const def = POWERS[ev.kind];
+        this.fx.powerPickup(ev.x, ev.z, def.glow);
+        if (ev.i === own) {
+          sfx.powerUp(ev.kind);
+          recordPowerUp();
+          this.hud.float(ev.x, ev.z, `${def.icon} ${def.short}!`, 'gold');
+          this.hud.stamp(`${def.icon} ${def.name.toUpperCase()}!`);
+        }
+        this.hud.news(ev.i, `activated ${def.name}!`);
+        break;
+      }
       case 'pub': {
         const n = (this.snaps.at(-1)!.f.find((f) => f.i === ev.i)?.pubs ?? 0);
         this.engine.campus.setDome(ev.i, domeRadius(n), true);
@@ -469,10 +532,31 @@ export class Battle {
     return [...(this.snaps.at(-1)?.f ?? [])].sort((a, b) => b.score - a.score || b.pubs - a.pubs || b.kos - a.kos || a.deaths - b.deaths);
   }
 
+  matchMeta() {
+    return {
+      bestStreak: this.bestOwnStreak,
+      durationSeconds: this.matchStartedAt ? Math.max(0, (performance.now() - this.matchStartedAt) / 1000) : 0,
+    };
+  }
+
+  playFinishClimax(): void {
+    if (this.finishPlayed) return;
+    this.finishPlayed = true;
+    bgm.setIntense(false);
+    sfx.matchFinish();
+    this.hud.finishSplash();
+    this.engine.addShake(0.65);
+    const ownView = this.views.get(this.college);
+    const x = this.pred?.x ?? ownView?.pos.x ?? 0;
+    const z = this.pred?.z ?? ownView?.pos.z ?? 0;
+    this.fx.finishBurst(x, z);
+  }
+
   hideHud() { this.hud.root.classList.add('over'); }
 
   dispose() {
     socket.off('snap', this.onSnap);
+    bgm.setIntense(false);
     this.engine.zoom = 1;
     this.input.dispose();
     this.hud.root.remove();
@@ -480,6 +564,8 @@ export class Battle {
     scene.remove(this.fx.group);
     for (const v of this.views.values()) { scene.remove(v.group); v.dispose(); }
     for (const v of this.scoops.values()) scene.remove(v.group);
+    for (const v of this.powers.values()) scene.remove(v.group);
+    this.powers.clear();
     for (const v of this.shots.values()) scene.remove(v.mesh);
     for (const s of this.own) scene.remove(s.view.mesh);
   }

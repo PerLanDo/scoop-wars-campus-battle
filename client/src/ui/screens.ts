@@ -1,8 +1,10 @@
 import { COLLEGES, type College } from '../../../shared/colleges';
-import type { FighterSnap, PlayerInfo, RoomInfo } from '../../../shared/protocol';
+import { POWERS, POWER_KINDS } from '../../../shared/powers';
+import type { FighterSnap, PlayerInfo, RoomInfo, RosterEntry } from '../../../shared/protocol';
 import { isMuted, setMuted, sfx, unlockAudio } from '../audio';
 import { createRoom, joinRoom, leaveRoom, me, net, socket } from '../net';
 import { goFullscreen } from '../stage';
+import { charactersPlayedCount, favoriteFighter, formatPlayTime, loadStats, resetStats } from '../stats';
 import { $, asset, esc, fighterId, hasCard, isTouch, offline, portrait, toast } from '../util';
 import { ICON } from './icons';
 
@@ -10,9 +12,177 @@ const ui = $('#ui');
 const crest = (c: College) => asset(`crest-${c.id.toLowerCase()}`);
 const vars = (c: College) => `--c:${c.color};--trim:${c.trim};--glow:${c.glow}`;
 
+const miniSvg = (body: string) => `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${body}</svg>`;
+const ICON_PROFILE = miniSvg('<circle cx="12" cy="8" r="4"/><path d="M5 20a7 7 0 0114 0"/>');
+const ICON_POWERS = miniSvg('<path d="M13 2L5 13h6l-1 9 9-12h-6z"/>');
+
+const LOAD_TIPS = [
+  'Grab Golden Scoops near the Silahis Tower and deliver them to your dome for +100 points!',
+  'Power-Up orbs spawn across campus — grab Aegis Barrier or Weapon Overcharge before a clash!',
+  'Hyper Velocity doubles your bullet speed (2×) and boosts fire rate for 8 seconds!',
+  'Turbo Sprint grants +42% faster movement and 2× dash recharge to outrun rivals!',
+  'Iron Press gives 50% bullet resistance, slow immunity, and +750 instant HP!',
+  'Breaking Surge instantly charges +45% of your Special Issue meter and heals +1200 HP!',
+  'Your college dome heals you — retreat home when low or carrying a Scoop!',
+];
+
 export function onTap(sel: string, fn: () => void) {
   const el = $(sel);
   if (el) el.onclick = () => { sfx.tap(); fn(); };
+}
+
+// ---------------------------------------------------------------- loaders
+export function showBootLoader(): { setProgress: (pct: number, label: string) => void; done: () => Promise<void> } {
+  $('.loader.boot')?.remove();
+  const stageEl = $('#stage');
+  const el = document.createElement('section');
+  el.className = 'loader boot';
+  el.setAttribute('role', 'status');
+  el.setAttribute('aria-live', 'polite');
+  let tipIdx = Math.floor(Math.random() * LOAD_TIPS.length);
+  let crestIdx = Math.floor(Math.random() * COLLEGES.length);
+  const firstCol = COLLEGES[crestIdx];
+  el.style.cssText = vars(firstCol);
+  el.innerHTML = `
+    <div class="loader-bg" aria-hidden="true"></div>
+    <div class="loader-inner">
+      <img class="loader-logo" src="${asset('logo')}" alt="Scoop Wars: Campus Battle" />
+      <div class="loader-crest" aria-hidden="true">
+        <i class="ring ring-a"></i>
+        <i class="ring ring-b"></i>
+        <img class="crest-img" src="${crest(firstCol)}" alt="" />
+      </div>
+      <div class="loader-bar-wrap">
+        <div class="loader-head">
+          <span class="loader-label">Initializing 3D Engine…</span>
+          <b class="loader-pct">0%</b>
+        </div>
+        <div class="loader-track"><div class="loader-fill" style="width:0%"></div></div>
+      </div>
+      <p class="loader-tip"><b>PRESS TIP</b><span>${esc(LOAD_TIPS[tipIdx])}</span></p>
+    </div>`;
+  stageEl.append(el);
+
+  const labelEl = $('.loader-label', el);
+  const pctEl = $('.loader-pct', el);
+  const fillEl = $('.loader-fill', el);
+  const tipSpan = $('.loader-tip span', el);
+  const crestImg = $<HTMLImageElement>('.crest-img', el);
+
+  const tipTimer = window.setInterval(() => {
+    tipIdx = (tipIdx + 1) % LOAD_TIPS.length;
+    crestIdx = (crestIdx + 1) % COLLEGES.length;
+    const nextCol = COLLEGES[crestIdx];
+    el.style.cssText = vars(nextCol);
+    crestImg.src = crest(nextCol);
+    tipSpan.textContent = LOAD_TIPS[tipIdx];
+  }, 2400);
+
+  let finished = false;
+  const setProgress = (pct: number, label: string) => {
+    if (finished) return;
+    const clamped = Math.max(0, Math.min(100, Math.round(pct)));
+    labelEl.textContent = label;
+    pctEl.textContent = `${clamped}%`;
+    fillEl.style.width = `${clamped}%`;
+  };
+
+  const done = () => new Promise<void>((resolve) => {
+    if (finished) { resolve(); return; }
+    setProgress(100, 'Ready!');
+    finished = true;
+    clearInterval(tipTimer);
+    window.setTimeout(() => {
+      el.classList.add('out');
+      window.setTimeout(() => {
+        el.remove();
+        resolve();
+      }, 320);
+    }, 120);
+  });
+
+  return { setProgress, done };
+}
+
+export function showMatchLoader(roster: RosterEntry[], myCollege: number): { setProgress: (pct: number, label: string) => void; done: () => Promise<void> } {
+  $('.loader.match')?.remove();
+  const stageEl = $('#stage');
+  const el = document.createElement('section');
+  el.className = 'loader match';
+  el.setAttribute('role', 'status');
+  el.setAttribute('aria-live', 'polite');
+
+  const ordered = [...roster].sort((a, b) => a.i - b.i);
+  const powerTip = POWERS[POWER_KINDS[Math.floor(Math.random() * POWER_KINDS.length)]];
+
+  el.innerHTML = `
+    <div class="loader-bg" aria-hidden="true"></div>
+    <div class="match-inner">
+      <header class="match-head">
+        <span class="match-kicker">LIVE CAMPUS BROADCAST</span>
+        <h2>PRESS EDITION STARTING — DEPLOYING TO CAMPUS</h2>
+      </header>
+      <div class="match-grid">
+        ${ordered.map((entry) => {
+          const col = COLLEGES[entry.i] ?? COLLEGES[0];
+          const isMe = entry.i === myCollege;
+          const fid = fighterId(col.id, entry.female);
+          return `<article class="mcard${isMe ? ' me-card' : ''}" style="${vars(col)}">
+            ${isMe ? '<span class="you-tag">YOU</span>' : entry.bot ? '<span class="bot-tag">BOT</span>' : ''}
+            <img class="mcard-face" src="${portrait(fid)}" alt="" />
+            <div class="mcard-foot">
+              <img class="mcard-crest" src="${crest(col)}" alt="" />
+              <div class="mcard-meta">
+                <strong>${col.id}</strong>
+                <span>${esc(entry.n)}</span>
+              </div>
+            </div>
+          </article>`;
+        }).join('')}
+      </div>
+      <div class="match-bottom">
+        <div class="loader-bar-wrap">
+          <div class="loader-head">
+            <span class="loader-label">Deploying fighters to campus…</span>
+            <b class="loader-pct">15%</b>
+          </div>
+          <div class="loader-track"><div class="loader-fill" style="width:15%"></div></div>
+        </div>
+        <div class="power-strip" style="--p-c:${powerTip.color};--p-g:${powerTip.glow}">
+          <span class="ps-ico">${powerTip.icon}</span>
+          <p><b>${esc(powerTip.name)}</b> — ${esc(powerTip.desc)}</p>
+        </div>
+      </div>
+    </div>`;
+  stageEl.append(el);
+
+  const labelEl = $('.loader-label', el);
+  const pctEl = $('.loader-pct', el);
+  const fillEl = $('.loader-fill', el);
+  let finished = false;
+
+  const setProgress = (pct: number, label: string) => {
+    if (finished) return;
+    const clamped = Math.max(0, Math.min(100, Math.round(pct)));
+    labelEl.textContent = label;
+    pctEl.textContent = `${clamped}%`;
+    fillEl.style.width = `${clamped}%`;
+  };
+
+  const done = () => new Promise<void>((resolve) => {
+    if (finished) { resolve(); return; }
+    setProgress(100, 'Arena live!');
+    finished = true;
+    window.setTimeout(() => {
+      el.classList.add('out');
+      window.setTimeout(() => {
+        el.remove();
+        resolve();
+      }, 320);
+    }, 90);
+  });
+
+  return { setProgress, done };
 }
 
 // ---------------------------------------------------------------- splash
@@ -32,6 +202,26 @@ export function showSplash(next: () => void) {
 }
 
 // ---------------------------------------------------------------- menu
+function careerStripHtml() {
+  const s = loadStats();
+  const played = charactersPlayedCount(s);
+  return `
+    <div class="cs-stats">
+      <div><small>Hours</small><b>${formatPlayTime(s.playSeconds)}</b></div>
+      <div><small>KOs / Deaths</small><b>${s.kos} / ${s.deaths}</b></div>
+      <div><small>Wins</small><b>${s.wins}</b></div>
+      <div><small>Chars</small><b>${played}/${COLLEGES.length * 2}</b></div>
+    </div>
+    <button type="button" id="openCareer" class="btn career-btn">${ICON_PROFILE}Career &amp; Power-Ups</button>`;
+}
+
+function refreshCareerStrip() {
+  const strip = $('.career-strip');
+  if (!strip) return;
+  strip.innerHTML = careerStripHtml();
+  onTap('#openCareer', () => openProfile('overview'));
+}
+
 export function showMenu(prefill = '') {
   lastCalloutCollege = -1;
   ui.innerHTML = `
@@ -48,6 +238,7 @@ export function showMenu(prefill = '') {
           <button type="submit" id="join" class="btn">Join</button>
         </div>`}
       </form>
+      <div class="career-strip" aria-label="Press Pass Career Stats">${careerStripHtml()}</div>
     </section>`;
   const go = async (fn: () => ReturnType<typeof createRoom>) => {
     sfx.tap();
@@ -67,6 +258,7 @@ export function showMenu(prefill = '') {
     if (!code) { toast('Type the 4-letter room code first.'); return; }
     void go(() => joinRoom(code));
   };
+  onTap('#openCareer', () => openProfile('overview'));
 }
 
 // ---------------------------------------------------------------- lobby
@@ -82,6 +274,7 @@ const STATS: [string, (c: College) => number, (c: College) => string][] = [
 export const chatLog: { name: string; college: number; text: string }[] = [];
 let lastCalloutCollege = -1;
 let heroDragged = false;
+let activeProfileTab: 'overview' | 'fighters' | 'powers' = 'overview';
 
 export function showLobby(room: RoomInfo) {
   const you = me()!, c = COLLEGES[you.college];
@@ -102,6 +295,8 @@ export function showLobby(room: RoomInfo) {
         <button id="leave" class="btn ghost">${ICON.back}Leave</button>
         ${offline ? '' : `<button id="copy" class="roomcode" title="Copy the invite link"><small>Room code</small><b>${esc(room.code)}</b>${ICON.copy}</button>`}
         <p class="count"><b>${players}</b> ${players === 1 ? 'player' : 'players'}${spare ? ` <i></i> <b>${spare}</b> ${room.bots ? (spare === 1 ? 'bot' : 'bots') : 'open'}` : ''}</p>
+        <button id="profile" class="btn ghost">${ICON_PROFILE}Career</button>
+        <button id="powers" class="btn ghost">${ICON_POWERS}Power-Ups</button>
         ${offline ? '' : `<button id="chat" class="btn ghost">${ICON.chat}Chat</button>`}
         <button id="help" class="btn ghost">${ICON.help}How to play</button>
       </header>
@@ -182,6 +377,8 @@ export function showLobby(room: RoomInfo) {
     if (!navigator.clipboard) { toast(`Room code: ${room.code}`); return; }
     navigator.clipboard.writeText(link).then(() => toast('Invite link copied.'), () => toast(`Room code: ${room.code}`));
   });
+  onTap('#profile', () => openProfile('overview'));
+  onTap('#powers', () => openProfile('powers'));
   onTap('#chat', openChat);
   onTap('#help', openHelp);
   onTap('#start', () => socket.emit('start'));
@@ -212,6 +409,7 @@ export function showLobby(room: RoomInfo) {
   // The lobby re-renders whenever anyone changes something; keep an open drawer open.
   if (drawerOpen === 'chat') openChat();
   if (drawerOpen === 'help') openHelp();
+  if (drawerOpen === 'profile') openProfile(activeProfileTab);
 }
 const WEAPON_NOTE: Record<College['shot'], string> = {
   rapid: 'Two quick bolts per shot',
@@ -224,13 +422,13 @@ const WEAPON_NOTE: Record<College['shot'], string> = {
 };
 
 // ---------------------------------------------------------------- drawers
-function drawer(kind: string, title: string, body: string) {
+function drawer(kind: string, title: string, body: string, panelClass = '') {
   // Outside #ui on purpose, so lobby re-renders do not wipe half-typed chat.
   $('#drawer')?.remove();
   const el = document.createElement('div');
   el.id = 'drawer';
   el.dataset.kind = kind;
-  el.innerHTML = `<div class="panel" role="dialog" aria-label="${title}"><header><h2>${title}</h2><button class="btn ghost" id="closeDrawer">Close</button></header>${body}</div>`;
+  el.innerHTML = `<div class="panel${panelClass ? ` ${panelClass}` : ''}" role="dialog" aria-label="${title}"><header><h2>${title}</h2><button class="btn ghost" id="closeDrawer">Close</button></header>${body}</div>`;
   $('#stage').append(el);
   el.onclick = (e) => { if (e.target === el) closeDrawer(); };
   onTap('#closeDrawer', closeDrawer);
@@ -277,6 +475,148 @@ export function openHelp() {
       <tr><td>Dash</td><td>Dash button</td><td>Shift</td></tr>
       <tr><td>Special issue</td><td>Special button at 100%</td><td>E</td></tr>
     </table>`);
+}
+
+function parseFighterId(id: string) {
+  const female = id.endsWith('-f');
+  const code = id.slice(0, -2).toUpperCase();
+  const col = COLLEGES.find((c) => c.id === code) ?? COLLEGES[0];
+  return { col, female };
+}
+
+export function openProfile(initialTab: 'overview' | 'fighters' | 'powers' = 'overview'): void {
+  activeProfileTab = initialTab;
+  const s = loadStats();
+  const totalFighters = COLLEGES.length * 2;
+  const playedCount = charactersPlayedCount(s);
+  const winRate = s.matches > 0 ? Math.round((s.wins / s.matches) * 100) : 0;
+  const kd = s.deaths > 0 ? (s.kos / s.deaths).toFixed(2) : s.kos > 0 ? `${s.kos}.00` : '0.00';
+  const fav = favoriteFighter(s);
+
+  const overviewHtml = () => {
+    let favHtml = `<div class="fav-card empty">
+      <div class="fav-info"><small>FAVORITE CHARACTER</small><b>No matches recorded yet</b><p>Play a campus battle to build your Press Dossier.</p></div>
+    </div>`;
+    if (fav) {
+      const { col, female } = parseFighterId(fav.id);
+      favHtml = `<div class="fav-card" style="${vars(col)}">
+        <img class="fav-face" src="${portrait(fav.id)}" alt="" />
+        <div class="fav-info">
+          <small>FAVORITE CHARACTER</small>
+          <div class="fav-title"><img src="${crest(col)}" alt="" /><b>${col.id} · ${esc(col.role)}</b><span>${female ? 'Female' : 'Male'}</span></div>
+          <p>${fav.rec.matches} ${fav.rec.matches === 1 ? 'match' : 'matches'} · ${fav.rec.wins}W · ${fav.rec.kos} KOs · ${formatPlayTime(fav.rec.playSeconds)}</p>
+        </div>
+      </div>`;
+    }
+    return `
+      <div class="dos-overview">
+        <div class="dos-grid">
+          <div class="dstat hi"><small>Time Played</small><b>${formatPlayTime(s.playSeconds)}</b><span>Campus hours</span></div>
+          <div class="dstat hi"><small>Characters Played</small><b>${playedCount} / ${totalFighters}</b><span>${Math.round((playedCount / totalFighters) * 100)}% roster</span></div>
+          <div class="dstat"><small>Matches &amp; Win Rate</small><b>${s.matches}</b><span>${winRate}% WR · ${s.wins}W · ${s.top3} Top 3</span></div>
+          <div class="dstat"><small>Total KOs</small><b>${s.kos}</b><span>Rivals knocked out</span></div>
+          <div class="dstat"><small>Deaths &amp; K/D</small><b>${s.deaths}</b><span>K/D ${kd}</span></div>
+          <div class="dstat"><small>Best Kill Streak</small><b>${s.bestStreak}</b><span>Peak rampage</span></div>
+          <div class="dstat"><small>Scoops Published</small><b>${s.pubs}</b><span>Front-page stories</span></div>
+          <div class="dstat"><small>Power-Ups Grabbed</small><b>${s.powers}</b><span>Campus boosts</span></div>
+          <div class="dstat"><small>Highest Score</small><b>${s.bestScore}</b><span>Personal best</span></div>
+        </div>
+        <div class="dos-foot">
+          ${favHtml}
+          <button type="button" id="resetStatsBtn" class="btn ghost danger-btn">Reset Stats</button>
+        </div>
+      </div>`;
+  };
+
+  const fightersHtml = () => {
+    const cards: string[] = [];
+    for (const col of COLLEGES) {
+      for (const female of [false, true]) {
+        const fid = fighterId(col.id, female);
+        const rec = s.byFighter[fid];
+        const played = !!rec && (rec.matches > 0 || rec.playSeconds >= 5);
+        cards.push(`
+          <article class="fcard ${played ? 'played' : 'unplayed'}" style="${vars(col)}">
+            <div class="fcard-top">
+              <img class="fcard-face" src="${portrait(fid)}" alt="" />
+              <img class="fcard-crest" src="${crest(col)}" alt="" />
+              <span class="fcard-badge">${played ? 'PLAYED' : 'NEW'}</span>
+            </div>
+            <div class="fcard-body">
+              <div class="fcard-name"><strong>${col.id}</strong><span>${female ? 'Female' : 'Male'}</span></div>
+              <div class="fcard-nums">
+                <span>${rec?.matches ?? 0}M · ${rec?.wins ?? 0}W</span>
+                <span>${rec?.kos ?? 0} KO · ${formatPlayTime(rec?.playSeconds ?? 0)}</span>
+              </div>
+            </div>
+          </article>`);
+      }
+    }
+    return `<div class="dos-fighters">${cards.join('')}</div>`;
+  };
+
+  const powersHtml = () => `
+    <div class="dos-powers">
+      ${POWER_KINDS.map((kind) => {
+        const p = POWERS[kind];
+        return `<article class="pcard" style="--p-c:${p.color};--p-g:${p.glow}">
+          <div class="pcard-ico" aria-hidden="true">${p.icon}</div>
+          <div class="pcard-info">
+            <div class="pcard-head">
+              <b>${esc(p.name)}</b>
+              <span class="pcard-short">${esc(p.short)}</span>
+              <em class="pcard-dur">${p.duration > 0 ? `${p.duration}s` : 'Instant'}</em>
+            </div>
+            <p>${esc(p.desc)}</p>
+          </div>
+        </article>`;
+      }).join('')}
+    </div>`;
+
+  const body = `
+    <nav class="dos-tabs" role="tablist" aria-label="Press Dossier sections">
+      <button type="button" role="tab" data-tab="overview" class="${initialTab === 'overview' ? 'on' : ''}" aria-selected="${initialTab === 'overview'}">Overview</button>
+      <button type="button" role="tab" data-tab="fighters" class="${initialTab === 'fighters' ? 'on' : ''}" aria-selected="${initialTab === 'fighters'}">14 Fighters (${playedCount}/${totalFighters})</button>
+      <button type="button" role="tab" data-tab="powers" class="${initialTab === 'powers' ? 'on' : ''}" aria-selected="${initialTab === 'powers'}">Power-Ups</button>
+    </nav>
+    <div class="dos-body">
+      ${initialTab === 'overview' ? overviewHtml() : initialTab === 'fighters' ? fightersHtml() : powersHtml()}
+    </div>`;
+
+  drawer('profile', 'Press Dossier', body, 'dossier');
+  const root = $('#drawer');
+  root.querySelectorAll<HTMLButtonElement>('.dos-tabs button').forEach((btn) => {
+    btn.onclick = () => {
+      sfx.tap();
+      const tab = btn.dataset.tab as 'overview' | 'fighters' | 'powers';
+      if (tab && tab !== activeProfileTab) openProfile(tab);
+    };
+  });
+
+  const resetBtn = $<HTMLButtonElement>('#resetStatsBtn', root);
+  if (resetBtn) {
+    let armed = false;
+    let armTimer = 0;
+    resetBtn.onclick = () => {
+      sfx.tap();
+      if (!armed) {
+        armed = true;
+        resetBtn.textContent = 'Confirm Reset?';
+        resetBtn.classList.add('armed');
+        armTimer = window.setTimeout(() => {
+          armed = false;
+          resetBtn.textContent = 'Reset Stats';
+          resetBtn.classList.remove('armed');
+        }, 4000);
+        return;
+      }
+      clearTimeout(armTimer);
+      resetStats();
+      refreshCareerStrip();
+      toast('Career stats reset.');
+      openProfile('overview');
+    };
+  }
 }
 
 // ---------------------------------------------------------------- podium

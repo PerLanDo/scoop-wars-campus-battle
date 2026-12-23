@@ -49,6 +49,10 @@ export function botCommand(f: Fighter, sim: GameSimulation, rand: () => number):
       const d = Math.hypot(s.x - f.x, s.z - f.z);
       if (d < best) { best = d; goal = s; }
     }
+    for (const p of sim.powers) {
+      const d = Math.hypot(p.x - f.x, p.z - f.z);
+      if (d < 9.5 && d < best * 0.9) { best = d; goal = p; }
+    }
     // Chasing a rival who carries a Scoop beats walking to a far-off one.
     if (enemy?.carry && best > 6) goal = enemy;
   }

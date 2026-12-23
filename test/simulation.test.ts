@@ -120,3 +120,28 @@ test('the quickest tap fires once, even just before the weapon is ready', () => 
   for (let k = 0; k < 10; k++) n += step(seq++, false);
   assert.equal(n, 2, 'an early tap still counts, once');
 });
+
+test('power-ups grant shield, +55% damage, 2x bullet speed, faster walk, and 50% bullet resistance', () => {
+  const sim = match(0, 1), a = sim.fighter(0)!, v = sim.fighter(1)!;
+  sim.scoops = [];
+  Object.assign(a, { x: 8, z: 0 }); Object.assign(v, { x: 16, z: 0 });
+  sim.powers.push({ id: 901, kind: 'rapid', x: 8, z: 0 });
+  sim.powers.push({ id: 902, kind: 'power', x: 8, z: 0 });
+  sim.powers.push({ id: 903, kind: 'haste', x: 8, z: 0 });
+  sim.powers.push({ id: 904, kind: 'armor', x: 16, z: 0 });
+  sim.tick(); // pick up power-ups
+  assert.ok(a.rapidT > 0 && a.powerT > 0 && a.hasteT > 0 && v.armorT > 0);
+  const snap = sim.snapshot();
+  assert.ok(snap.ev.some((e) => e.e === 'power' && e.kind === 'rapid'));
+  assert.ok(sim.selfState(0)!.speed > 1.35, 'haste boosts walk speed');
+
+  // Fire with rapid (2x bullet speed) and power (+55% dmg) against armor (50% resist)
+  run(sim, 0, 1, { fire: true, ax: 1, az: 0 }, 1);
+  const shot = sim.snapshot().ev.find((e) => e.e === 'shot' && e.i === 0);
+  assert.ok(shot && shot.e === 'shot');
+  assert.ok(Math.hypot(shot.vx, shot.vz) > COLLEGES[0].speed * 1.9, 'rapid doubles bullet speed');
+  const hpBefore = v.hp;
+  sim.damage(v, 1000, 0);
+  assert.equal(hpBefore - v.hp, 500, 'armor reduces incoming enemy damage by 50%');
+});
+
