@@ -13,8 +13,8 @@
 
 | | State on December 23 |
 | :--- | :--- |
-| **Live site and `main`** | Everything through section 0f (6 arena power-ups, boot & match-start loading screens, Press Dossier persistent career stats, final-10s intense BGM, and `"PRESS DEADLINE!"` finish climax) |
-| **On the working branch only** | Section 0g: Comprehensive **Settings** (Audio BGM/SFX mixer, Graphics quality & motion/shake toggles, Controls auto-aim/size/left-handed/haptics/name) + **Campus Leaderboard** (live `/api/leaderboard` global Top Reporters & 7-College Territory War standings with offline fallback) — committed with `[skip render]`, awaiting user approval to deploy live |
+| **Live site and `main`** | Everything through section 0g (In-Game Settings with Audio/Graphics/Controls + live Campus Leaderboard with Top Reporters & 7-College War) |
+| **On the working branch only** | None — synced with `main` and live on `https://scoop-wars.onrender.com` |
 | **Checked** | Type check (`0` errors), production + Brotli build, **21/21 unit tests** (including `LeaderboardStore` recording & disk persistence), Playwright E2E verification across Settings tabs, DOM flags, persistence, Reset Defaults, in-battle Settings, live match recording, and Leaderboard tabs (`0` console/page errors) |
 | **Never checked** | Real phones: frame rate, ping, installing the APK, how the new sounds/BGM feel on speakers. This machine has no graphics card or phone, and no one has listened to the Web Audio output on a real device |
 
@@ -127,7 +127,7 @@ All 14 are sculpted from their own design sheets, within budget (battle ~8.3k–
 
 ---
 
-## 0g. In-Game Settings & Campus Leaderboard (December 23, on branch with `[skip render]`)
+## 0g. In-Game Settings & Campus Leaderboard (December 23, approved and live)
 
 * **Comprehensive In-Game Settings (`client/src/settings.ts`, `audio.ts`, `Engine.ts`, `Input.ts`, `Battle.ts`, `hud.ts`, `screens.ts`, `style.css`):**
   * Persisted in `localStorage` (`scoop_wars_settings_v1`) and accessible from **Main Menu** (`#openSettings`), **Lobby Header** (`#settings`), and **In-Battle HUD** (`.hud .cfg` gear icon).
