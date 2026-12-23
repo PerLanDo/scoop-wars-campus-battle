@@ -13,15 +13,14 @@
 
 | | State on December 22 |
 | :--- | :--- |
-| **Live site and `main`** | Everything through sections 0d & 0e (including dynamic procedural BGM, PR #4) |
-| **On the working branch only** | **Section 0f:** 6 Arena Power-Ups (`shield`, `+55% power`, `2× bullet speed`, `+42% faster walk`, `50% bullet resistance`, `ult+heal`), Boot & Match-Start Loading Screens, Persistent Career Profile ("Press Dossier"), Final-10s & `"PRESS DEADLINE!"` Finish Climax Animation, and Intense Final-10s BGM. **Waiting for user approval to deploy live** |
+| **Live site and `main`** | Everything through section 0f (6 arena power-ups, boot & match-start loading screens, Press Dossier persistent career stats, final-10s intense BGM, and `"PRESS DEADLINE!"` finish climax) |
+| **On the working branch only** | None — synced with `main` and live on `https://scoop-wars.onrender.com` |
 | **Checked** | Type check (`0` errors), production + Brotli build, **20/20 unit tests** (including power-up mechanics & binary wire size), Playwright E2E verification across Boot Loader, Main Menu Career Strip, Press Dossier tabs, Match Loader, Battle Power-Ups, Finish Climax, Podium & `localStorage` persistence (`0` console/page errors) |
 | **Never checked** | Real phones: frame rate, ping, installing the APK, how the new sounds/BGM feel on speakers. This machine has no graphics card or phone, and no one has listened to the Web Audio output on a real device |
 
 **Next steps, in order:**
-1. Get user approval on section 0f to deploy live (`git push` without `[skip render]` + merge PR into `main`).
-2. Try the live game on real phones (`https://scoop-wars.onrender.com`) and the offline APK (`dist/scoop-wars-offline.apk`) over mobile data, and report the fps, ping, and audio feel. Fix anything that shows up.
-3. Record the demo video on the **website** (the offline app has no multiplayer) and submit on MOLE before December 31, 11:59 PM PHT.
+1. Try the live game on real phones (`https://scoop-wars.onrender.com`) and the offline APK (`dist/scoop-wars-offline.apk`) over mobile data, and report the fps, ping, and audio feel. Fix anything that shows up.
+2. Record the demo video on the **website** (the offline app has no multiplayer) and submit on MOLE before December 31, 11:59 PM PHT.
 
 **Rules while working:**
 - Put `[skip render]` in every commit message until the user approves going live. Any push to this branch without it redeploys the live game and ends running matches. Merging to `main` does not redeploy.
@@ -105,7 +104,7 @@ All 14 are sculpted from their own design sheets, within budget (battle ~8.3k–
 
 ---
 
-## 0f. Arena Power-Ups, Loading Screens, Saved Career Data & Finish Climax (December 22, NOT on the live site, waiting for approval)
+## 0f. Arena Power-Ups, Loading Screens, Saved Career Data & Finish Climax (December 22, approved and live)
 
 * **6 Arena Power-Up Orbs (`shared/powers.ts`, `shared/protocol.ts`, `shared/wire.ts`, `server/GameSimulation.ts`, `server/bot.ts`):**
   * Up to 4 glowing 3D power-up crystals (`PowerView` in `Entities.ts`) spawn around the mid-outer campus ring (`r = 16.5..24`) and appear as colored diamond gems on the minimap:
