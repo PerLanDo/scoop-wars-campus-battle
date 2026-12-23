@@ -2,7 +2,7 @@
 
 > **Last Updated:** December 22, 2026 (PHT)  
 > **Repository:** `PerLanDo/scoop-wars-campus-battle`  
-> **Working branch:** `claude/nifty-lamport-s8a36b` (merged into `main` up to PR #2; the commits after it wait for approval, see section 0)  
+> **Working branch:** `claude/nifty-lamport-s8a36b` (merged into `main` up to PR #6; see section 0 for what waits for approval)  
 > **Live game:** https://scoop-wars.onrender.com, running the latest commit on the working branch without `[skip render]`  
 > **Live Prototype Preview (GitHub Pages):** https://perlando.github.io/scoop-wars-campus-battle/  
 > **Official Final Assets (Google Drive):** https://drive.google.com/drive/folders/1aJ8xyExAKhk53S8CKyOqRX6jRXua14WU *(all 31 finalized PNG/JPG assets synced to `assets/`)*
@@ -14,8 +14,8 @@
 | | State on December 23 |
 | :--- | :--- |
 | **Live site and `main`** | Everything through section 0g (In-Game Settings with Audio/Graphics/Controls + live Campus Leaderboard with Top Reporters & 7-College War) |
-| **On the working branch only** | None — synced with `main` and live on `https://scoop-wars.onrender.com` |
-| **Checked** | Type check (`0` errors), production + Brotli build, **21/21 unit tests** (including `LeaderboardStore` recording & disk persistence), Playwright E2E verification across Settings tabs, DOM flags, persistence, Reset Defaults, in-battle Settings, live match recording, and Leaderboard tabs (`0` console/page errors) |
+| **On the working branch only** | Final review fixes, section 0h. **Waiting for the user's OK to go live** |
+| **Checked** | Type check (`0` errors), production + Brotli build, **22/22 unit tests** (including `LeaderboardStore` recording & disk persistence), Playwright E2E verification across Settings tabs, DOM flags, persistence, Reset Defaults, in-battle Settings, live match recording, and Leaderboard tabs (`0` console/page errors) |
 | **Never checked** | Real phones: frame rate, ping, installing the APK, how the new sounds/BGM feel on speakers. This machine has no graphics card or phone, and no one has listened to the Web Audio output on a real device |
 
 **Next steps, in order:**
@@ -30,7 +30,7 @@
 
 ---
 
-## 0a. Sculpted Fighters (approved and live; ear/neck refinement on branch)
+## 0a. Sculpted Fighters (approved and live)
 
 All 14 are sculpted from their own design sheets, within budget (battle ~8.3k–10.8k triangles, close-up 39.5k–56.9k, vertices 27k–40.9k < 65,535). `?painted` on the website shows the old ones. To change one, read `docs/SCULPTING.md` section 0 and `docs/SCULPT_BRIEF.md`; section 8 there describes going back.
 
@@ -141,6 +141,17 @@ All 14 are sculpted from their own design sheets, within budget (battle ~8.3k–
 
 ---
 
+## 0h. Final Review (December 24 PHT, NOT on the live site, waiting for the user)
+
+* **Last 10 seconds:** the red glow covered the whole phone screen; it now stays at the edges.
+* **Phone lobby:** labels covered the fighter's head and legs. The callout is now two short lines, and the results buttons stay on one line.
+* **Leaderboard:** Render's free disk is wiped whenever the server sleeps or restarts, so `data/leaderboard.json` does **not** last there. The page now says so, and shows the player's own record while the server has none. A lasting board needs a paid disk or an outside database. Scores built on the device use the real points (100 and 25), and the server keeps at most 200 names.
+* **Rejoining** mid-match no longer announces a false "First Blood".
+* **Speed:** sections 0e to 0g cost nothing measurable: about 1 ms of game code a frame and 46 draw calls, same as before them. A tap still shows its shot in the next frame.
+* **Test scripts** must wait for `.loader` to disappear before clicking `#enter`.
+
+---
+
 ## 1. Project Context & Non-Negotiable Course Requirements
 
 This project is the final requirement for **ITE 183 — Web Systems and Technologies (Requirement 1: Lab 4 — In-Browser Graphics & Multiplayer Loop)** at **MSU-IIT**.
@@ -195,8 +206,8 @@ This project is the final requirement for **ITE 183 — Web Systems and Technolo
 - [x] **Look, lobby and loading update:** live, see section 0b.
 - [x] **Card art:** 14 Gemini pictures from the user, see `docs/CARD_ART.md`.
 - [x] **Slow-network update:** live, see section 0c.
-- [x] **Merged to `main`** on December 22 (PR #1 and PR #2).
-- [ ] **Put instant shooting live and merge it.** Waiting for the user, see section 0d.
+- [x] **Merged to `main`** on December 22 (up to PR #6 on December 23).
+- [ ] **Put the final review fixes live and merge them.** Waiting for the user, see section 0h.
 - [ ] **Try the offline Android app on a real phone.** The APK is built and signed but was never installed.
 - [ ] **Switch the Render service's branch to `main`.** It still deploys from `claude/nifty-lamport-s8a36b`.
 - [ ] **Playtest on real phones over mobile data.** Only emulated phones have been tested; frame rate and latency on real hardware are unknown.

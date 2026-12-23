@@ -84,19 +84,17 @@ input { font: inherit; user-select: text; -webkit-user-select: text; }
 .hero:not(.loading) .wait::before { animation: none; }
 .loading .wait { opacity: 1; transition: opacity .2s .15s; }
 @keyframes spin { to { transform: rotate(1turn); } }
-.drag-hint { position: absolute; top: 2px; left: 50%; transform: translateX(-50%); z-index: 3; pointer-events: none; padding: 3px 11px; border-radius: 999px; background: #050c1ab8; border: 1px solid #ffffff2b; color: #dbe7f7; font-size: 13px; font-weight: 700; letter-spacing: .5px; white-space: nowrap; transition: opacity .45s ease, transform .45s ease; }
-.drag-hint.faded { opacity: 0; transform: translateX(-50%) translateY(-6px); }
-.hero-callout { position: absolute; left: 68px; right: 68px; bottom: 0; z-index: 3; pointer-events: none; padding: 5px 10px 6px; border-radius: 8px; background: linear-gradient(135deg, #061226e8, color-mix(in srgb, var(--c) 32%, #050c1ae8)); border: 1px solid color-mix(in srgb, var(--trim) 55%, #ffffff22); border-left: 3px solid var(--trim); box-shadow: 0 6px 18px #0008, 0 0 14px color-mix(in srgb, var(--glow) 35%, transparent); overflow: hidden; }
+.drag-hint { margin-top: 2px; color: #dbe7f7; font-size: 13px; text-align: center; white-space: nowrap; }
+.drag-hint.faded { display: none; }
+.hero-callout { position: absolute; left: 68px; right: 68px; bottom: 0; z-index: 3; pointer-events: none; padding: 3px 8px 4px; border-radius: 8px; background: linear-gradient(135deg, #061226e8, color-mix(in srgb, var(--c) 32%, #050c1ae8)); border: 1px solid color-mix(in srgb, var(--trim) 55%, #ffffff22); border-left: 3px solid var(--trim); box-shadow: 0 6px 18px #0008, 0 0 14px color-mix(in srgb, var(--glow) 35%, transparent); overflow: hidden; }
 .hero-callout::after { content: ''; position: absolute; inset: 0; background: linear-gradient(110deg, transparent 25%, #ffffff2e 50%, transparent 75%); transform: translateX(-120%); pointer-events: none; }
 .hero-callout.enter { animation: heroCalloutIn .34s cubic-bezier(.16, 1.15, .3, 1); }
 .hero-callout.enter::after { animation: heroSheen .55s ease-out .08s; }
 @keyframes heroCalloutIn { from { opacity: 0; transform: translateY(14px) scale(.94); } to { opacity: 1; transform: translateY(0) scale(1); } }
 @keyframes heroSheen { from { transform: translateX(-120%); } to { transform: translateX(130%); } }
-.hc-top { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.hc-top { display: flex; align-items: center; justify-content: center; gap: 6px; min-width: 0; }
 .hc-code { flex: none; padding: 1px 6px; border-radius: 4px; background: var(--c); border: 1px solid var(--trim); color: #fff; font-size: 13px; font-weight: 800; letter-spacing: .6px; line-height: 1.15; }
 .hc-pub { font-size: 15px; font-weight: 800; color: #fff; text-transform: uppercase; letter-spacing: .4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.hc-role { margin-top: 2px; font-size: 13px; color: #c9d6e6; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.hc-ult { margin-top: 1px; font-size: 13px; font-weight: 700; color: #ffd54a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .who { position: absolute; inset: auto 0 0; z-index: 4; display: flex; justify-content: space-between; pointer-events: none; }
 .who button { pointer-events: auto; width: 62px; padding: 0 0 5px; font: 700 15px/1 'Barlow Condensed'; color: #c9d6e6; background: #0a1930e0; border: 2px solid #ffffff2e; border-radius: 10px; overflow: hidden; cursor: pointer; }
 .who img { display: block; width: 58px; height: 50px; margin-bottom: 4px; object-fit: cover; object-position: 50% 30%; background: #ffffff14; }
@@ -741,12 +739,12 @@ a.btn { display: grid; place-items: center; text-decoration: none; }
 /* ---------------------------------------------------------------- final 10s & finish climax */
 #finalVignette {
   position: absolute; inset: 0; z-index: 18; pointer-events: none; opacity: 0;
-  background: radial-gradient(ellipse at 50% 50%, #0000 46%, #7f1d1d44 82%, #f59e0b88 100%);
-  box-shadow: inset 0 0 90px 16px #dc2626aa;
+  background: radial-gradient(ellipse at 50% 50%, #0000 66%, #7f1d1d33 88%, #dc262666 100%);
+  box-shadow: inset 0 0 26px 3px #dc2626aa;
   transition: opacity .35s ease;
 }
 #finalVignette.climax { opacity: 1; animation: climaxPulse 1s ease-in-out infinite; }
-@keyframes climaxPulse { 50% { opacity: .55; box-shadow: inset 0 0 115px 24px #f59e0bcc; } }
+@keyframes climaxPulse { 50% { opacity: .55; box-shadow: inset 0 0 34px 5px #f59e0bcc; } }
 
 #finalCount {
   position: absolute; left: 50%; top: 44%; z-index: 23; pointer-events: none;
@@ -1137,7 +1135,6 @@ html.left-hand[data-ctrl-size="large"] #stick { transform-origin: right bottom; 
   .podium-title { font-size: 34px; }
   .podium-badge { width: 40px; height: 40px; }
   .podium-badge img { height: 28px; }
-  .hero-callout { padding: 4px 8px; }
   .hc-pub { font-size: 14px; }
   .loader-logo { width: 250px; }
   .loader-crest { width: 72px; height: 72px; }
@@ -1182,3 +1179,5 @@ html.left-hand[data-ctrl-size="large"] #stick { transform-origin: right bottom; 
   #mlbbAnnounce.out { opacity: 0; }
   #finishSplash.on { opacity: 1; }
 }
+/* results buttons stay on one line */
+.podium .row .btn { white-space: nowrap; padding: 0 12px; }

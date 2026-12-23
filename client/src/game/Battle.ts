@@ -248,7 +248,7 @@ export class Battle {
         this.started = true;
         this.matchStartedAt = performance.now();
         // Someone rejoining mid-match should not be told it just began.
-        if (this.lastBeep !== 99) { sfx.beep(true); this.hud.banner('Go!', '', 900); } else this.hud.clearBanner();
+        if (this.lastBeep !== 99) { sfx.beep(true); this.hud.banner('Go!', '', 900); } else { this.hud.clearBanner(); this.firstBlood = true; }
       }
       if (s.left <= 0.15) {
         this.hud.setFinalSeconds(0);

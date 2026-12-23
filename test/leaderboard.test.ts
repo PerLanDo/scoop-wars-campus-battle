@@ -61,3 +61,11 @@ test('LeaderboardStore records human players, tracks all 7 colleges, and persist
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('the board stays bounded however many names are used, keeping recent players', () => {
+  const store = new LeaderboardStore(null);
+  for (let k = 0; k < 230; k++) store.recordMatch(new GameSimulation([{ college: 0, name: `P${k}`, bot: false }]));
+  const held = (store as unknown as { players: Map<string, unknown> }).players;
+  assert.equal(held.size, 200);
+  assert.ok(held.has('p229'));
+});

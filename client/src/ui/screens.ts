@@ -216,7 +216,7 @@ function careerStripHtml() {
       <div><small>Chars</small><b>${played}/${COLLEGES.length * 2}</b></div>
     </div>
     <div class="cs-actions">
-      <button type="button" id="openCareer" class="btn career-btn">${ICON_PROFILE}Career &amp; Power-Ups</button>
+      <button type="button" id="openCareer" class="btn career-btn">${ICON_PROFILE}Career</button>
       <button type="button" id="openLeaderboard" class="btn gold lb-btn">${ICON.trophy}Leaderboard</button>
       <button type="button" id="openSettings" class="btn ghost">${ICON.gear}Settings</button>
     </div>`;
@@ -322,11 +322,9 @@ export function showLobby(room: RoomInfo) {
           <div class="skill"><span>${ICON.special}</span><div><b>${c.ultName}</b>${c.ultDesc}</div></div>
         </div>
         <div class="hero" role="img" aria-label="${c.id} ${c.role}"><i></i><p class="wait">Loading fighter</p>
-          <div class="drag-hint${heroDragged ? ' faded' : ''}" aria-hidden="true">↻ Drag to rotate 360°</div>
           <div class="hero-callout${collegeChanged ? ' enter' : ''}">
             <div class="hc-top"><span class="hc-code">${c.id}</span><b class="hc-pub">${esc(c.pub)}</b></div>
-            <p class="hc-role">${esc(c.role)} · ${esc(c.weapon)}</p>
-            <p class="hc-ult">★ ${esc(c.ultName)}</p>
+            <p class="drag-hint${heroDragged ? ' faded' : ''}" aria-hidden="true">↻ Drag to rotate</p>
           </div>
           <div class="who" role="group" aria-label="Character">
             ${[false, true].map((f) => `<button data-f="${f ? 1 : ''}" class="${f === you.female ? 'on' : ''}" aria-pressed="${f === you.female}" ${you.ready ? 'disabled' : ''}><img src="${face(you.college, f)}" alt="" />${f ? 'Female' : 'Male'}</button>`).join('')}
@@ -905,7 +903,7 @@ export function openLeaderboard(initialTab?: LeaderboardTab): void {
 
     const isLive = data.source === 'live';
     statusEl.className = `lb-status ${isLive ? 'live' : 'local'}`;
-    statusEl.innerHTML = `<i class="dot"></i><span>${isLive ? 'LIVE SERVER' : 'LOCAL / OFFLINE'} · ${data.totalMatches} ${data.totalMatches === 1 ? 'match' : 'matches'} recorded</span>`;
+    statusEl.innerHTML = `<i class="dot"></i><span>${isLive ? 'EVERYONE' : 'THIS DEVICE'} · ${data.totalMatches} ${data.totalMatches === 1 ? 'match' : 'matches'}${isLive ? ' since the server last started' : ''}</span>`;
 
     const myName = (net.name || 'Student').trim().toLowerCase();
 
@@ -1091,7 +1089,7 @@ export function showPodium(standings: FighterSnap[], room: RoomInfo) {
         ${[1, 0, 2].map((k) => (standings[k] ? `<figure class="p${k + 1}" style="${vars(COLLEGES[standings[k].i])}"><figcaption>${k + 1}<small>${COLLEGES[standings[k].i].id}</small></figcaption></figure>` : '')).join('')}
       </div>
       <div class="row">
-        <button id="quit" class="btn ghost">${offline ? 'Main menu' : 'Leave room'}</button>
+        <button id="quit" class="btn ghost">${offline ? 'Main menu' : 'Leave'}</button>
         <button id="podiumLb" class="btn ghost">${ICON.trophy}Leaderboard</button>
         ${you?.host ? '<button id="again" class="btn gold">Back to lobby</button>' : '<p>Waiting for the host to return to the lobby</p>'}
       </div>
