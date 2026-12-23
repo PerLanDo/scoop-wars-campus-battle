@@ -8,7 +8,7 @@ import { net } from '../net';
 import { stage } from '../stage';
 import { $, asset, esc, fighterId, isTouch, offline, portrait } from '../util';
 import { ICON } from './icons';
-import { muteButton } from './screens';
+import { muteButton, openSettings } from './screens';
 
 const crest = (i: number) => asset(`crest-${COLLEGES[i].id.toLowerCase()}`);
 const TIER_PRIO: Record<string, number> = { first: 2, double: 2, triple: 3, shutdown: 4, rampage: 5 };
@@ -44,7 +44,7 @@ export class HUD {
       <div class="me"><img alt="" /><div><b class="nm"></b><div class="bar hp"><i></i><span></span></div><div class="bar ult"><i></i></div></div></div>
       <div class="buffs" aria-live="polite"></div>
       <div class="clock">2:00</div><ol class="board"></ol>
-      <div class="side"><canvas width="236" height="236"></canvas><div class="meta"><span class="perf"></span><button class="snd"></button></div></div>
+      <div class="side"><canvas width="236" height="236"></canvas><div class="meta"><span class="perf"></span><button class="snd"></button><button class="cfg" title="Settings" aria-label="Settings">${ICON.gear}</button></div></div>
       <div class="feed"></div>
       <div id="mlbbAnnounce" aria-live="polite"></div>
       <div class="banner"><b></b><span></span></div>
@@ -60,6 +60,12 @@ export class HUD {
     $('#ui').replaceChildren(this.root);
     this.map = $<HTMLCanvasElement>('.side canvas', this.root).getContext('2d')!;
     muteButton($('.snd', this.root));
+    const cfg = $('.cfg', this.root);
+    cfg.addEventListener('pointerdown', (e) => e.stopPropagation());
+    cfg.addEventListener('click', (e) => {
+      e.stopPropagation();
+      openSettings();
+    });
   }
 
   private q<T extends HTMLElement = HTMLElement>(s: string) { return $<T>(s, this.root); }

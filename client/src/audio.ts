@@ -1,38 +1,52 @@
 import type { PowerKind } from '../../shared/powers';
+import { getSettings, onSettingsChange } from './settings';
 
 /** Small procedural sound kit: no audio files to download. */
 const BGM_LEVEL = 0.24;
 let ctx: AudioContext | null = null;
 let out: GainNode;
+let sfxGain: GainNode;
 let bgmGain: GainNode;
 let noise: AudioBuffer;
 let muted = false;
 try { muted = localStorage.getItem('muted') === '1'; } catch { /* storage blocked */ }
 
+function applyVolumes() {
+  if (!ctx) return;
+  const s = getSettings();
+  out.gain.value = muted ? 0 : 0.35;
+  if (sfxGain) sfxGain.gain.setTargetAtTime(muted ? 0 : s.sfxVol / 100, ctx.currentTime, 0.03);
+  if (bgmGain) bgmGain.gain.setTargetAtTime(muted ? 0 : BGM_LEVEL * (s.bgmVol / 100), ctx.currentTime, 0.04);
+}
+onSettingsChange(() => applyVolumes());
+
 export const isMuted = () => muted;
 export function setMuted(m: boolean) {
   muted = m;
   try { localStorage.setItem('muted', m ? '1' : '0'); } catch { /* storage blocked */ }
-  if (ctx) {
-    out.gain.value = m ? 0 : 0.35;
-    if (bgmGain) bgmGain.gain.setTargetAtTime(m ? 0 : BGM_LEVEL, ctx.currentTime, 0.04);
-  }
+  applyVolumes();
 }
 /** Must be called from a tap or click, or browsers keep audio locked. */
 export function unlockAudio() {
   if (ctx) {
     void ctx.resume();
+    applyVolumes();
     if (wantedMode !== 'none') startScheduler();
     return;
   }
   ctx = new AudioContext({ latencyHint: 'interactive' });
+  const s = getSettings();
   out = ctx.createGain();
   out.gain.value = muted ? 0 : 0.35;
+  sfxGain = ctx.createGain();
+  sfxGain.gain.value = muted ? 0 : s.sfxVol / 100;
   bgmGain = ctx.createGain();
-  bgmGain.gain.value = muted ? 0 : BGM_LEVEL;
+  bgmGain.gain.value = muted ? 0 : BGM_LEVEL * (s.bgmVol / 100);
   const limit = ctx.createDynamicsCompressor(); // keeps a big fight loud without crackling
+  sfxGain.connect(out);
   bgmGain.connect(out);
   out.connect(limit).connect(ctx.destination);
+  applyVolumes();
   noise = ctx.createBuffer(1, ctx.sampleRate * 1.2, ctx.sampleRate);
   const d = noise.getChannelData(0);
   for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
@@ -49,7 +63,7 @@ function env(vol: number, dur: number, delay: number) {
   const g = ctx!.createGain(), t = ctx!.currentTime + delay;
   g.gain.setValueAtTime(Math.max(0.0001, vol), t);
   g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-  g.connect(out);
+  g.connect(sfxGain);
   return { g, t };
 }
 function swellEnv(vol: number, dur: number, delay: number, attack = 0.02) {
@@ -58,7 +72,7 @@ function swellEnv(vol: number, dur: number, delay: number, attack = 0.02) {
   g.gain.setValueAtTime(0.0001, t);
   g.gain.exponentialRampToValueAtTime(Math.max(0.0002, vol), t + Math.max(0.004, atk));
   g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-  g.connect(out);
+  g.connect(sfxGain);
   return { g, t };
 }
 function tone(type: OscillatorType, from: number, to: number, dur: number, vol: number, delay = 0) {
@@ -777,7 +791,7 @@ function scheduleStep(mode: MusicMode, step: number, t: number, sd: number) {
 }
 
 function pumpMusic() {
-  if (!ctx || activeMode === 'none' || muted || document.hidden) {
+  if (!ctx || activeMode === 'none' || muted || document.hidden || getSettings().bgmVol <= 0) {
     if (ctx) nextStepAt = ctx.currentTime + 0.05;
     return;
   }
@@ -807,10 +821,14 @@ export const bgm = {
     if (mode !== 'battle') intense = false;
     if (mode === 'none') { this.stop(); return; }
     if (!ctx) return;
+    applyVolumes();
     if (activeMode !== mode && bgmGain && !muted) {
-      bgmGain.gain.cancelScheduledValues(ctx.currentTime);
-      bgmGain.gain.setValueAtTime(0.02, ctx.currentTime);
-      bgmGain.gain.setTargetAtTime(BGM_LEVEL, ctx.currentTime, 0.18);
+      const target = BGM_LEVEL * (getSettings().bgmVol / 100);
+      if (target > 0) {
+        bgmGain.gain.cancelScheduledValues(ctx.currentTime);
+        bgmGain.gain.setValueAtTime(Math.min(0.02, target), ctx.currentTime);
+        bgmGain.gain.setTargetAtTime(target, ctx.currentTime, 0.18);
+      }
     }
     startScheduler();
   },
