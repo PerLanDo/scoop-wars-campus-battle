@@ -20,6 +20,19 @@ An in-browser **WebGL2 multiplayer 3D campus territory shooter** inspired by MSU
 
 * **Center Landmark & Live Feed:** **Silahis Broadcast Tower** — spawns Golden Scoop Orbs and broadcasts live eliminations, Scoop steals, and territory lead changes.
 
+## How to play
+
+Grab a **Golden Scoop** and carry it home to **publish** it: 100 points, and your dome grows. Knocking out a rival gives 25 points and makes them drop their Scoop. Standing in your own dome heals you. The highest score when time runs out wins.
+
+| | Phone | Laptop |
+| :--- | :--- | :--- |
+| Move | Left stick | `WASD` |
+| Aim and shoot | Fire button (aims by itself) | Mouse, or `Space` to aim by itself |
+| Dash | Dash button | `Shift` |
+| Special Issue (when full) | Special button | `E` |
+
+Up to 7 players per room, with bots in the empty seats. Six power-ups appear around the campus: shield, damage, bullet speed, sprint, armor and special charge.
+
 ---
 
 ## Play it online
@@ -44,7 +57,8 @@ Phones on the same Wi-Fi can join at `http://<your-laptop-ip>:3000`. For develop
 | `npm run typecheck` | Checks types across client, server and shared code |
 | `npm run assets` | Rebuilds the small WebP art from the masters in `assets/` |
 | `python3 scripts/cut-heroes.py` | Rebuilds the 14 animated fighters from `assets/sheets/` (needs `numpy scipy opencv-python-headless`) |
-| `npm run sculpt` | Rebuilds the sculpted fighters (trial, see `docs/SCULPTING.md`) |
+| `npm run sculpt` | Rebuilds the sculpted fighters (see `docs/SCULPTING.md`) |
+| `npm run apk` | Builds the offline Android app, one player against bots (needs Java 17+ and an Android SDK in `ANDROID_HOME`) |
 | `MATCH_SECONDS=30 npm start` | Runs short matches for testing |
 
 ## How it works
@@ -61,6 +75,7 @@ flowchart LR
 * **WebGL2:** `client/src/game/` renders a Three.js scene with a custom shader for the territory domes, instanced particles, 14 jointed 3D fighters animated in code, and automatic resolution scaling for slower phones.
 * **Real-time multiplayer:** `server/` runs every match over Socket.IO WebSockets. Browsers only send inputs; the server decides movement, hits, Scoops and scores.
 * **Shared rules:** `shared/` holds the colleges, map and movement code used by both sides.
+* **Leaderboard:** the server records finished matches. On a free host the record is lost when the server sleeps or restarts.
 * **Drop-outs:** a bot takes over a disconnected player, who gets their fighter back on reconnecting.
 
 ## Deploy

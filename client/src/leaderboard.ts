@@ -8,6 +8,9 @@ function localCollegeFromFighterId(id: string): number {
   return idx >= 0 ? idx : 0;
 }
 
+/** Points per published Scoop and per knockout, as in server/GameSimulation.ts. */
+const points = (pubs: number, kos: number) => pubs * 100 + kos * 25;
+
 export function buildLocalLeaderboard(playerName: string): LeaderboardData {
   const stats = loadStats();
   const fav = favoriteFighter(stats);
@@ -20,13 +23,13 @@ export function buildLocalLeaderboard(playerName: string): LeaderboardData {
     const wins = (m?.wins ?? 0) + (f?.wins ?? 0);
     const kos = (m?.kos ?? 0) + (f?.kos ?? 0);
     const pubs = (m?.pubs ?? 0) + (f?.pubs ?? 0);
-    const score = pubs * 250 + kos * 100;
+    const score = points(pubs, kos);
     return { college: idx, wins, matches, score, kos, pubs };
   }).sort((a, b) => b.wins - a.wins || b.score - a.score || b.pubs - a.pubs);
 
   const players: PlayerLeaderboardEntry[] = [];
   if (stats.matches > 0) {
-    const estScore = Math.max(stats.bestScore, stats.pubs * 250 + stats.kos * 100);
+    const score = points(stats.pubs, stats.kos);
     players.push({
       id: (playerName || 'Student').trim().toLowerCase(),
       name: (playerName || 'Student').trim().slice(0, 14) || 'Student',
@@ -34,7 +37,7 @@ export function buildLocalLeaderboard(playerName: string): LeaderboardData {
       matches: stats.matches,
       wins: stats.wins,
       top3: stats.top3,
-      score: estScore,
+      score,
       bestScore: stats.bestScore,
       kos: stats.kos,
       deaths: stats.deaths,
@@ -65,6 +68,8 @@ export async function fetchLeaderboard(playerName: string): Promise<LeaderboardD
     if (!data || !Array.isArray(data.players) || !Array.isArray(data.colleges)) {
       throw new Error('Invalid leaderboard payload');
     }
+    // The free server forgets its board whenever it sleeps or restarts; this device's own record is better than an empty page.
+    if (!data.totalMatches && loadStats().matches) return buildLocalLeaderboard(playerName);
     return { ...data, source: 'live' };
   } catch {
     return buildLocalLeaderboard(playerName);

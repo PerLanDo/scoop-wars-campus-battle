@@ -173,6 +173,11 @@ export class LeaderboardStore {
       entry.college = favCollege;
     });
 
+    // Names are free to choose, so keep the list from growing without end: drop whoever has been away longest.
+    while (this.players.size > MAX_STORED_PLAYERS) {
+      const oldest = [...this.players.values()].reduce((a, b) => (b.updatedAt < a.updatedAt ? b : a));
+      this.players.delete(oldest.id);
+    }
     this.scheduleSave();
   }
 
