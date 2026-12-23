@@ -11,11 +11,11 @@
 
 ## 0. Start Here: Current State
 
-| | State on December 22 |
+| | State on December 23 |
 | :--- | :--- |
 | **Live site and `main`** | Everything through section 0f (6 arena power-ups, boot & match-start loading screens, Press Dossier persistent career stats, final-10s intense BGM, and `"PRESS DEADLINE!"` finish climax) |
-| **On the working branch only** | None — synced with `main` and live on `https://scoop-wars.onrender.com` |
-| **Checked** | Type check (`0` errors), production + Brotli build, **20/20 unit tests** (including power-up mechanics & binary wire size), Playwright E2E verification across Boot Loader, Main Menu Career Strip, Press Dossier tabs, Match Loader, Battle Power-Ups, Finish Climax, Podium & `localStorage` persistence (`0` console/page errors) |
+| **On the working branch only** | Section 0g: Comprehensive **Settings** (Audio BGM/SFX mixer, Graphics quality & motion/shake toggles, Controls auto-aim/size/left-handed/haptics/name) + **Campus Leaderboard** (live `/api/leaderboard` global Top Reporters & 7-College Territory War standings with offline fallback) — committed with `[skip render]`, awaiting user approval to deploy live |
+| **Checked** | Type check (`0` errors), production + Brotli build, **21/21 unit tests** (including `LeaderboardStore` recording & disk persistence), Playwright E2E verification across Settings tabs, DOM flags, persistence, Reset Defaults, in-battle Settings, live match recording, and Leaderboard tabs (`0` console/page errors) |
 | **Never checked** | Real phones: frame rate, ping, installing the APK, how the new sounds/BGM feel on speakers. This machine has no graphics card or phone, and no one has listened to the Web Audio output on a real device |
 
 **Next steps, in order:**
@@ -124,6 +124,20 @@ All 14 are sculpted from their own design sheets, within budget (battle ~8.3k–
   * Added glassmorphic **Press Pass Career Strip** on the Main Menu, **Career** & **Power-Ups** buttons in the Lobby header, and a tabbed **Press Dossier** modal (*Overview*, *14 Fighters*, *Power-Ups*).
 * **Final-10s Tension & Match-Finish Climax Animation (`Battle.ts`, `hud.ts`, `Effects.ts`, `audio.ts`, `main.ts`):**
   * Pulsing crimson/gold arena vignette (`#finalVignette.climax`), giant slam countdown numerals (`5..1`), and intense 148 BPM battle BGM (`bgm.setIntense(true)`) during the final 10 seconds, followed by a dramatic `"PRESS DEADLINE!"` full-screen finish splash (`#finishSplash`), golden `Effects.finishBurst`, and `sfx.matchFinish()` gong before revealing the Podium.
+
+---
+
+## 0g. In-Game Settings & Campus Leaderboard (December 23, on branch with `[skip render]`)
+
+* **Comprehensive In-Game Settings (`client/src/settings.ts`, `audio.ts`, `Engine.ts`, `Input.ts`, `Battle.ts`, `hud.ts`, `screens.ts`, `style.css`):**
+  * Persisted in `localStorage` (`scoop_wars_settings_v1`) and accessible from **Main Menu** (`#openSettings`), **Lobby Header** (`#settings`), and **In-Battle HUD** (`.hud .cfg` gear icon).
+  * **Audio:** Master Sound toggle (synced live with `.snd` buttons), independent **BGM Volume (0–100%)**, **SFX Volume (0–100%)**, and **Test Sound** preview button via separate `bgmGain` and `sfxGain` Web Audio nodes.
+  * **Graphics:** **Graphics Quality** (`Auto` / `High` / `Medium` / `Low`) controlling pixel ratio, shadows, campus detail, and adaptive tier; **Show FPS & Ping** (`html.hide-perf`); **Camera Shake & Recoil**; and **Reduced Flash & Motion** (`html.calm-fx`).
+  * **Controls:** **Auto-Aim Assist**, **Touch Controls Size** (`Compact` / `Normal` / `Large` via `data-ctrl-size`), **Left-Handed Layout** (`html.left-hand` swapping joystick and action cluster), **Haptic Vibration** (`navigator.vibrate` on strong hits, KOs, deaths, power-ups, ult ready), **Player Display Name**, and **Reset Defaults**.
+* **Campus Leaderboard (`shared/leaderboard.ts`, `server/Leaderboard.ts`, `server/RoomManager.ts`, `server/index.ts`, `client/src/leaderboard.ts`, `screens.ts`, `style.css`, `test/leaderboard.test.ts`):**
+  * **Authoritative Server Recording:** `RoomManager` invokes an optional `onMatchEnd(sim)` callback on podium transition (keeping `RoomManager.ts` browser-safe for `offline.ts`); `LeaderboardStore` records human player rankings and all 7 colleges' standings to `data/leaderboard.json` (gitignored) and serves `GET /api/leaderboard`.
+  * **Offline Fallback:** In offline APK mode or if unreachable, `client/src/leaderboard.ts` gracefully builds local standings from `localStorage` career data.
+  * **UI (`openLeaderboard`):** Accessible from **Main Menu** (`#openLeaderboard`), **Lobby Header** (`#leaderboard`), and **Podium Screen** (`#podiumLb`) with **Top Reporters** (Top-3 Gold/Silver/Bronze cards, sortable by Score / Wins / Elims / Best Match, highlighted `YOU` row + pinned Your Standing bar) and **7-College War** (all 7 campus publications ranked with color-coded dominance bars, Wins, Scoops, KOs, and Total Score).
 
 ---
 

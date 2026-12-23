@@ -9,6 +9,7 @@ import { Battle } from './game/Battle';
 import { Engine } from './game/Engine';
 import { onlyFighters, preloadFighters } from './game/Hero';
 import { forgetRoom, joinRoom, lastRoom, me, net, socket } from './net';
+import { applyDocumentFlags } from './settings';
 import { recordMatch } from './stats';
 import { chatLog, closeDrawer, showBootLoader, showLobby, showMatchLoader, showMenu, showPodium, showSplash } from './ui/screens';
 import { $, toast } from './util';
@@ -29,6 +30,7 @@ const nextFrame = () => new Promise<void>((r) => requestAnimationFrame(() => r()
 const wait = (ms: number) => new Promise<void>((r) => window.setTimeout(r, ms));
 
 async function boot() {
+  applyDocumentFlags();
   const loader = showBootLoader();
   loader.setProgress(15, 'Initializing 3D Engine…');
   await nextFrame();

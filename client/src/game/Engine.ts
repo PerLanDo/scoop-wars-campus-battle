@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { getSettings, onSettingsChange, type QualityMode } from '../settings';
 import { onResize, stage } from '../stage';
 import { $ } from '../util';
 import { CampusScene } from './CampusScene';
@@ -20,6 +21,7 @@ export class Engine {
   zoom = 1;
   fps = 60;
   private quality = 1;
+  private appliedQuality: QualityMode | null = null;
   private shake = 0;
   private frames: number[] = [];
   /** Resolution and frame time before the last step down, to check that it helped. */
@@ -56,6 +58,37 @@ export class Engine {
     this.renderer.shadowMap.autoUpdate = false;
     this.renderer.shadowMap.needsUpdate = true;
     onResize(() => this.resize());
+    this.applyGraphics();
+    onSettingsChange(() => this.applyGraphics());
+  }
+
+  private applyGraphics() {
+    const q = getSettings().quality;
+    if (q === this.appliedQuality) return;
+    this.appliedQuality = q;
+    switch (q) {
+      case 'high':
+        this.quality = 1;
+        this.settled = true;
+        fine.value = 1;
+        break;
+      case 'medium':
+        this.quality = 0.8;
+        this.settled = true;
+        fine.value = 1;
+        break;
+      case 'low':
+        this.quality = 0.58;
+        this.settled = true;
+        fine.value = 0;
+        break;
+      case 'auto':
+        this.settled = false;
+        this.quality = 1;
+        fine.value = 1;
+        break;
+    }
+    this.resize();
   }
 
   private resize() {
@@ -67,11 +100,16 @@ export class Engine {
     this.showcase.resize();
   }
 
-  addShake(n: number) { this.shake = Math.min(1, this.shake + n * (calm.matches ? 0.3 : 1)); }
+  addShake(n: number) {
+    const st = getSettings();
+    if (!st.cameraShake) return;
+    this.shake = Math.min(1, this.shake + n * (st.reducedMotion || calm.matches ? 0.25 : 1));
+  }
 
   /** Shoves the view for a moment, against the way a shot goes. */
   recoil(dx: number, dz: number, n: number) {
-    if (calm.matches) return;
+    const st = getSettings();
+    if (!st.cameraShake || st.reducedMotion || calm.matches) return;
     this.push.x -= dx * n; this.push.z -= dz * n;
   }
 

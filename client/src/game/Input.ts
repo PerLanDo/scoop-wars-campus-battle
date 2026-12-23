@@ -1,3 +1,4 @@
+import { getSettings } from '../settings';
 import { stage, toStage } from '../stage';
 import { $ } from '../util';
 
@@ -82,7 +83,7 @@ export class Input {
     button('#bUlt', () => { this.ultQ = true; });
   }
 
-  private press(auto: boolean) { this.tap = { auto, until: performance.now() + 350 }; }
+  private press(auto: boolean) { this.tap = { auto: auto && getSettings().autoAim, until: performance.now() + 350 }; }
   /** Call when the weapon has fired. */
   fired() { this.tap = null; }
 
@@ -93,11 +94,12 @@ export class Input {
     const d = Math.max(1, Math.hypot(x, y));
     x /= d; y /= d;
     this.mx = x; this.mz = y;
+    const autoAim = getSettings().autoAim;
     const autoFire = this.touchFire || this.keys.has('Space');
     this.fire = autoFire || this.mouseFire;
-    this.auto = autoFire || !this.mouse;
+    this.auto = autoAim && (autoFire || !this.mouse);
     if (this.tap && performance.now() > this.tap.until) this.tap = null;
-    if (this.tap && !this.fire) { this.fire = true; this.auto = this.tap.auto; }
+    if (this.tap && !this.fire) { this.fire = true; this.auto = autoAim && this.tap.auto; }
   }
   /** One-shot presses, consumed by the next command. */
   take() {

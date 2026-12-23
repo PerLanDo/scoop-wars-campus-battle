@@ -1,8 +1,11 @@
 import { COLLEGES, type College } from '../../../shared/colleges';
+import type { LeaderboardData, LeaderboardSort } from '../../../shared/leaderboard';
 import { POWERS, POWER_KINDS } from '../../../shared/powers';
 import type { FighterSnap, PlayerInfo, RoomInfo, RosterEntry } from '../../../shared/protocol';
 import { isMuted, setMuted, sfx, unlockAudio } from '../audio';
+import { fetchLeaderboard, sortLeaderboardPlayers } from '../leaderboard';
 import { createRoom, joinRoom, leaveRoom, me, net, socket } from '../net';
+import { getSettings, resetSettings, updateSettings, type ControlSize, type QualityMode } from '../settings';
 import { goFullscreen } from '../stage';
 import { charactersPlayedCount, favoriteFighter, formatPlayTime, loadStats, resetStats } from '../stats';
 import { $, asset, esc, fighterId, hasCard, isTouch, offline, portrait, toast } from '../util';
@@ -212,7 +215,11 @@ function careerStripHtml() {
       <div><small>Wins</small><b>${s.wins}</b></div>
       <div><small>Chars</small><b>${played}/${COLLEGES.length * 2}</b></div>
     </div>
-    <button type="button" id="openCareer" class="btn career-btn">${ICON_PROFILE}Career &amp; Power-Ups</button>`;
+    <div class="cs-actions">
+      <button type="button" id="openCareer" class="btn career-btn">${ICON_PROFILE}Career &amp; Power-Ups</button>
+      <button type="button" id="openLeaderboard" class="btn gold lb-btn">${ICON.trophy}Leaderboard</button>
+      <button type="button" id="openSettings" class="btn ghost">${ICON.gear}Settings</button>
+    </div>`;
 }
 
 function refreshCareerStrip() {
@@ -220,6 +227,8 @@ function refreshCareerStrip() {
   if (!strip) return;
   strip.innerHTML = careerStripHtml();
   onTap('#openCareer', () => openProfile('overview'));
+  onTap('#openLeaderboard', () => openLeaderboard());
+  onTap('#openSettings', () => openSettings());
 }
 
 export function showMenu(prefill = '') {
@@ -259,6 +268,8 @@ export function showMenu(prefill = '') {
     void go(() => joinRoom(code));
   };
   onTap('#openCareer', () => openProfile('overview'));
+  onTap('#openLeaderboard', () => openLeaderboard());
+  onTap('#openSettings', () => openSettings());
 }
 
 // ---------------------------------------------------------------- lobby
@@ -296,9 +307,11 @@ export function showLobby(room: RoomInfo) {
         ${offline ? '' : `<button id="copy" class="roomcode" title="Copy the invite link"><small>Room code</small><b>${esc(room.code)}</b>${ICON.copy}</button>`}
         <p class="count"><b>${players}</b> ${players === 1 ? 'player' : 'players'}${spare ? ` <i></i> <b>${spare}</b> ${room.bots ? (spare === 1 ? 'bot' : 'bots') : 'open'}` : ''}</p>
         <button id="profile" class="btn ghost">${ICON_PROFILE}Career</button>
+        <button id="leaderboard" class="btn ghost">${ICON.trophy}Ranks</button>
         <button id="powers" class="btn ghost">${ICON_POWERS}Power-Ups</button>
         ${offline ? '' : `<button id="chat" class="btn ghost">${ICON.chat}Chat</button>`}
         <button id="help" class="btn ghost">${ICON.help}How to play</button>
+        <button id="settings" class="btn ghost">${ICON.gear}Settings</button>
       </header>
 
       <div class="cols">
@@ -378,9 +391,11 @@ export function showLobby(room: RoomInfo) {
     navigator.clipboard.writeText(link).then(() => toast('Invite link copied.'), () => toast(`Room code: ${room.code}`));
   });
   onTap('#profile', () => openProfile('overview'));
+  onTap('#leaderboard', () => openLeaderboard());
   onTap('#powers', () => openProfile('powers'));
   onTap('#chat', openChat);
   onTap('#help', openHelp);
+  onTap('#settings', () => openSettings());
   onTap('#start', () => socket.emit('start'));
   const readyBtn = $('#ready');
   if (readyBtn) {
@@ -410,6 +425,8 @@ export function showLobby(room: RoomInfo) {
   if (drawerOpen === 'chat') openChat();
   if (drawerOpen === 'help') openHelp();
   if (drawerOpen === 'profile') openProfile(activeProfileTab);
+  if (drawerOpen === 'settings') openSettings();
+  if (drawerOpen === 'leaderboard') openLeaderboard();
 }
 const WEAPON_NOTE: Record<College['shot'], string> = {
   rapid: 'Two quick bolts per shot',
@@ -619,6 +636,421 @@ export function openProfile(initialTab: 'overview' | 'fighters' | 'powers' = 'ov
   }
 }
 
+// ---------------------------------------------------------------- settings
+type SettingsTab = 'audio' | 'graphics' | 'controls';
+let activeSettingsTab: SettingsTab = 'audio';
+
+const QUALITY_INFO: Record<QualityMode, string> = {
+  auto: 'Auto adapts resolution and effects to your device.',
+  high: 'Full resolution, sharp shadows, and maximum campus detail.',
+  medium: 'Balanced clarity and smooth frame rate on most devices.',
+  low: 'Low saves battery & boosts FPS on older phones.',
+};
+
+function syncMuteButtons() {
+  const muted = isMuted();
+  document.querySelectorAll<HTMLElement>('.snd').forEach((el) => {
+    el.innerHTML = muted ? ICON.mute : ICON.sound;
+    el.setAttribute('aria-label', muted ? 'Turn sound on' : 'Turn sound off');
+  });
+}
+
+export function openSettings(): void {
+  if ($('#drawer')?.dataset.kind === 'settings') return;
+
+  const body = `
+    <nav class="set-tabs" role="tablist" aria-label="Settings sections">
+      <button type="button" role="tab" data-tab="audio" class="${activeSettingsTab === 'audio' ? 'on' : ''}" aria-selected="${activeSettingsTab === 'audio'}">Audio</button>
+      <button type="button" role="tab" data-tab="graphics" class="${activeSettingsTab === 'graphics' ? 'on' : ''}" aria-selected="${activeSettingsTab === 'graphics'}">Graphics</button>
+      <button type="button" role="tab" data-tab="controls" class="${activeSettingsTab === 'controls' ? 'on' : ''}" aria-selected="${activeSettingsTab === 'controls'}">Controls</button>
+    </nav>
+    <div class="set-body"></div>
+    <footer class="set-foot">
+      <button type="button" id="setReset" class="btn ghost danger-btn">Reset Defaults</button>
+      <button type="button" id="setDone" class="btn gold">Done</button>
+    </footer>`;
+
+  drawer('settings', 'Settings', body, 'settings-box');
+  const root = $('#drawer');
+  const bodyEl = $('.set-body', root);
+
+  const renderTab = () => {
+    const s = getSettings();
+    root.querySelectorAll<HTMLButtonElement>('.set-tabs button').forEach((b) => {
+      const on = b.dataset.tab === activeSettingsTab;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-selected', String(on));
+    });
+
+    if (activeSettingsTab === 'audio') {
+      const soundOn = !isMuted();
+      bodyEl.innerHTML = `
+        <div class="srow">
+          <div class="srow-info"><b>Master Sound</b><small>Toggle all game music and sound effects</small></div>
+          <label class="switch"><input type="checkbox" id="setSound" ${soundOn ? 'checked' : ''} /><i></i></label>
+        </div>
+        <div class="srow stack">
+          <div class="srow-head"><b>Background Music (BGM)</b><span class="sval" id="setBgmVal">${s.bgmVol}%</span></div>
+          <input type="range" class="srange" id="setBgm" min="0" max="100" step="1" value="${s.bgmVol}" style="--pct:${s.bgmVol}%" aria-label="Background Music Volume" />
+        </div>
+        <div class="srow stack">
+          <div class="srow-head"><b>Sound Effects (SFX)</b><span class="sval" id="setSfxVal">${s.sfxVol}%</span></div>
+          <input type="range" class="srange" id="setSfx" min="0" max="100" step="1" value="${s.sfxVol}" style="--pct:${s.sfxVol}%" aria-label="Sound Effects Volume" />
+        </div>
+        <div class="srow">
+          <div class="srow-info"><b>Sound Preview</b><small>Play a chime to test your current SFX volume</small></div>
+          <button type="button" id="setTestSfx" class="btn ghost set-test">Test Sound</button>
+        </div>`;
+
+      const snd = $<HTMLInputElement>('#setSound', bodyEl);
+      snd.onchange = () => {
+        setMuted(!snd.checked);
+        syncMuteButtons();
+        if (snd.checked) { unlockAudio(); sfx.tap(); }
+      };
+
+      const bgmEl = $<HTMLInputElement>('#setBgm', bodyEl);
+      const bgmVal = $('#setBgmVal', bodyEl);
+      bgmEl.oninput = () => {
+        const v = Number(bgmEl.value);
+        bgmEl.style.setProperty('--pct', `${v}%`);
+        bgmVal.textContent = `${v}%`;
+        updateSettings({ bgmVol: v });
+      };
+
+      const sfxEl = $<HTMLInputElement>('#setSfx', bodyEl);
+      const sfxVal = $('#setSfxVal', bodyEl);
+      sfxEl.oninput = () => {
+        const v = Number(sfxEl.value);
+        sfxEl.style.setProperty('--pct', `${v}%`);
+        sfxVal.textContent = `${v}%`;
+        updateSettings({ sfxVol: v });
+      };
+
+      $('#setTestSfx', bodyEl).onclick = () => {
+        unlockAudio();
+        if (isMuted()) { toast('Master Sound is muted.'); return; }
+        sfx.powerUp('ult');
+      };
+      return;
+    }
+
+    if (activeSettingsTab === 'graphics') {
+      const qualities: [QualityMode, string][] = [['auto', 'Auto'], ['high', 'High'], ['medium', 'Medium'], ['low', 'Low']];
+      bodyEl.innerHTML = `
+        <div class="srow stack">
+          <div class="srow-head">
+            <b>Graphics Quality</b>
+            <small id="setQualDesc">${QUALITY_INFO[s.quality]}</small>
+          </div>
+          <div class="seg" role="group" aria-label="Graphics Quality">
+            ${qualities.map(([q, label]) => `<button type="button" data-q="${q}" class="${s.quality === q ? 'on' : ''}" aria-pressed="${s.quality === q}">${label}</button>`).join('')}
+          </div>
+        </div>
+        <div class="srow">
+          <div class="srow-info"><b>Show FPS &amp; Ping</b><small>Display live frame rate and latency in battle</small></div>
+          <label class="switch"><input type="checkbox" id="setPerf" ${s.showPerf ? 'checked' : ''} /><i></i></label>
+        </div>
+        <div class="srow">
+          <div class="srow-info"><b>Camera Shake &amp; Recoil</b><small>Dynamic screen kick on shots, blasts, and KOs</small></div>
+          <label class="switch"><input type="checkbox" id="setShake" ${s.cameraShake ? 'checked' : ''} /><i></i></label>
+        </div>
+        <div class="srow">
+          <div class="srow-info"><b>Reduced Flash &amp; Motion</b><small>Disables hit flashes, KO vignettes, and pulsing overlays</small></div>
+          <label class="switch"><input type="checkbox" id="setCalm" ${s.reducedMotion ? 'checked' : ''} /><i></i></label>
+        </div>`;
+
+      const qualDesc = $('#setQualDesc', bodyEl);
+      bodyEl.querySelectorAll<HTMLButtonElement>('.seg button').forEach((btn) => {
+        btn.onclick = () => {
+          sfx.tap();
+          const quality = btn.dataset.q as QualityMode;
+          updateSettings({ quality });
+          bodyEl.querySelectorAll<HTMLButtonElement>('.seg button').forEach((b) => {
+            const on = b === btn;
+            b.classList.toggle('on', on);
+            b.setAttribute('aria-pressed', String(on));
+          });
+          qualDesc.textContent = QUALITY_INFO[quality];
+        };
+      });
+
+      const perf = $<HTMLInputElement>('#setPerf', bodyEl);
+      perf.onchange = () => { sfx.tap(); updateSettings({ showPerf: perf.checked }); };
+
+      const shake = $<HTMLInputElement>('#setShake', bodyEl);
+      shake.onchange = () => { sfx.tap(); updateSettings({ cameraShake: shake.checked }); };
+
+      const calm = $<HTMLInputElement>('#setCalm', bodyEl);
+      calm.onchange = () => { sfx.tap(); updateSettings({ reducedMotion: calm.checked }); };
+      return;
+    }
+
+    // Controls tab
+    const sizes: [ControlSize, string][] = [['compact', 'Compact'], ['normal', 'Normal'], ['large', 'Large']];
+    bodyEl.innerHTML = `
+      <div class="srow">
+        <div class="srow-info"><b>Auto-Aim Assist</b><small>Lock onto nearby rivals automatically when firing</small></div>
+        <label class="switch"><input type="checkbox" id="setAim" ${s.autoAim ? 'checked' : ''} /><i></i></label>
+      </div>
+      <div class="srow">
+        <div class="srow-info"><b>Touch Controls Size</b><small>Scale joystick and action buttons on touchscreens</small></div>
+        <div class="seg" role="group" aria-label="Touch Controls Size">
+          ${sizes.map(([sz, label]) => `<button type="button" data-cs="${sz}" class="${s.controlSize === sz ? 'on' : ''}" aria-pressed="${s.controlSize === sz}">${label}</button>`).join('')}
+        </div>
+      </div>
+      <div class="srow">
+        <div class="srow-info"><b>Left-Handed Layout</b><small>Swaps joystick and action buttons on screen</small></div>
+        <label class="switch"><input type="checkbox" id="setLeft" ${s.leftHanded ? 'checked' : ''} /><i></i></label>
+      </div>
+      <div class="srow">
+        <div class="srow-info"><b>Haptic Vibration</b><small>Subtle mobile feedback on hits, dashes, and specials</small></div>
+        <label class="switch"><input type="checkbox" id="setHaptics" ${s.haptics ? 'checked' : ''} /><i></i></label>
+      </div>
+      <div class="srow">
+        <div class="srow-info"><b>Player Display Name</b><small>Saved immediately for your next match</small></div>
+        <input type="text" id="setName" class="set-name" maxlength="14" value="${esc(net.name)}" placeholder="Student" autocomplete="off" aria-label="Player Display Name" />
+      </div>`;
+
+    const aim = $<HTMLInputElement>('#setAim', bodyEl);
+    aim.onchange = () => { sfx.tap(); updateSettings({ autoAim: aim.checked }); };
+
+    bodyEl.querySelectorAll<HTMLButtonElement>('.seg button').forEach((btn) => {
+      btn.onclick = () => {
+        sfx.tap();
+        const controlSize = btn.dataset.cs as ControlSize;
+        updateSettings({ controlSize });
+        bodyEl.querySelectorAll<HTMLButtonElement>('.seg button').forEach((b) => {
+          const on = b === btn;
+          b.classList.toggle('on', on);
+          b.setAttribute('aria-pressed', String(on));
+        });
+      };
+    });
+
+    const left = $<HTMLInputElement>('#setLeft', bodyEl);
+    left.onchange = () => { sfx.tap(); updateSettings({ leftHanded: left.checked }); };
+
+    const haptics = $<HTMLInputElement>('#setHaptics', bodyEl);
+    haptics.onchange = () => { sfx.tap(); updateSettings({ haptics: haptics.checked }); };
+
+    const nameEl = $<HTMLInputElement>('#setName', bodyEl);
+    nameEl.oninput = () => {
+      const trimmed = nameEl.value.trim();
+      net.name = trimmed || 'Student';
+      try { localStorage.setItem('name', trimmed); } catch { /* storage blocked */ }
+      const menuInput = $<HTMLInputElement>('#name');
+      if (menuInput) menuInput.value = nameEl.value;
+    };
+  };
+
+  root.querySelectorAll<HTMLButtonElement>('.set-tabs button').forEach((btn) => {
+    btn.onclick = () => {
+      sfx.tap();
+      const tab = btn.dataset.tab as SettingsTab;
+      if (tab && tab !== activeSettingsTab) {
+        activeSettingsTab = tab;
+        renderTab();
+      }
+    };
+  });
+
+  onTap('#setReset', () => {
+    resetSettings();
+    setMuted(false);
+    syncMuteButtons();
+    renderTab();
+    toast('Settings restored to defaults.');
+  });
+  onTap('#setDone', closeDrawer);
+
+  renderTab();
+}
+
+// ---------------------------------------------------------------- leaderboard
+type LeaderboardTab = 'players' | 'colleges';
+let activeLbTab: LeaderboardTab = 'players';
+let activeLbSort: LeaderboardSort = 'score';
+
+export function openLeaderboard(initialTab?: LeaderboardTab): void {
+  if (initialTab) activeLbTab = initialTab;
+  if ($('#drawer')?.dataset.kind === 'leaderboard') return;
+
+  const body = `
+    <div class="lb-meta">
+      <div class="lb-status" id="lbStatus"><i class="dot"></i><span>Loading campus rankings…</span></div>
+      <button type="button" id="lbRefresh" class="btn ghost lb-ref">↻ Refresh</button>
+    </div>
+    <nav class="lb-tabs" role="tablist" aria-label="Leaderboard sections">
+      <button type="button" role="tab" data-tab="players" class="${activeLbTab === 'players' ? 'on' : ''}" aria-selected="${activeLbTab === 'players'}">Top Reporters</button>
+      <button type="button" role="tab" data-tab="colleges" class="${activeLbTab === 'colleges' ? 'on' : ''}" aria-selected="${activeLbTab === 'colleges'}">7-College War</button>
+    </nav>
+    <div class="lb-body" id="lbBody"><p class="lb-empty">Fetching latest standings…</p></div>
+    <footer class="lb-foot" id="lbFoot"></footer>`;
+
+  drawer('leaderboard', 'Campus Leaderboard', body, 'lb-box');
+  const root = $('#drawer');
+  const bodyEl = $('#lbBody', root);
+  const footEl = $('#lbFoot', root);
+  const statusEl = $('#lbStatus', root);
+  let data: LeaderboardData | null = null;
+
+  const render = () => {
+    if (!root.isConnected || !data) return;
+    root.querySelectorAll<HTMLButtonElement>('.lb-tabs button').forEach((b) => {
+      const on = b.dataset.tab === activeLbTab;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-selected', String(on));
+    });
+
+    const isLive = data.source === 'live';
+    statusEl.className = `lb-status ${isLive ? 'live' : 'local'}`;
+    statusEl.innerHTML = `<i class="dot"></i><span>${isLive ? 'LIVE SERVER' : 'LOCAL / OFFLINE'} · ${data.totalMatches} ${data.totalMatches === 1 ? 'match' : 'matches'} recorded</span>`;
+
+    const myName = (net.name || 'Student').trim().toLowerCase();
+
+    if (activeLbTab === 'players') {
+      const sorted = sortLeaderboardPlayers(data.players, activeLbSort);
+      const myIdx = sorted.findIndex((p) => p.id === myName || p.name.trim().toLowerCase() === myName);
+      const myEntry = myIdx >= 0 ? sorted[myIdx] : null;
+      const sorts: [LeaderboardSort, string][] = [
+        ['score', 'Total Score'],
+        ['wins', 'Wins'],
+        ['kos', 'Elims'],
+        ['bestScore', 'Best Match'],
+      ];
+
+      if (!sorted.length) {
+        bodyEl.innerHTML = `
+          <div class="lb-empty-card">
+            <div class="lb-empty-ico">${ICON.trophy}</div>
+            <b>No Ranked Reporters Yet</b>
+            <p>Finish a match to put your name and college publication on the Campus Leaderboard!</p>
+          </div>`;
+      } else {
+        const top3 = sorted.slice(0, 3);
+        const podiumHtml = `
+          <div class="lb-podium">
+            ${top3.map((p, idx) => {
+              const col = COLLEGES[p.college] ?? COLLEGES[0];
+              const medal = idx === 0 ? 'gold' : idx === 1 ? 'silver' : 'bronze';
+              const isMe = p.id === myName || p.name.trim().toLowerCase() === myName;
+              const metric = activeLbSort === 'wins' ? `${p.wins}W` : activeLbSort === 'kos' ? `${p.kos} KOs` : activeLbSort === 'bestScore' ? `${p.bestScore} Best` : `${p.score.toLocaleString()} pts`;
+              return `<article class="lb-top ${medal}${isMe ? ' is-me' : ''}" style="${vars(col)}">
+                <span class="lb-rank">#${idx + 1}</span>
+                <img class="lb-crest" src="${crest(col)}" alt="" />
+                <div class="lb-top-info">
+                  <strong>${esc(p.name)}${isMe ? ' <em>YOU</em>' : ''}</strong>
+                  <small>${col.id} · ${esc(col.pub)}</small>
+                </div>
+                <b class="lb-top-val">${metric}</b>
+              </article>`;
+            }).join('')}
+          </div>`;
+
+        const tableHtml = `
+          <div class="lb-table-wrap">
+            <table class="lb-table">
+              <thead><tr><th>#</th><th>Reporter</th><th>College</th><th>Wins</th><th>K/D</th><th>Scoops</th><th>Best</th><th>Score</th></tr></thead>
+              <tbody>
+                ${sorted.map((p, idx) => {
+                  const col = COLLEGES[p.college] ?? COLLEGES[0];
+                  const isMe = p.id === myName || p.name.trim().toLowerCase() === myName;
+                  const kd = p.deaths > 0 ? (p.kos / p.deaths).toFixed(1) : p.kos > 0 ? `${p.kos}.0` : '0.0';
+                  return `<tr class="${isMe ? 'me-row' : ''}" style="${vars(col)}">
+                    <td class="rk rk-${idx + 1}">${idx + 1}</td>
+                    <td class="nm"><b>${esc(p.name)}</b>${isMe ? '<span class="you-pill">YOU</span>' : ''}</td>
+                    <td class="cl"><img src="${crest(col)}" alt="" /><span>${col.id}</span></td>
+                    <td>${p.wins}</td>
+                    <td>${kd}</td>
+                    <td>${p.pubs}</td>
+                    <td>${p.bestScore.toLocaleString()}</td>
+                    <td class="sc"><b>${p.score.toLocaleString()}</b></td>
+                  </tr>`;
+                }).join('')}
+              </tbody>
+            </table>
+          </div>`;
+
+        bodyEl.innerHTML = `
+          <div class="lb-sorts" role="group" aria-label="Sort leaderboard by">
+            ${sorts.map(([k, label]) => `<button type="button" data-sort="${k}" class="${activeLbSort === k ? 'on' : ''}">${label}</button>`).join('')}
+          </div>
+          ${podiumHtml}
+          ${tableHtml}`;
+
+        bodyEl.querySelectorAll<HTMLButtonElement>('.lb-sorts button').forEach((btn) => {
+          btn.onclick = () => {
+            sfx.tap();
+            activeLbSort = btn.dataset.sort as LeaderboardSort;
+            render();
+          };
+        });
+      }
+
+      footEl.innerHTML = myEntry
+        ? `<div class="lb-me-bar"><span>Your Standing</span><b>#${myIdx + 1} · ${esc(myEntry.name)}</b><span>${myEntry.wins}W · ${myEntry.kos} KOs · ${myEntry.score.toLocaleString()} pts</span></div>`
+        : `<div class="lb-me-bar dim"><span>Your Standing (${esc(net.name || 'Student')})</span><b>Unranked — finish a match to climb the board!</b></div>`;
+      return;
+    }
+
+    // 7-College War standings
+    const maxScore = Math.max(1, ...data.colleges.map((c) => c.score));
+    bodyEl.innerHTML = `
+      <div class="lb-colleges">
+        ${data.colleges.map((row, idx) => {
+          const col = COLLEGES[row.college] ?? COLLEGES[0];
+          const pct = Math.max(4, Math.round((row.score / maxScore) * 100));
+          return `<article class="lb-col-row${idx === 0 && row.score > 0 ? ' leader' : ''}" style="${vars(col)}">
+            <span class="lb-col-rk">#${idx + 1}</span>
+            <img class="lb-col-crest" src="${crest(col)}" alt="" />
+            <div class="lb-col-main">
+              <div class="lb-col-head">
+                <b>${col.id}</b>
+                <span class="lb-col-pub">${esc(col.pub)}</span>
+                <em class="lb-col-score">${row.score.toLocaleString()} pts</em>
+              </div>
+              <div class="lb-col-bar"><i style="width:${row.score > 0 ? pct : 0}%"></i></div>
+              <div class="lb-col-stats">
+                <span><b>${row.wins}</b> Wins</span>
+                <span><b>${row.pubs}</b> Scoops</span>
+                <span><b>${row.kos}</b> KOs</span>
+                <span><b>${row.matches}</b> Matches</span>
+              </div>
+            </div>
+          </article>`;
+        }).join('')}
+      </div>`;
+
+    const lead = data.colleges[0];
+    const leadCol = lead && lead.score > 0 ? COLLEGES[lead.college] : null;
+    footEl.innerHTML = leadCol
+      ? `<div class="lb-me-bar"><span>Campus Leader</span><b style="color:${leadCol.trim}">${leadCol.id} · ${esc(leadCol.pub)}</b><span>${lead.wins}W · ${lead.pubs} Scoops · ${lead.score.toLocaleString()} pts</span></div>`
+      : `<div class="lb-me-bar dim"><span>7-College Territory War</span><b>Play a match to claim campus dominance for your college!</b></div>`;
+  };
+
+  const load = async (announce = false) => {
+    data = await fetchLeaderboard(net.name);
+    if (!root.isConnected) return;
+    render();
+    if (announce) toast('Leaderboard updated.');
+  };
+
+  root.querySelectorAll<HTMLButtonElement>('.lb-tabs button').forEach((btn) => {
+    btn.onclick = () => {
+      sfx.tap();
+      const tab = btn.dataset.tab as LeaderboardTab;
+      if (tab && tab !== activeLbTab) {
+        activeLbTab = tab;
+        render();
+      }
+    };
+  });
+
+  onTap('#lbRefresh', () => { void load(true); });
+  void load(false);
+}
+
 // ---------------------------------------------------------------- podium
 export function showPodium(standings: FighterSnap[], room: RoomInfo) {
   const you = me();
@@ -660,16 +1092,18 @@ export function showPodium(standings: FighterSnap[], room: RoomInfo) {
       </div>
       <div class="row">
         <button id="quit" class="btn ghost">${offline ? 'Main menu' : 'Leave room'}</button>
+        <button id="podiumLb" class="btn ghost">${ICON.trophy}Leaderboard</button>
         ${you?.host ? '<button id="again" class="btn gold">Back to lobby</button>' : '<p>Waiting for the host to return to the lobby</p>'}
       </div>
     </div>`;
   ui.append(el);
   onTap('#again', () => socket.emit('toLobby'));
+  onTap('#podiumLb', () => openLeaderboard('players'));
   onTap('#quit', () => { leaveRoom(); chatLog.length = 0; document.dispatchEvent(new Event('left-room')); });
 }
 
 export function muteButton(el: HTMLElement) {
   const draw = () => { el.innerHTML = isMuted() ? ICON.mute : ICON.sound; el.setAttribute('aria-label', isMuted() ? 'Turn sound on' : 'Turn sound off'); };
-  el.onclick = () => { setMuted(!isMuted()); draw(); };
+  el.onclick = () => { setMuted(!isMuted()); syncMuteButtons(); };
   draw();
 }

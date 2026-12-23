@@ -6,6 +6,7 @@ import { packCommand, roundCommand, unpack } from '../../../shared/wire';
 import { BASES, DT, FIGHTER_R, SHOT_R, domeRadius, isBlocked, segmentDistance, stepMove, type Command, type MoveState } from '../../../shared/world';
 import { bgm, sfx } from '../audio';
 import { me, net, socket } from '../net';
+import { vibrate } from '../settings';
 import { recordPowerUp } from '../stats';
 import { HUD } from '../ui/hud';
 import { lerp } from '../util';
@@ -110,7 +111,7 @@ export class Battle {
       const g = this.engine.pick(i.mouse.x, i.mouse.y);
       const dx = (g?.x ?? 0) - p.x, dz = (g?.z ?? 0) - p.z, d = Math.hypot(dx, dz);
       if (g && d > 0.3) this.aim = { x: dx / d, z: dz / d };
-    } else if (i.fire && (this.seek(p) || this.faced())) {
+    } else if (i.fire && i.auto && (this.seek(p) || this.faced())) {
       // aimed at the nearest rival, as the server will
     } else if (Math.hypot(i.mx, i.mz) > 0.1 && !this.faced()) {
       const d = Math.hypot(i.mx, i.mz);
@@ -195,6 +196,7 @@ export class Battle {
       if (mine) {
         if (this.phase === 'playing' && mine.ult >= 100 && this.prevUlt < 100) {
           sfx.ultReady();
+          vibrate([18, 25, 18]);
           this.hud.ultReady();
         }
         this.prevUlt = mine.ult;
@@ -400,7 +402,7 @@ export class Battle {
       case 'dmg':
         v?.hero.hit();
         if (ev.i === own) { sfx.hurt(); this.engine.addShake(0.22); this.hud.hurt(); }
-        else if (ev.by === own) { const strong = ev.n >= 450; sfx.hit(strong); this.fx.sprites.hit(x, z, COLLEGES[own].glow, strong); this.hud.marker(x, z, strong); }
+        else if (ev.by === own) { const strong = ev.n >= 450; sfx.hit(strong); if (strong) vibrate(12); this.fx.sprites.hit(x, z, COLLEGES[own].glow, strong); this.hud.marker(x, z, strong); }
         if (ev.i === own || ev.by === own) this.hud.float(x, z, `-${ev.n}`, ev.i === own ? 'bad' : ev.n >= 450 ? 'good strong' : 'good');
         break;
       case 'heal': {
@@ -422,6 +424,7 @@ export class Battle {
         sfx.boom(this.near(ev.x, ev.z));
         if (ev.i === own) {
           sfx.death();
+          vibrate([40, 30, 60]);
           this.hud.koVignette();
           this.engine.addShake(1.1);
         }
@@ -438,6 +441,7 @@ export class Battle {
           if (ev.by === own) {
             this.bestOwnStreak = Math.max(this.bestOwnStreak, newStreak);
             sfx.kill(newStreak);
+            vibrate([22, 30, 35]);
           }
           const snapF = this.snaps.at(-1)?.f;
           const killerCol = COLLEGES[ev.by];
@@ -480,6 +484,7 @@ export class Battle {
         this.fx.powerPickup(ev.x, ev.z, def.glow);
         if (ev.i === own) {
           sfx.powerUp(ev.kind);
+          vibrate([16, 20, 24]);
           recordPowerUp();
           this.hud.float(ev.x, ev.z, `${def.icon} ${def.short}!`, 'gold');
           this.hud.stamp(`${def.icon} ${def.name.toUpperCase()}!`);

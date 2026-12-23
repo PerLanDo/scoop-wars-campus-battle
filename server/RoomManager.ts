@@ -28,7 +28,7 @@ export class Room {
   private nextSlot = 0;
   private phase: Phase = 'lobby';
 
-  constructor(readonly code: string) {}
+  constructor(readonly code: string, private readonly onMatchEnd?: (sim: GameSimulation) => void) {}
 
   get connected() { return this.players.filter((p) => p.sock); }
   private get host() { return this.connected[0] ?? this.players[0]; }
@@ -133,14 +133,18 @@ export class Room {
     if (!ticked) return;
     const shared = pack(this.sim.snapshot());
     for (const p of this.connected) p.sock!.emit('snap', withSelf(shared, this.sim.selfState(p.college)));
-    if (this.sim.phase !== this.phase) { this.phase = this.sim.phase; this.sync(); }
+    if (this.sim.phase !== this.phase) {
+      this.phase = this.sim.phase;
+      if (this.phase === 'podium') this.onMatchEnd?.(this.sim);
+      this.sync();
+    }
   }
 }
 
 export class RoomManager {
   private rooms = new Map<string, Room>();
 
-  constructor(private io: IO) {
+  constructor(private io: IO, private readonly hooks?: { onMatchEnd?: (sim: GameSimulation) => void }) {
     io.on('connection', (s) => this.wire(s));
     let last = performance.now();
     setInterval(() => {
@@ -188,7 +192,7 @@ export class RoomManager {
 
     sock.on('create', (hello, cb) => {
       if (this.rooms.size >= MAX_ROOMS) return cb?.({ ok: false, error: 'The server is full right now.' });
-      const r = new Room(this.newCode());
+      const r = new Room(this.newCode(), this.hooks?.onMatchEnd);
       enter(hello, r, (reply) => { if (reply.ok) this.rooms.set(r.code, r); cb?.(reply); });
     });
     sock.on('join', (hello, cb) => {
